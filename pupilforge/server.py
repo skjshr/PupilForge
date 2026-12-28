@@ -1,0 +1,118 @@
+"""Line-delimited MCP over stdio. Keep native code in a restartable worker."""
+import json
+import multiprocessing as mp
+import os
+import sys
+
+from . import __version__
+from .tasks import available, result
+
+VERSIONS=("2025-11-25","2025-06-18","2025-03-26","2024-11-05")
+LIMIT=65536
+
+
+def failure(reason):
+    return dict(content=[dict(type="text",text=reason)],isError=True)
+
+
+def worker(conn,backend,plate,directory):
+    # Keep native libraries and diagnostics off the JSON-RPC channel too.
+    os.dup2(sys.stderr.fileno(),sys.stdout.fileno())
+    from .engine import Engine
+    engine=None
+    with conn:
+        while True:
+            try:
+                request=conn.recv_bytes()
+            except EOFError:
+                return
+            try:
+                if engine is None:
+                    engine=Engine(backend,plate)
+                output=result(engine,json.loads(request),directory)
+                data=json.dumps(output,allow_nan=False).encode()
+            except (ValueError,OverflowError) as exc:
+                data=json.dumps(failure(str(exc)[:280])).encode()
+            except Exception:
+                print("Render failed. Check doctor, input and encoder.",file=sys.stderr)
+                data=json.dumps(failure("Render failed. Check local CLI diagnostics.")).encode()
+                engine=None
+            conn.send_bytes(data)
+
+
+class Session:
+    def __init__(self,backend,plate,directory,timeout=150):
+        self.config=(backend,plate,directory)
+        self.timeout=timeout
+        self.process=None
+
+    def close(self):
+        if self.process:
+            self.conn.close()
+            self.process.join(.25)
+            if self.process.is_alive():
+                self.process.kill()
+                self.process.join()
+            self.process.close()
+            self.process=None
+
+    def call(self,params):
+        if self.process is None or not self.process.is_alive():
+            self.close()
+            ctx=mp.get_context("spawn")
+            self.conn,child=ctx.Pipe()
+            self.process=ctx.Process(target=worker,args=(child,*self.config),daemon=True)
+            self.process.start()
+            child.close()
+        try:
+            self.conn.send_bytes(json.dumps(params).encode())
+            if not self.conn.poll(self.timeout):
+                self.close()
+                return failure("Render timed out. Worker reset. Try a smaller request.")
+            return json.loads(self.conn.recv_bytes())
+        except (EOFError,OSError,ValueError):
+            self.close()
+            return failure("Worker exited. Retry to rebuild the preview state.")
+
+
+def response(session,message):
+    if not isinstance(message,dict) or message.get("jsonrpc")!="2.0" or not isinstance(message.get("method"),str):
+        return dict(jsonrpc="2.0",id=None,error=dict(code=-32600,message="Invalid request"))
+    if "id" not in message:
+        return None
+    out=dict(jsonrpc="2.0",id=message["id"])
+    method=message["method"]
+    args=message.get("params",{})
+    if not isinstance(args,dict):
+        out["error"]=dict(code=-32602,message="Invalid params")
+    elif method=="initialize":
+        version=args.get("protocolVersion")
+        out["result"]=dict(protocolVersion=version if version in VERSIONS else VERSIONS[0],
+                           capabilities=dict(tools={}),serverInfo=dict(name="pupilforge",version=__version__))
+    elif method=="ping":
+        out["result"]={}
+    elif method=="tools/list":
+        out["result"]=dict(tools=available(session.config[2] is not None))
+    elif method=="tools/call":
+        out["result"]=session.call(args)
+    else:
+        out["error"]=dict(code=-32601,message="Unknown method")
+    return out
+
+
+def serve(backend,plate,directory):
+    session=Session(backend,plate,directory)
+    try:
+        while line:=sys.stdin.buffer.readline(LIMIT+1):
+            try:
+                if len(line)>LIMIT:
+                    while line and not line.endswith(b"\n"):
+                        line=sys.stdin.buffer.readline(LIMIT+1)
+                    raise ValueError("Request too long")
+                reply=response(session,json.loads(line))
+                if reply:
+                    print(json.dumps(reply,allow_nan=False),flush=True)
+            except (ValueError,RecursionError):
+                print(json.dumps(dict(jsonrpc="2.0",id=None,error=dict(code=-32700,message="Invalid input"))),flush=True)
+    finally:
+        session.close()

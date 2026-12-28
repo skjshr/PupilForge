@@ -1,0 +1,109 @@
+"""Minimal HIPRTC driver. Reuse installed Windows ROCm SDK from system Python."""
+import ctypes as ct
+import os
+from pathlib import Path
+import numpy as np
+
+import sys
+import sysconfig
+
+
+def sdk_path():
+    candidates = [
+        Path(sysconfig.get_path("purelib")) / "_rocm_sdk_core/bin",
+        Path(sys.base_prefix) / "Lib/site-packages/_rocm_sdk_core/bin",
+    ]
+    if "ROCM_BIN" in os.environ:
+        candidates.insert(0, Path(os.environ["ROCM_BIN"]))
+    for directory in candidates:
+        if (directory / "amdhip64_7.dll").is_file() and any(directory.glob("hiprtc0*.dll")):
+            return directory.resolve()
+    raise RuntimeError("HIP requires Windows ROCm 7. Set ROCM_BIN to its bin directory or use --backend cpu.")
+
+
+bin_dir = sdk_path()
+dll_dir = os.add_dll_directory(str(bin_dir))
+hip = ct.CDLL(str(bin_dir/"amdhip64_7.dll"))
+rtc = ct.CDLL(str(next(bin_dir.glob("hiprtc0*.dll"))))
+Ptr = ct.c_void_p
+Int = ct.c_int
+
+def check(code):
+    if code:
+        raise RuntimeError(f"HIP status {code}")
+
+class Resident:
+    """Own a read-only float32 buffer for as long as its cached frame is live."""
+    def __init__(self, data):
+        array=np.ascontiguousarray(data,np.float32)
+        self.ptr=Ptr()
+        self.nbytes=array.nbytes
+        check(hip.hipMalloc(ct.byref(self.ptr),ct.c_size_t(self.nbytes)))
+        check(hip.hipMemcpy(self.ptr,Ptr(array.ctypes.data),ct.c_size_t(self.nbytes),1))
+
+    def __del__(self):
+        if getattr(self,'ptr',None):
+            hip.hipFree(self.ptr)
+
+class Kernel:
+    def __init__(self, source, name=b"camera"):
+        check(hip.hipInit(0))
+        check(hip.hipSetDevice(0))
+        label = ct.create_string_buffer(256)
+        check(hip.hipDeviceGetName(label,256,0))
+        self.device = label.value.decode("utf-8", "replace")
+        if b"RX 9070 XT" not in label.value:
+            raise RuntimeError("Expected RX 9070 XT at device 0, use --backend cpu")
+        pr = Ptr()
+        check(rtc.hiprtcCreateProgram(ct.byref(pr),source,b"camera.hip",0,None,None))
+        args = (ct.c_char_p*2)(b"--offload-arch=gfx1201",b"-O3")
+        rc = rtc.hiprtcCompileProgram(pr,len(args),args)
+        size = ct.c_size_t()
+        if rc:
+            rtc.hiprtcGetProgramLogSize(pr,ct.byref(size))
+            buf = ct.create_string_buffer(size.value)
+            rtc.hiprtcGetProgramLog(pr,buf)
+            rtc.hiprtcDestroyProgram(ct.byref(pr))
+            raise RuntimeError(buf.value.decode())
+        check(rtc.hiprtcGetCodeSize(pr,ct.byref(size)))
+        code = ct.create_string_buffer(size.value)
+        check(rtc.hiprtcGetCode(pr,code))
+        check(rtc.hiprtcDestroyProgram(ct.byref(pr)))
+        self.module, self.fn = Ptr(), Ptr()
+        check(hip.hipModuleLoadData(ct.byref(self.module),code))
+        check(hip.hipModuleGetFunction(ct.byref(self.fn),self.module,name))
+
+    def close(self):
+        if self.module:
+            check(hip.hipModuleUnload(self.module))
+            self.module = Ptr()
+
+    def run(self, image, *inputs, entry=None, groups=None):
+        h,w = image.shape[:2]
+        arrays = [x if isinstance(x,Resident) else np.ascontiguousarray(x,np.float32) for x in (image,*inputs)]
+        mem = []
+        allocated = []
+        try:
+            for i,x in enumerate(arrays):
+                if isinstance(x,Resident):
+                    mem.append(x.ptr)
+                    continue
+                p = Ptr()
+                check(hip.hipMalloc(ct.byref(p),ct.c_size_t(x.nbytes)))
+                allocated.append(p)
+                mem.append(p)
+                if i:
+                    check(hip.hipMemcpy(p,Ptr(x.ctypes.data),ct.c_size_t(x.nbytes),1))
+            args = (Ptr*len(mem))(*(ct.addressof(x) for x in mem))
+            fn=self.fn
+            if entry:
+                fn=Ptr()
+                check(hip.hipModuleGetFunction(ct.byref(fn),self.module,entry))
+            gx,gy=groups or ((w+15)//16,(h+7)//8)
+            check(hip.hipModuleLaunchKernel(fn,gx,gy,1,16,8,1,0,None,args,None))
+            check(hip.hipDeviceSynchronize())
+            check(hip.hipMemcpy(Ptr(arrays[0].ctypes.data),mem[0],ct.c_size_t(image.nbytes),2))
+            return arrays[0]
+        finally:
+            for x in allocated:
+                hip.hipFree(x)

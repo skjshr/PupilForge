@@ -1,0 +1,43 @@
+# PupilForge
+
+Local wet-windshield rendering for agents and artists. Preview a shot, search lighting settings, inspect the result, then stream a take to MP4. Python CLI and stdio MCP. Runs offline on CPU with an experimental Windows HIP backend.
+
+![Left to right: source frame 5, frame 5 through the wet glass, then the moving wiper on frame 13](docs/demo.jpg)
+
+**Left** shows the original dashcam frame. **Centre** adds the glass at the same instant. **Right** shows the wiper eight frames later. [Watch the 1-second render](https://github.com/skjshr/PupilForge/releases/download/v0.1.0/pupilforge-demo.mp4) · [See the source clip](pupilforge/ljubljana.mp4)
+
+The city, moving car, fog and wet street are real footage from [On the Road: Foggy Ljubljana](https://commons.wikimedia.org/wiki/File:On_the_Road-_Foggy_Ljubljana.webm) by Renato Lozinšek, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Cropped, retimed, muted and composited. The comparison uses HIP. [Full credit](pupilforge/CREDITS.txt).
+
+## Try it
+
+In a fresh Python 3.10–3.12 virtual environment, run the following from a trusted checkout.
+
+```sh
+python -m pip install .
+pupilforge --backend cpu doctor
+pupilforge preview --frames 5 13 21 --out proof.jpg
+pupilforge optimize --count 512 --out comparison.jpg > checked.json
+pupilforge export --from-report checked.json --output-dir out --height 1920
+```
+
+If NumPy and OpenCV are already available, replace `pupilforge` with `python run.py` in the checkout. No model weights, API keys or accounts required. Export needs an external FFmpeg with libx264 on PATH. Proof files use exclusive creation. Choose unused names on each run. The CLI prints a JSON report, including the generated filename for video.
+
+- **Use your own plate** with `pupilforge --plate street.mp4 preview --out my.jpg`. Supply the same global options for optimization and export. The first 24 frames play at 24 fps. Use a trusted local MP4 (up to 128 MB, 8.4 MP per frame), or JPEG/PNG (32 MB, 24 MP). Portrait centre crop. The still stays fixed.
+- **Inspect native detail** with `pupilforge preview --frames 5 --crop 320 350 440 500 --out crop.png`. Full quality outputs a 1080 × 1920 frame before the proof sheet is fitted to size.
+- **Run entirely procedural geometry** with `pupilforge --procedural preview --out track.jpg`. This stylized test fixture exposes road motion and light response without footage.
+- **Connect an agent** using the [MCP setup and review loop](docs/agents.md). Trial images live in memory unless explicitly saved.
+- **Measure your machine** with `pupilforge benchmark`. See [method and results](docs/benchmark.md).
+
+## Scope of 0.1
+
+Each take is a silent, one-second optical study in 9:16. Plate video is sampled at 607 × 1080 internally and upscaled for full output. The rain and wipers are rendered at the selected resolution. Depth is estimated with a fixed dashboard boundary at 74.1% height. Other camera layouts can show incorrect occlusion. Off-screen light, water flow and blade motion use approximations. The renderer cannot build arbitrary photorealistic worlds.
+
+CPU uses projected droplet footprints and screen-space refraction. HIP traces pupil samples on an inclined pane and uses a 19-channel linear-light basis for search. The two backends have distinct images and scores. Automatic selection falls back to CPU when HIP startup is unavailable. The tested GPU path requires Windows, AMD RX 9070 XT at device 0 and ROCm 7 with HIPRTC. Point `ROCM_BIN` at a trusted SDK bin directory if discovery fails. Force `--backend hip` for diagnostics.
+
+Search is deterministic within a fixed setup. It follows a lighting brief using brightness, contrast and highlight statistics across the image. It checks detail and extra temporal change on six withheld frames and compares a proposed change at full resolution on frame 6. It can retain the baseline. These checks cannot judge whether a shot looks real. Review both rows and play the take before approving it.
+
+## Development and licensing
+
+Run `python -m unittest discover -s tests -v`. Contributions should include a reproducible input, before/after proof and timings for the affected path. Avoid committing private footage, agent logs and local configuration.
+
+Code and procedural track are [Apache-2.0](LICENSE). The demo clip, comparison image and rendered example carry [separate footage attribution](pupilforge/CREDITS.txt). Keep that attribution with redistributed demo derivatives. No FFmpeg or ROCm binaries are included.

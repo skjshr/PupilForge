@@ -1,0 +1,172 @@
+"""Bounded render state shared by the CLI and the MCP worker."""
+from collections import OrderedDict
+import hashlib
+import math
+from pathlib import Path
+from time import perf_counter
+
+import cv2 as cv
+import numpy as np
+
+from . import optics, scene, rain
+
+HERE=Path(__file__).parent
+DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
+cv.setNumThreads(2)
+
+
+def controls(values):
+    if not isinstance(values,dict) or values.keys()-DEFAULTS.keys():
+        raise ValueError('Expected an object with controls: '+', '.join(DEFAULTS))
+    v={**DEFAULTS,**values}
+    for name,value in v.items():
+        if type(value) not in (float,int) or not math.isfinite(value) or not (-2 if name=='ev' else 0)<=value<=3:
+            raise ValueError('Invalid control: '+name)
+    return v
+
+
+def cached(table,key,size,make):
+    if key not in table:
+        while len(table)>=size:
+            table.popitem(last=False)
+        table[key]=make()
+    table.move_to_end(key)
+    return table[key]
+
+
+def contact(rows):
+    sheet=np.vstack([np.hstack(row) for row in rows])
+    scale=min(1,1800/sheet.shape[1],1920/sheet.shape[0])
+    if scale<1:
+        sheet=cv.resize(sheet,None,fx=scale,fy=scale,interpolation=cv.INTER_AREA)
+    return sheet
+
+
+class Engine:
+    def __init__(self,backend='auto',plate=None):
+        self.kernel=None
+        self.reason=''
+        if backend not in ('auto','cpu','hip'):
+            raise ValueError('Unknown backend')
+        if backend!='cpu':
+            try:
+                from .gpu import Kernel
+                code=b'\n'.join((HERE/name).read_bytes() for name in ('camera.hip','search.hip'))
+                self.kernel=Kernel(code)
+            except (RuntimeError,ImportError,OSError,AttributeError,StopIteration) as exc:
+                if backend=='hip':
+                    raise RuntimeError(f'HIP unavailable: {exc}') from exc
+                self.reason='HIP unavailable. Using CPU. Use --backend hip for diagnostics.'
+        self.backend='hip' if self.kernel else 'cpu'
+        self.scene="night-drive" if plate=="procedural" else "plate" if plate else "ljubljana"
+        self.source=None if plate=="procedural" else scene.plate(plate or HERE/"ljubljana.mp4")
+        self.grid=rain.cells()
+        self.inputs=OrderedDict()
+        self.bases=OrderedDict()
+        self.device_bases=OrderedDict()
+        self.anchor=None
+        domain=np.exp2(np.linspace(-14,6,33,dtype='f'))
+        self.lut=optics.curve(np.stack(np.meshgrid(domain,domain,domain,indexing='ij'),axis=-1)).ravel()
+        digest=hashlib.sha256()
+        for path in sorted([*HERE.glob('*.py'),*HERE.glob('*.hip')]):
+            digest.update(path.name.encode())
+            digest.update(path.read_bytes().replace(b'\r\n',b'\n'))
+        if self.source is not None:
+            digest.update(str(self.source.shape).encode())
+            digest.update(memoryview(self.source))
+        digest.update(self.backend.encode())
+        self.revision=digest.hexdigest()[:16]
+
+    def info(self):
+        return dict(backend=self.backend,device=self.kernel.device if self.kernel else 'CPU',
+                    note=self.reason,scene=self.scene,
+                    revision=self.revision)
+
+    def inputs_for(self,n,h=640):
+        if type(n) is not int or n<1 or n>24 or h not in (640,1280,1920):
+            raise ValueError('Frames are 1..24. Heights: 640, 1280, 1920.')
+        def build():
+            rgb,z=scene.environment(n,h,self.source)
+            cam=scene.lens(n,h)
+            lights=optics.lighting(rgb,z)
+            if self.source is not None:
+                # A dashcam is mechanically fixed to the glass. Motion is in the plate.
+                cam[3:15]=scene.lens(1,h)[3:15]
+                lights[0]*=.12
+                lights[1]*=.26
+                lights[2,:,:,0]*=.25
+                lights[2,:,:,1]*=.08
+                cam[17]=.00165
+            scene.sweep(rgb,z,cam)
+            return rgb,z,lights,cam
+        return cached(self.inputs,n,6,build) if h==640 else build()
+
+    def hip_args(self,n,h,v,bake=False):
+        rgb,z,pool,cam=self.inputs_for(n,h)
+        p=np.r_[cam,np.array([v['road'],v['film'],v['sparkle'],v['reflection'],
+                              2 if bake else int(h==640),2**v['ev'],v['density']],'f'),self.lut]
+        if h>640:
+            p[16]=32 if h==1280 else 64
+        return np.dstack([rgb,z]),p,*self.grid,pool
+
+    def basis(self,n,road):
+        def make():
+            if self.kernel:
+                v=controls(dict(road=road,film=0,sparkle=0,reflection=0))
+                return self.kernel.run(np.empty((640,360,19),'f'),*self.hip_args(n,640,v,True))
+            return optics.cpu_basis(*self.inputs_for(n),self.grid[1],road)
+        return cached(self.bases,(n,road),3,make)
+
+    def render(self,n,values,h=640):
+        v=controls(values)
+        if self.kernel:
+            args=self.hip_args(n,h,v)
+            linear=self.kernel.run(np.empty((h,h*9//16,3),'f'),*args)
+            if not np.isfinite(linear).all():
+                raise ValueError('Nonfinite radiance')
+            if h==640:
+                return np.clip(linear*255+.5,0,255).astype('uint8')
+            y,x=np.ogrid[:h,:linear.shape[1]]
+            radius=((x-linear.shape[1]*.5)**2+(y-h*.5)**2)*4/(linear.shape[1]**2+h**2)
+            vig=(1-.123*radius).astype('f')
+            out=optics.display(linear,*args[-1][1:],vig[:,:,None],v['ev'],v['density'])
+            return cv.remap(out,(x-.035*radius*(x-linear.shape[1]*.5)).astype('f'),
+                            (y-.035*radius*(y-h*.5)).astype('f'),cv.INTER_LINEAR)
+        b=self.basis(n,v['road']) if h==640 else optics.cpu_basis(
+            *self.inputs_for(n,h),self.grid[1],v['road'])
+        if not np.isfinite(b).all():
+            raise ValueError('Nonfinite radiance')
+        return optics.resolve(b,v)
+
+    def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None):
+        start=perf_counter()
+        frames=[1,12,21] if frames is None else frames
+        if not isinstance(frames,list) or not 1<=len(frames)<=6:
+            raise ValueError('Choose one to six frames')
+        if quality not in ('fast','full') or type(hold)!=bool or type(compare)!=bool:
+            raise ValueError('Invalid preview options')
+        if crop is not None:
+            if not isinstance(crop,list) or len(crop)!=4 or any(type(v)!=int for v in crop):
+                raise ValueError('Expected [x,y,width,height]')
+            x,y,w,h=crop
+            if min(x,y)<0 or min(w,h)<1 or x+w>1080 or y+h>1920:
+                raise ValueError('Crop must fit 1080x1920')
+            quality='full'
+        opt=controls({} if values is None else values)
+        layout=(frames,quality,crop)
+        if compare and (not self.anchor or self.anchor[0]!=layout):
+            raise ValueError('Hold a preview with matching frames and crop first')
+        panels=[]
+        for n in frames:
+            im=self.render(n,opt,1920 if quality=='full' else 640)
+            panels.append(im[y:y+h,x:x+w].copy() if crop else im)
+        rows=[panels]
+        info=dict(**self.info(),frames=frames,values=opt,quality=quality)
+        if compare:
+            info['baseline']=self.anchor[2]
+            rows.insert(0,self.anchor[1])
+        if hold:
+            self.anchor=(layout,panels,opt)
+        proof=contact(rows)
+        info['ms']=round((perf_counter()-start)*1000,2)
+        return info,proof

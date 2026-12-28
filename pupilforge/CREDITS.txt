@@ -1,0 +1,13 @@
+Bundled demo footage and its rendered examples only
+
+On the Road: Foggy Ljubljana (2021) by Renato Lozinšek
+https://commons.wikimedia.org/wiki/File:On_the_Road-_Foggy_Ljubljana.webm
+https://www.youtube.com/watch?v=bG0N27byqms
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+Changes to ljubljana.mp4: one second from about 00:01:40.85, centre crop
+to portrait 608 x 1080, converted to 24 fps H.264, muted. The README and
+release renders additionally show synthesized rain, wipers and colour changes.
+Keep this credit when sharing demo footage or its adaptations.
+No endorsement by the original creator is implied.

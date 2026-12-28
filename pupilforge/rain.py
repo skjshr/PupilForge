@@ -1,0 +1,39 @@
+"""Capillary beads in car space, indexed by metric position on the inclined pane."""
+import numpy as np
+
+def cells():
+    rng=np.random.default_rng(1567)
+    n=70000
+    u=rng.uniform(-.82,.82,n)
+    v=rng.uniform(.018,1.138,n)
+    a=rng.uniform(0,1,n)
+    r=.00018+.00108*a**2+.00252*a**23
+    h=r*rng.uniform(1.04,1.84,n)
+    tilt=rng.normal(.38,.20,n)
+    arrival=rng.uniform(.015,1.25,n)
+    permanent=rng.random(n)<.095
+    r[permanent]*=.52
+    h[permanent]*=1.53
+    # Sweep streaks retain the tangent of the rubber edge path.
+    for pivot in (.662,-.08):
+        tracks=rng.uniform(.19,.806,54)
+        radial=np.repeat(tracks,64)+rng.normal(0,.00019,len(tracks)*64)
+        angle=rng.uniform(.06,1.55,len(radial))
+        idx=slice(n-len(radial),n)
+        u[idx]=pivot-radial*np.cos(angle)
+        v[idx]=.007+radial*np.sin(angle)
+        tilt[idx]=angle
+        r[idx]=rng.uniform(.00008,.00023,len(radial))
+        h[idx]=rng.uniform(.00045,.0021,len(radial))
+        permanent[idx]=True
+        n-=len(radial)
+    arrival[permanent]=-1
+    strength=rng.uniform(.32,.65,len(u))
+    blob=np.column_stack([u,v,r,h,np.sin(tilt),np.cos(tilt),arrival,strength])
+    # 8 mm uniform grid. Intersections visit the containing cell and neighbours.
+    x=np.floor((u+1)*125).astype(int)
+    y=np.floor(v*125).astype(int)
+    key=x+256*y
+    order=np.argsort(key)
+    spans=np.searchsorted(key[order],np.arange(256*144+1))
+    return spans.astype('f'),blob[order].astype('f')

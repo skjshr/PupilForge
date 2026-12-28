@@ -1,0 +1,128 @@
+"""PupilForge CLI and local stdio server."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import sys
+from time import perf_counter
+
+
+def parser():
+    cli=argparse.ArgumentParser(prog="pupilforge")
+    cli.add_argument("--backend",choices=["cpu","auto","hip"],default="auto")
+    modes=cli.add_mutually_exclusive_group()
+    modes.add_argument("--plate",help="Trusted local JPEG, PNG or 24 fps MP4")
+    modes.add_argument("--procedural",action="store_true",help="Use the synthetic test track")
+    cmds=cli.add_subparsers(dest="command",required=True)
+    cmds.add_parser("doctor")
+    cmds.add_parser("serve").add_argument("--output-dir",type=Path,help="Enable MP4 export here")
+    bench=cmds.add_parser("benchmark")
+    bench.add_argument("--count",type=int,default=512)
+    preview=cmds.add_parser("preview")
+    preview.add_argument("--frames",nargs="+",type=int)
+    preview.add_argument("--crop",nargs=4,type=int)
+    preview.add_argument("--quality",choices=["fast","full"])
+    opt=cmds.add_parser("optimize")
+    opt.add_argument("--count",type=int)
+    opt.add_argument("--focus",choices=["balanced","glass","road"])
+    opt.add_argument("--scout",action="store_true")
+    for cmd in [preview,opt]:
+        cmd.add_argument("--out",type=Path,help="Create a new JPEG or PNG")
+    video=cmds.add_parser("export")
+    video.add_argument("--output-dir",type=Path,default=Path("out"))
+    video.add_argument("--height",type=int,default=640)
+    video.add_argument("--frames",type=int,default=24)
+    video.add_argument("--from-report",type=Path,help="Use a checked optimize JSON report")
+    for cmd in [preview,opt,video]:
+        cmd.add_argument("--values",type=json.loads,help="JSON object of optical controls")
+        cmd.add_argument("--revision")
+    return cli
+
+
+def benchmark(engine,count):
+    from .search import optimize,Search,candidates
+    import numpy as np
+    if not 64<=count<=4096:
+        raise ValueError("count must be 64..4096")
+    def timed(fn):
+        start=perf_counter()
+        fn()
+        return round(1000*(perf_counter()-start),3)
+    first=timed(engine.preview)
+    warm=[timed(engine.preview) for _ in range(3)]
+    check,_=optimize(engine,count=count)
+    report=dict(**engine.info(),count=count,first_preview_ms=first,warm_preview_ms=warm,
+                optimize_ms=check["ms"],status=check["status"])
+    if engine.kernel:
+        search=Search(engine,1)
+        search.basis(12)
+        rows=candidates(64)
+        def score(fresh):
+            return search.evaluate(12,rows,1,fresh)
+        diff=float(np.max(np.abs(score(True)-score(False)),axis=(0,1))[0])
+        fresh=[timed(lambda:score(True)) for _ in range(3)]
+        cached=[timed(lambda:score(False)) for _ in range(3)]
+        report["hip_frame12_64_full_grid"]=dict(retrace_ms=fresh,cached_ms=cached,
+                                                max_band_mean_delta=diff)
+    return report
+
+
+def run(args):
+    from .tasks import action
+    backend=args.pop("backend")
+    plate=args.pop("plate")
+    if args.pop("procedural"):
+        plate="procedural"
+    name=args.pop("command")
+    directory=args.pop("output_dir",None)
+    if name=="serve":
+        from .server import serve
+        serve(backend,plate,directory)
+        return
+    import cv2 as cv
+    from .engine import Engine
+    engine=Engine(backend,plate)
+    out=args.pop("out",None)
+    args={key:value for key,value in args.items() if value is not None}
+    image=None
+    if name=="doctor":
+        meta=dict(**engine.info(),ffmpeg=bool(shutil.which("ffmpeg")),opencv=cv.__version__)
+    elif name=="benchmark":
+        meta=benchmark(engine,**args)
+    else:
+        if name=="export":
+            report=args.pop("from_report",None)
+            if report:
+                if "values" in args or "revision" in args:
+                    raise ValueError("Use a report or manual settings")
+                data=json.loads(report.read_bytes())
+                if not isinstance(data,dict) or data.get("status") not in ("checked","baseline retained"):
+                    raise ValueError("Expected a validated report")
+                args.update(values=data.get("options"),revision=data.get("revision"))
+            args.setdefault("values",{})
+            args.setdefault("revision",engine.revision)
+        meta,image=action(engine,name,args,directory)
+    if out and image is not None:
+        if out.suffix.lower() not in (".jpg",".jpeg",".png"):
+            raise ValueError("Choose a JPEG or PNG path")
+        ok,buf=cv.imencode(out.suffix.lower(),image[:,:,::-1])
+        if not ok:
+            raise RuntimeError("Proof encoding failed")
+        out.parent.mkdir(exist_ok=True,parents=True)
+        with out.open("xb") as file:
+            file.write(buf)
+        meta["proof"]=str(out)
+    print(json.dumps(meta,allow_nan=False))
+
+
+def main():
+    try:
+        run(vars(parser().parse_args()))
+    except (ValueError,RuntimeError,OverflowError,OSError,ImportError) as exc:
+        print(json.dumps(dict(error=str(exc)[:450])),file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__=="__main__":
+    raise SystemExit(main())
