@@ -30,7 +30,25 @@ def cells():
     arrival[permanent]=-1
     strength=rng.uniform(.32,.65,len(u))
     blob=np.column_stack([u,v,r,h,np.sin(tilt),np.cos(tilt),arrival,strength])
+    return index(blob)
+
+
+def wind(grid, t):
+    """A few mobile beads drift upward under the slipstream. Small ones stay pinned."""
+    bead=grid[1].copy()
+    u,v,r=bead[:,0],bead[:,1],bead[:,2]
+    mobile=np.clip((r-.00116)/.00165,0,1)**2
+    active=np.maximum(0,t-.6*bead[:,7])
+    slide=(.010*active+.043*active**1.28)*mobile
+    v+=slide
+    u+=slide*(u*.85+.13*np.sin(v*11+u*15+3*t))
+    bead[:,3]+=mobile*.0016
+    return index(bead[v<1.143])
+
+
+def index(blob):
     # 8 mm uniform grid. Intersections visit the containing cell and neighbours.
+    u,v=blob[:,0],blob[:,1]
     x=np.floor((u+1)*125).astype(int)
     y=np.floor(v*125).astype(int)
     key=x+256*y

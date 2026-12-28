@@ -15,7 +15,7 @@ def failure(reason):
     return dict(content=[dict(type="text",text=reason)],isError=True)
 
 
-def worker(conn,backend,plate,directory):
+def worker(conn,backend,plate,directory,city):
     # Keep native libraries and diagnostics off the JSON-RPC channel too.
     os.dup2(sys.stderr.fileno(),sys.stdout.fileno())
     from .engine import Engine
@@ -28,7 +28,7 @@ def worker(conn,backend,plate,directory):
                 return
             try:
                 if engine is None:
-                    engine=Engine(backend,plate)
+                    engine=Engine(backend,plate,city)
                 output=result(engine,json.loads(request),directory)
                 data=json.dumps(output,allow_nan=False).encode()
             except (ValueError,OverflowError) as exc:
@@ -41,8 +41,8 @@ def worker(conn,backend,plate,directory):
 
 
 class Session:
-    def __init__(self,backend,plate,directory,timeout=150):
-        self.config=(backend,plate,directory)
+    def __init__(self,backend,plate,directory,timeout=150,city=None):
+        self.config=(backend,plate,directory,city)
         self.timeout=timeout
         self.process=None
 
@@ -92,7 +92,7 @@ def response(session,message):
     elif method=="ping":
         out["result"]={}
     elif method=="tools/list":
-        out["result"]=dict(tools=available(session.config[2] is not None))
+        out["result"]=dict(tools=available(session.config[2] is not None,72 if session.config[3] else 24))
     elif method=="tools/call":
         out["result"]=session.call(args)
     else:
@@ -100,8 +100,8 @@ def response(session,message):
     return out
 
 
-def serve(backend,plate,directory):
-    session=Session(backend,plate,directory)
+def serve(backend,plate,directory,city=None):
+    session=Session(backend,plate,directory,timeout=300 if city else 150,city=city)
     try:
         while line:=sys.stdin.buffer.readline(LIMIT+1):
             try:

@@ -1,6 +1,24 @@
 # PupilForge
 
-Local wet-windshield rendering for agents and artists. Preview a shot, search lighting settings, inspect the result, then stream a take to MP4. Python CLI and stdio MCP. Runs offline on CPU with an experimental Windows HIP backend.
+PupilForge is an offline optical renderer with a Python CLI and a standard-input/output MCP server. Preview a shot, search lighting settings, inspect the result and stream a take to MP4.
+
+## Night expressway · geometry to glass
+
+![The same camera pose rendered with clay, lit materials, and through a wet windshield](docs/city.jpg)
+
+All three views use the same original 3D scene. The left pass shades the bare triangles and road surface, the centre adds materials and lights, and the right adds the wipers and windshield optics. No camera footage is used in this scene.
+
+On a supported Windows RX 9070 XT with ROCm 7, run these commands from the checkout after setup.
+
+```sh
+python run.py --city clear preview --frames 10 46 58 --out street.jpg
+python run.py --city wet export --height 1920 --frames 72 --output-dir out
+python show_geometry.py --frame 10 --out clay.png
+```
+
+[Scene, requirements and controls](docs/city.md) · The 3D mode is currently HIP-only. It fails explicitly if the renderer cannot start. Use optional Pillow and local Japanese fonts for Japanese lettering.
+
+## Earlier demo · dashcam compositing (CPU or HIP)
 
 ![Left to right: source frame 5, frame 5 through the wet glass, then the moving wiper on frame 13](docs/demo.jpg)
 
@@ -28,7 +46,7 @@ If NumPy and OpenCV are already available, replace `pupilforge` with `python run
 - **Connect an agent** using the [MCP setup and review loop](docs/agents.md). Trial images live in memory unless explicitly saved.
 - **Measure your machine** with `pupilforge benchmark`. See [method and results](docs/benchmark.md).
 
-## Scope of 0.1
+## Scope of the 0.1 dashcam demo
 
 Each take is a silent, one-second optical study in 9:16. Plate video is sampled at 607 × 1080 internally and upscaled for full output. The rain and wipers are rendered at the selected resolution. Depth is estimated with a fixed dashboard boundary at 74.1% height. Other camera layouts can show incorrect occlusion. Off-screen light, water flow and blade motion use approximations. The renderer cannot build arbitrary photorealistic worlds.
 

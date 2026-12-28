@@ -24,9 +24,9 @@ D float noise(float x,float y){
 }
 D float wrap(float x){return x-floorf(x);}
 D float phase(float a){return wrap(a/1.43f)*1.43f;}
-D float passage(float u,float v,float t,float pivot){
+D float passage(float u,float v,float t,float pivot,float length=.816f){
     float a=pivot-u,b=v-.007f,rr=a*a+b*b;
-    if(rr<.135f*.135f||rr>.816f*.816f)return 2;
+    if(rr<.135f*.135f||rr>length*length)return 2;
     float q=(atan2f(b,a)-.056f)/1.51f;
     if(q<0||q>1)return 2;
     float f=acosf(1-2*q)*.31830989f;
@@ -130,7 +130,7 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
         V direct=scene.sample(ray+shift*(1/fmaxf(z,1.f)));
         // Footprint of rain-roughened asphalt, advected at 25 m/s on the opening straight.
         float road=sat((.16f-fabsf(origin.z+ray.z*z))*9)*sat((z-2.4f)*2)*sat((42-z)*.1f);
-        if(road>0){
+        if(road>0&&p[18]>0){
             float X=origin.x+ray.x*z-.10f,Y=origin.y+ray.y*z+25*(p[2]+.12f);
             float puddle=noise(X*3,Y*1.23f);
             float slope=0.f,grain=0.f;
@@ -146,8 +146,10 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
             direct=direct*(1-road)+wet*(road*(1+scale*(.17f*puddle+.039f*grain+.028f*slope)));
         }
         V pool=load(irradiance+3*i);
-        float age=fminf(passage(u,v,p[2],.662f),passage(u,v,p[2],-.080f));
-        float radial=sqrtf(sq(u-(u>-.08f?.662f:-.08f))+sq(v-.007f));
+        float reach=p[18]<0?.949f:.816f;
+        float pivot=p[18]<0?.55f:.662f;
+        float age=fminf(passage(u,v,p[2],pivot,reach),passage(u,v,p[2],-.080f,reach));
+        float radial=sqrtf(sq(u-(u>-.08f?pivot:-.08f))+sq(v-.007f));
         float film=expf(-age*5.f)*(.48f+.28f*noise(radial*990.f,3.f)+.17f*noise(radial*167.f,9.f));
         V shiftFilm=(pool*.046f-direct*.038f)*film*((1-R*R))*V{.976f,.995f,.990f};
         film*=controls[0];
@@ -177,7 +179,7 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
                     float s=1-X*X-Y*Y;
                     if(s<=0)continue;
                     float t=p[2]+(.404f/24.f)*(wrap(seed+j*.618034f)-.5f);
-                    float age=fminf(passage(b[0],b[1],t,.662f),passage(b[0],b[1],t,-.080f));
+                    float age=fminf(passage(b[0],b[1],t,pivot,reach),passage(b[0],b[1],t,-.080f,reach));
                     float growth=sat((age-b[6])*40);
                     if(s<1-growth||s<best)continue;
                     best=s;

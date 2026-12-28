@@ -11,6 +11,7 @@ def parser():
     cli=argparse.ArgumentParser(prog="pupilforge")
     cli.add_argument("--backend",choices=["cpu","auto","hip"],default="auto")
     modes=cli.add_mutually_exclusive_group()
+    modes.add_argument("--city",choices=["clear","wet"],help="Trace a full 3D expressway on HIP")
     modes.add_argument("--plate",help="Trusted local JPEG, PNG or 24 fps MP4")
     modes.add_argument("--procedural",action="store_true",help="Use the synthetic test track")
     cmds=cli.add_subparsers(dest="command",required=True)
@@ -53,7 +54,7 @@ def benchmark(engine,count):
     check,_=optimize(engine,count=count)
     report=dict(**engine.info(),count=count,first_preview_ms=first,warm_preview_ms=warm,
                 optimize_ms=check["ms"],status=check["status"])
-    if engine.kernel:
+    if engine.kernel and engine.scene!='city-clear':
         search=Search(engine,1)
         search.basis(12)
         rows=candidates(64)
@@ -73,15 +74,16 @@ def run(args):
     plate=args.pop("plate")
     if args.pop("procedural"):
         plate="procedural"
+    city=args.pop('city')
     name=args.pop("command")
     directory=args.pop("output_dir",None)
     if name=="serve":
         from .server import serve
-        serve(backend,plate,directory)
+        serve(backend,plate,directory,city)
         return
     import cv2 as cv
     from .engine import Engine
-    engine=Engine(backend,plate)
+    engine=Engine(backend,plate,city)
     out=args.pop("out",None)
     args={key:value for key,value in args.items() if value is not None}
     image=None

@@ -8,7 +8,7 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from . import optics, scene, rain
+from . import optics, scene, rain, sensor
 
 HERE=Path(__file__).parent
 DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
@@ -43,7 +43,7 @@ def contact(rows):
 
 
 class Engine:
-    def __init__(self,backend='auto',plate=None):
+    def __init__(self,backend='auto',plate=None,city=None):
         self.kernel=None
         self.reason=''
         if backend not in ('auto','cpu','hip'):
@@ -59,8 +59,21 @@ class Engine:
                 self.reason='HIP unavailable. Using CPU. Use --backend hip for diagnostics.'
         self.backend='hip' if self.kernel else 'cpu'
         self.scene="night-drive" if plate=="procedural" else "plate" if plate else "ljubljana"
-        self.source=None if plate=="procedural" else scene.plate(plate or HERE/"ljubljana.mp4")
+        self.world=None
+        if city is not None:
+            if plate or city not in ('wet','clear') or not self.kernel:
+                raise ValueError('3D city requires a supported HIP device and no plate. Use --backend hip for diagnostics.')
+            from .metropolis import Motorway
+            self.world=Motorway()
+            self.world.wet=city=='wet'
+            self.scene='city-'+city
+        self.source=None if self.world or plate=="procedural" else scene.plate(plate or HERE/"ljubljana.mp4")
+        self.max_frame=72 if self.world else 24
         self.grid=rain.cells()
+        if self.world:
+            beads=self.grid[1]
+            beads[:,2:4]*=.74
+            beads[::5,2:4]*=1.36
         self.inputs=OrderedDict()
         self.bases=OrderedDict()
         self.device_bases=OrderedDict()
@@ -75,17 +88,24 @@ class Engine:
             digest.update(str(self.source.shape).encode())
             digest.update(memoryview(self.source))
         digest.update(self.backend.encode())
+        if self.world:
+            digest.update(self.scene.encode())
+            digest.update(self.world.art_hash)
         self.revision=digest.hexdigest()[:16]
 
     def info(self):
         return dict(backend=self.backend,device=self.kernel.device if self.kernel else 'CPU',
                     note=self.reason,scene=self.scene,
-                    revision=self.revision)
+                    revision=self.revision,max_frame=self.max_frame)
 
-    def inputs_for(self,n,h=640):
-        if type(n) is not int or n<1 or n>24 or h not in (640,1280,1920):
-            raise ValueError('Frames are 1..24. Heights: 640, 1280, 1920.')
+    def inputs_for(self,n,h=640,road=1.):
+        if type(n) is not int or n<1 or n>self.max_frame or h not in (640,1280,1920):
+            raise ValueError('Invalid frame or height for this scene.')
         def build():
+            if self.world:
+                rgb,z,cam=self.world.render(n,h,road=road)
+                rgb,lights=sensor.atmos(rgb,z,cam)
+                return rgb,z,lights,cam
             rgb,z=scene.environment(n,h,self.source)
             cam=scene.lens(n,h)
             lights=optics.lighting(rgb,z)
@@ -99,18 +119,31 @@ class Engine:
                 cam[17]=.00165
             scene.sweep(rgb,z,cam)
             return rgb,z,lights,cam
-        return cached(self.inputs,n,6,build) if h==640 else build()
+        key=(n,road) if self.world else n
+        return cached(self.inputs,key,6,build) if h==640 else build()
 
     def hip_args(self,n,h,v,bake=False):
-        rgb,z,pool,cam=self.inputs_for(n,h)
+        rgb,z,pool,cam=self.inputs_for(n,h,v['road'])
         p=np.r_[cam,np.array([v['road'],v['film'],v['sparkle'],v['reflection'],
                               2 if bake else int(h==640),2**v['ev'],v['density']],'f'),self.lut]
+        if self.world:
+            p[18]=-1.
+            if not bake:
+                p[22]=0
         if h>640:
             p[16]=32 if h==1280 else 64
-        return np.dstack([rgb,z]),p,*self.grid,pool
+        drops=rain.wind(self.grid,(n-1)/24) if self.world else self.grid
+        return np.dstack([rgb,z]),p,*drops,pool
 
     def basis(self,n,road):
         def make():
+            if self.scene=='city-clear':
+                rgb,_,lights,_=self.inputs_for(n,640,road)
+                out=np.zeros((640,360,19),'f')
+                out[:,:,:3]=rgb
+                out[:,:,12:15]=lights[1]
+                out[:,:,18]=1.
+                return out
             if self.kernel:
                 v=controls(dict(road=road,film=0,sparkle=0,reflection=0))
                 return self.kernel.run(np.empty((640,360,19),'f'),*self.hip_args(n,640,v,True))
@@ -119,11 +152,16 @@ class Engine:
 
     def render(self,n,values,h=640):
         v=controls(values)
+        if self.scene=='city-clear':
+            rgb,z,lights,cam=self.inputs_for(n,h,v['road'])
+            return sensor.develop(rgb,lights,n,v)
         if self.kernel:
             args=self.hip_args(n,h,v)
             linear=self.kernel.run(np.empty((h,h*9//16,3),'f'),*args)
             if not np.isfinite(linear).all():
                 raise ValueError('Nonfinite radiance')
+            if self.world:
+                return sensor.develop(linear,args[-1],n,v)
             if h==640:
                 return np.clip(linear*255+.5,0,255).astype('uint8')
             y,x=np.ogrid[:h,:linear.shape[1]]
@@ -140,7 +178,8 @@ class Engine:
 
     def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None):
         start=perf_counter()
-        frames=[1,12,21] if frames is None else frames
+        if frames is None:
+            frames=[9,32,58] if self.world else [1,12,21]
         if not isinstance(frames,list) or not 1<=len(frames)<=6:
             raise ValueError('Choose one to six frames')
         if quality not in ('fast','full') or type(hold)!=bool or type(compare)!=bool:

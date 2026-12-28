@@ -24,11 +24,11 @@ def schema(name, desc, required=(), **props):
         additionalProperties=False, required=list(required)))
 
 
-def available(writable):
+def available(writable,max_frame=24):
     tools = [
         schema("preview", "Render ordered frames to an inline JPEG. Hold stores a baseline. Compare shows it above a matching new view. Crop uses full-resolution x,y,w,h.",
                frames=dict(type="array", minItems=1, maxItems=6,
-                           items=dict(type="integer", minimum=1, maximum=24)),
+                           items=dict(type="integer", minimum=1, maximum=max_frame)),
                hold=BOOL, compare=BOOL, quality=dict(type="string", enum=["fast","full"]),
                crop=dict(type="array", minItems=4, maxItems=4, items=dict(type="integer", minimum=0))),
         schema("optimize", "Search lighting. Review top (original) vs bottom (selected). Use options for export. scout=true only proposes unverified values.",
@@ -37,7 +37,7 @@ def available(writable):
     ]
     if writable:
         tools.append(schema("export", "Write a unique silent MP4 under the host output directory. Pass revision and values from review.",
-                            ("revision","values"), frames=dict(type="integer", minimum=1, maximum=24),
+                            ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame),
                             height=dict(type="integer", enum=[640,1280,1920])))
     return tools
 
@@ -45,7 +45,7 @@ def available(writable):
 def encode(engine, directory, values, frames=24, height=640):
     import cv2 as cv
     from .engine import controls
-    if type(frames)!=int or not 1<=frames<=24 or type(height)!=int or height not in (640,1280,1920):
+    if type(frames)!=int or not 1<=frames<=engine.max_frame or type(height)!=int or height not in (640,1280,1920):
         raise ValueError("Invalid duration or resolution")
     values=controls(values)
     ffmpeg=shutil.which("ffmpeg")
@@ -91,7 +91,7 @@ def encode(engine, directory, values, frames=24, height=640):
 
 
 def action(engine, name, args, directory=None):
-    spec=next((item["inputSchema"] for item in available(directory is not None) if item["name"]==name),None)
+    spec=next((item["inputSchema"] for item in available(directory is not None,engine.max_frame) if item["name"]==name),None)
     if not spec or not isinstance(args,dict) or args.keys()-spec["properties"].keys():
         raise ValueError("Unsupported tool or arguments")
     if set(spec["required"])-args.keys() or None in args.values():

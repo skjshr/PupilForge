@@ -60,12 +60,13 @@ class Search:
         if fresh:
             if step!=1:
                 raise ValueError('Retrace uses every pixel')
-            scene,params,*_,pool=p.hip_args(n,640,settings(dict(road=self.road)))
+            scene,params,cells,beads,pool=p.hip_args(n,640,settings(dict(road=self.road)))
+            params[22]=1  # Search always scores display-referred pixels, even for a linear render.
             params=np.concatenate((params,np.arange(256,dtype='f')))
             result=[]
             for offset in range(0,len(opts),48):
                 batch=opts[offset:offset+48]
-                result.append(p.kernel.run(np.empty((len(batch),80,4),'f'),scene,params,*p.grid,pool,batch,
+                result.append(p.kernel.run(np.empty((len(batch),80,4),'f'),scene,params,cells,beads,pool,batch,
                                            entry=b'retrace',groups=(80,len(batch))))
             raw=np.concatenate(result)
         else:
@@ -121,11 +122,13 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     search=Search(p,road)
     seed=np.array([opt[k] for k in KEYS])
     rng=np.random.default_rng(302)
-    for n in FIT:
+    fit=(9,29,55) if p.world else FIT
+    check=(45,46,47,63,64,65) if p.world else CHECK
+    for n in fit:
         search.basis(n)
     t1=time.perf_counter()
     def assess(batch,step=16):
-        results=[search.evaluate(n,batch,step) for n in FIT]
+        results=[search.evaluate(n,batch,step) for n in fit]
         scores=np.stack([loss(x,target,x[:1],weights) for x in results])
         return scores.mean(0)+.20*scores.std(0)+.055*np.mean(((batch-seed)/(HIGH-LOW))**2,axis=1)
     initial=np.vstack((seed,candidates(count//2-1)))
@@ -158,8 +161,8 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     if scout:
         # This row is a proposal only. Never substitute it for held-out validation.
         best=int(order[0])
-        rows=[np.hstack([render(n,v) for n in FIT]) for v in (seed,pool[best])]
-        return dict(**p.info(),status='unverified',columns=FIT,initial=opt,proposal=controls(pool[best],road),
+        rows=[np.hstack([render(n,v) for n in fit]) for v in (seed,pool[best])]
+        return dict(**p.info(),status='unverified',columns=fit,initial=opt,proposal=controls(pool[best],road),
                     count=count,focus=focus,ms=dict(search=round((t2-t1)*1000,2),
                     total=round((time.perf_counter()-t0)*1000,2))),np.vstack(rows)
     def measure(images):
@@ -173,7 +176,7 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     checks=[]
     panels=[]
     for i in shortlist:
-        imgs=[render(n,pool[i]) for n in CHECK]
+        imgs=[render(n,pool[i]) for n in check]
         grey,stats,edges=measure(imgs)
         if i==0:
             original,base,detail=grey,stats,edges
@@ -190,27 +193,27 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     t3=time.perf_counter()
     full_check=None
     if winner:
-        a=render(CHECK[1],seed,True)
-        b=render(CHECK[1],pool[winner],True) if winner else a
+        a=render(check[1],seed,True)
+        b=render(check[1],pool[winner],True) if winner else a
         _,stats,edges=measure([a,b])
         v=loss(stats,target,stats[:1],weights)
         passed=bool(v[1]<=v[0] and edges[1]>=edges[0]*.9 and np.max(stats[1,:,3]-stats[0,:,3])<=.0015)
-        full_check=dict(frame=CHECK[1],tested=winner,loss=v.tolist(),passed=passed)
+        full_check=dict(frame=check[1],tested=winner,loss=v.tolist(),passed=passed)
         if not passed:
             winner=0
         before,after=[cv.resize(im,(360,640),interpolation=cv.INTER_AREA) for im in (a,b if passed else a)]
     else:
-        a=render(CHECK[1],seed,True)
+        a=render(check[1],seed,True)
         before=after=cv.resize(a,(360,640),interpolation=cv.INTER_AREA)
     # A single proof sheet, top is the starting state, bottom the chosen settings.
     baseline=[panels[0],before,panels[2],panels[4]]
-    selected=[render(n,pool[winner]) for n in (CHECK[0],CHECK[2],CHECK[4])]
+    selected=[render(n,pool[winner]) for n in (check[0],check[2],check[4])]
     sheet=np.vstack([np.hstack(baseline),np.hstack([selected[0],after,*selected[1:]])])
     end=time.perf_counter()
     result=dict(**p.info(),status='checked' if winner else 'baseline retained',
-                focus=focus,count=count,distinct=len(np.unique(pool,axis=0)),fit_frames=FIT,
+                focus=focus,count=count,distinct=len(np.unique(pool,axis=0)),fit_frames=fit,
                 reranked=len(dense),screen_stride=16 if p.kernel else None,device_MiB=round(sum(b.nbytes for b in p.device_bases.values())/1048576,2),
-                validation_frames=CHECK,columns=[5,6,7,17],checks=checks,full=full_check,
+                validation_frames=check,columns=[check[0],check[1],check[2],check[4]],checks=checks,full=full_check,
                 chosen=winner,options=controls(pool[winner],road),initial=opt,
                 ms=dict(prepare=round((t1-t0)*1000,2),search=round((t2-t1)*1000,2),
                         validation=round((t3-t2)*1000,2),total=round((end-t0)*1000,2)))

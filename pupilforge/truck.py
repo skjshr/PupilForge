@@ -1,0 +1,294 @@
+"""Short wheelbase aluminium box truck, in metres from the rear bumper."""
+from math import cos, sin, tau
+
+
+def build(m):
+    paint = m.mat((.62, .65, .63), .28, kind=3)
+    alloy = m.mat((.48, .50, .51), .34, .67)
+    folded = m.mat((.37, .40, .43), .42, .63)
+    satin = m.mat((.48, .50, .52), .24, .84)
+    steel = m.mat((.25, .265, .27), .39, .79)
+    old = m.mat((.145, .133, .11), .61, .43)
+    frame = m.mat((.032, .038, .042), .51, .24)
+    rubber = m.mat((.017, .018, .019), .77)
+    tread = m.mat((.027, .028, .03), .68)
+    glass = m.mat((.008, .023, .029), .08, kind=4)
+    gasket = m.mat((.008, .009, .011), .62)
+    stripe = m.mat((.008, .07, .085), .34, kind=3)
+    leaf = m.mat((.018, .28, .285), .34, kind=3)
+    yellow = m.mat((.70, .37, .015), .27, emit=(.23, .108, .004))
+    vermilion = m.mat((.50, .021, .004), .28, emit=(.095, .004, .001))
+    amber = m.mat((.54, .121, .004), .19, emit=(3.1, .66, .015))
+    red = m.mat((.29, .004, .001), .22, emit=(.69, .006, .001))
+    leds = m.mat((.60, .012, .002), .17, emit=(10.9, .123, .024))
+    stop = m.mat((.147, .002, .001), .20, emit=(.022, .001, 0))
+    signal = m.mat((.39, .061, .001), .23, emit=(.05, .007, 0))
+    lens = m.mat((.27, .28, .29), .19, .26)
+    headlamp = m.mat((.56, .58, .60), .17, emit=(6.9, 6.3, 5.7))
+    number = m.mat((.01, .094, .059), .4, emit=(.003, .024, .012))
+    ink = m.mat((.74, .747, .706), .39, emit=(.40, .372, .295))
+
+    def box(x, y, z, w, d, h, mat):
+        m.box((x, y, z), (w, d, h), mat)
+
+    def rod(a, b, r, mat, sides=8):
+        m.tube(a, b, r, mat, sides)
+
+    def side_panel(x, outline, mat):
+        a, b, c, d = [(x, y, z) for y, z in outline]
+        m.quad(a, b, c, d, mat)
+
+    def bevel(x, y, z, w, d, h, r, mat):
+        # Rounded vertical corners. Adjacent faces share normals along the bend.
+        rim = []
+        for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            for j in range(4):
+                t = (i + j / 3) * tau / 4
+                n = (cos(t), sin(t), 0.)
+                rim.append(((x + sx * (.5*w-r) + r*n[0],
+                             y + sy * (.5*d-r) + r*n[1]), n))
+        low, high = z - h / 2, z + h / 2
+        for (a, u), (b, v) in zip(rim, rim[1:] + rim[:1]):
+            m.quad((*a, low), (*b, low), (*b, high), (*a, high),
+                   mat, normals=(u, v, v, u))
+            m.tri((x, y, high), (*a, high), (*b, high), mat)
+            m.tri((x, y, low), (*b, low), (*a, low), mat)
+
+    # Load bed and its hollow, extruded corner rails.
+    box(0, 2.395, 2.028, 2.012, 4.376, 2.058, alloy)
+    box(0, 2.402, 1.009, 2.071, 4.405, .122, frame)
+    box(0, 2.393, 3.06, 2.082, 4.454, .079, satin)
+    for s in (-1, 1):
+        for y in (.201, 4.572):
+            bevel(s*.998, y, 2.048, .096, .105, 2.096, .018, satin)
+        box(s*1.019, 2.39, 1.052, .052, 4.454, .153, folded)
+        for z in (.987, 1.111, 3.017, 3.085):
+            box(s*1.043, 2.39, z, .012, 4.43, .012, satin)
+        # Folded horizontal corrugations, individually faceted to catch street lamps.
+        for i in range(32):
+            z = 1.13 + i * .059
+            for a, b, xa, xb, mat in ((0, .014, 1.007, 1.022, folded),
+                                      (.014, .041, 1.022, 1.022, alloy),
+                                      (.041, .055, 1.022, 1.007, alloy)):
+                m.quad((s*xa, .24, z+a), (s*xa, 4.55, z+a),
+                       (s*xb, 4.55, z+b), (s*xb, .24, z+b), mat)
+        for y in (.31, 1.76, 3.055, 4.446):
+            box(s*1.051, y, 1.052, .019, .132, .059, frame)
+            box(s*1.063, y, 1.053, .012, .105, .034, amber)
+            box(s*1.071, y, 1.057, .008, .044, .013, yellow)
+            box(s*1.044, y, 3.049, .014, .075, .026, amber)
+        for z, height, mat in ((1.52, .108, stripe), (1.619, .027, leaf)):
+            box(s*1.024, 2.39, z, .004, 4.27, height, mat)
+
+    # Rear barn doors sit slightly behind the frame, with an inset rubber seal.
+    box(0, .185, 2.045, 2.016, .068, 1.953, gasket)
+    box(0, .129, 1.036, 2.082, .079, .116, steel)
+    box(0, .138, 3.041, 2.076, .065, .106, folded)
+    box(0, .102, 3.087, 2.083, .012, .015, satin)
+    for s in (-1, 1):
+        box(s*.475, .154, 2.044, .913, .029, 1.858, alloy)
+        for x in (.026, .920):
+            box(s*x, .132, 2.043, .022, .023, 1.866, satin)
+        for z in (1.126, 2.962):
+            box(s*.475, .126, z, .900, .021, .026, folded)
+        box(s*.949, .134, 2.044, .022, .05, 1.926, rubber)
+        box(s*.999, .126, 2.047, .076, .052, 1.942, satin)
+        # Rebated panels and shallow folded beads.
+        for x in (.224, .461, .697):
+            for a, b, da, db in ((-.043, -.031, .139, .134),
+                                 (-.031, .031, .134, .134), (.031, .043, .134, .139)):
+                m.quad((s*(x+a), da, 1.184), (s*(x+b), db, 1.184),
+                       (s*(x+b), db, 2.903), (s*(x+a), da, 2.903), alloy)
+        # Zinc hinge straps with pivot barrels and rivets.
+        for z in (1.31, 1.826, 2.343, 2.807):
+            box(s*.842, .112, z, .203, .038, .068, folded)
+            box(s*.855, .090, z, .171, .009, .022, satin)
+            box(s*.995, .092, z, .065, .029, .105, steel)
+            rod((s*.952, .075, z-.064), (s*.952, .075, z+.064), .019, satin)
+            for x in (.778, .881, .991):
+                rod((s*x, .065, z), (s*x, .093, z), .011, steel, 6)
+        # Stainless locking rods, keeper plates, over-centre handles and hasps.
+        for x in (.104, .623):
+            rod((s*x, .082, 1.062), (s*x, .082, 3.007), .016, satin, 10)
+            for z in (1.081, 2.99):
+                box(s*x, .066, z, .108, .052, .059, steel)
+                box(s*(x+.013), .038, z, .051, .013, .032, satin)
+            for z in (1.171, 1.984, 2.899):
+                box(s*x, .108, z, .087, .050, .066, steel)
+                box(s*x, .065, z, .045, .033, .061, satin)
+            sign = 1 if x < .5 else -1
+            z = 1.555 if x < .5 else 1.428
+            box(s*(x+.129*sign), .119, z, .309, .04, .082, folded)
+            box(s*x, .069, z, .055, .069, .066, satin)
+            box(s*(x+.141*sign), .048, z, .263, .026, .035, satin)
+            box(s*(x+.235*sign), .066, z, .046, .088, .071, steel)
+            box(s*(x+.235*sign), .016, z, .023, .018, .026, old)
+        # Reflective conspicuity stripes on the lower sill.
+        box(s*.553, .086, 1.002, .752, .014, .060, yellow)
+        for k in range(5):
+            x = .188 + k*.145
+            m.quad((s*x, .078, .972), (s*(x+.066), .078, .972),
+                   (s*(x+.115), .078, 1.032), (s*(x+.049), .078, 1.032), vermilion)
+        box(s*.933, .096, 3.043, .118, .03, .053, rubber)
+        box(s*.933, .074, 3.043, .096, .025, .033, red)
+        box(s*.933, .060, 3.043, .055, .008, .015, leds)
+        box(s*.932, .091, 1.165, .052, .017, .111, vermilion)
+    box(0, .100, 3.043, .46, .023, .045, stop)
+    box(.768, .126, 2.643, .189, .011, .108, number)
+    for i in range(3):
+        box(.768, .118, 2.665-.019*i, .121-.018*i, .008, .009, alloy)
+
+    # Rear lamp carriers, deep reflectors and three rows of red optics.
+    box(0, .067, .392, 1.938, .122, .144, alloy)
+    box(0, .005, .354, 1.892, .008, .011, steel)
+    box(0, .128, .762, 1.965, .103, .204, frame)
+    for s in (-1, 1):
+        box(s*.353, .24, .605, .087, .26, .575, steel)
+        box(s*.353, .126, .427, .09, .153, .112, old)
+        box(s*.929, .064, .392, .103, .128, .148, rubber)
+        box(s*.645, .184, .889, .518, .102, .052, old)
+        box(s*.754, .081, .756, .447, .068, .166, gasket)
+        box(s*.754, .056, .756, .422, .021, .132, steel)
+        box(s*.756, .042, .756, .191, .019, .112, red)
+        box(s*.601, .041, .756, .101, .021, .109, lens)
+        box(s*.912, .041, .756, .089, .021, .109, signal)
+        for i in range(-2, 3):
+            x = s*(.756 + .035*i)
+            for j in (-1, 0, 1):
+                box(x, .029, .756+j*.031, .029, .011, .022, leds)
+        for i in range(-1, 2):
+            box(s*.601, .029, .756+i*.028, .092, .004, .012, alloy)
+            box(s*.912, .029, .756+i*.028, .075, .004, .012, signal)
+        box(s*.750, .282, .563, .41, .028, .071, rubber)
+        box(s*.750, .264, .560, .188, .019, .039, vermilion)
+        box(s*.718, .004, .411, .167, .006, .056, yellow)
+
+    # Commercial vehicle plate. Fictional number, raised segments.
+    box(0, .070, .737, .376, .069, .205, steel)
+    box(0, .033, .736, .339, .012, .169, number)
+    box(0, .022, .831, .192, .041, .029, frame)
+    box(0, .017, .814, .141, .012, .009, ink)
+    for x in (-.127, .127):
+        rod((x, .019, .795), (x, .03, .795), .008, satin)
+    for x, glyph in zip((-.090, -.037, .043, .100), ("abc", "bcfg", "abdeg", "abcdfg")):
+        for label, dx, dz, w, h in (("a", 0, .03, .037, .008),
+                                    ("b", .017, .015, .008, .026),
+                                    ("c", .017, -.015, .008, .026),
+                                    ("d", 0, -.03, .037, .008),
+                                    ("e", -.017, -.015, .008, .026),
+                                    ("f", -.017, .015, .008, .026),
+                                    ("g", 0, 0, .037, .008)):
+            if label in glyph:
+                box(x+dx, .025, .711+dz, w, .005, h, ink)
+    box(0, .025, .711, .016, .004, .007, ink)
+    for i in range(6):
+        box(-.065 + i*.026, .025, .784, .016, .004, .021, ink)
+
+    # Chassis: exposed differential, spare, twin longitudinal channels and tank.
+    rod((0, .486, .54), (0, .486, .803), .322, rubber, 20)
+    rod((0, 1.32, .387), (0, 5.18, .442), .054, steel, 10)
+    m.ball((0, 1.32, .389), (.208, .186, .159), frame, 16, 8)
+    for y in (1.32, 5.38):
+        rod((-.91, y, .381), (.91, y, .381), .087, old, 10)
+    for s in (-1, 1):
+        box(s*.426, 3.13, .787, .132, 6.00, .225, frame)
+        for z in (.684, .869):
+            box(s*.43, 3.13, z, .163, 5.98, .031, steel)
+        for y in (.488, 1.817, 2.75, 4.227, 5.022):
+            box(s*.705, y, .865, .504, .064, .117, frame)
+        for y in (1.32, 5.38):
+            for i in range(3):
+                z = .473 + .024*i
+                a = .61 - .106*i
+                for d in (-1, 1):
+                    rod((s*.458, y, z), (s*.458, y+d*a, z+.136), .018, old, 6)
+            box(s*.459, y, .563, .105, .154, .24, frame)
+        tank = alloy if s > 0 else frame
+        bevel(s*.722, 2.879, .616, .492, 1.197, .485, .064, tank)
+        for y in (2.482, 3.212):
+            box(s*.722, y, .616, .502, .048, .496, steel)
+        for z in (.327, .572):
+            box(s*1.008, 3.382, z, .057, 2.579, .073, folded)
+        for y in (2.187, 3.936, 4.554):
+            box(s*.966, y, .562, .054, .054, .604, steel)
+        box(s*1.043, 3.402, .579, .016, .094, .037, amber)
+
+    def tire(s, y, center, outer):
+        # Revolve the cross section. Flatten the tread at the contact patch.
+        profile = [(-.105, .208), (-.116, .270), (-.109, .337),
+                   (-.096, .377), (-.073, .393), (.073, .393),
+                   (.096, .377), (.109, .337), (.116, .270), (.105, .208)]
+        rings = []
+        for x, r in profile:
+            rings.append([(s*(center+x), y+r*cos(i*tau/24), max(0., .382+r*sin(i*tau/24)))
+                          for i in range(24)])
+        for k, (a, b) in enumerate(zip(rings, rings[1:])):
+            for i in range(24):
+                m.quad(a[i-1], a[i], b[i], b[i-1], tread if k == 4 else rubber)
+        def disc(lo, hi, r, mat, seg=24):
+            rod((s*(center+lo), y, .382), (s*(center+hi), y, .382), r, mat, seg)
+        disc(-.11, .08, .212, steel)
+        if not outer:
+            return
+        start=len(m.points)
+        disc(.077, .116, .221, folded)
+        disc(.112, .119, .190, steel)
+        disc(.116, .129, .124, alloy)
+        disc(.123, .152, .087, steel, 16)
+        for i in range(6):
+            a = i*tau/6
+            for phase, r, radius, mat, lo, hi in ((0, .155, .028, gasket, .116, .122),
+                                                 (.524, .098, .013, satin, .126, .143)):
+                v, w = y+r*cos(a+phase), .382+r*sin(a+phase)
+                rod((s*(center+lo), v, w), (s*(center+hi), v, w), radius, mat, 6)
+
+        m.spin(start,y,.382)
+
+    for s in (-1, 1):
+        tire(s, 1.32, .600, False)
+        tire(s, 1.32, .849, True)
+        tire(s, 5.38, .826, True)
+        box(s*.742, .823, .419, .536, .034, .622, rubber)
+        box(s*.742, .795, .145, .520, .026, .029, frame)
+        box(s*.742, .789, .577, .527, .037, .064, frame)
+        box(s*.813, 4.899, .442, .310, .031, .593, rubber)
+        for y in (1.32, 5.38):
+            for i in range(16):
+                a, b = i*tau/32, (i+1)*tau/32
+                def p(angle, r, x):
+                    return s*x, y+r*cos(angle), .382+r*sin(angle)
+                m.quad(p(a, .472, .481), p(b, .472, .481), p(b, .472, 1.013),
+                       p(a, .472, 1.013), frame)
+                m.quad(p(a, .472, 1.013), p(b, .472, 1.013), p(b, .421, 1.013),
+                       p(a, .421, 1.013), frame if y < 2 else paint)
+
+    # Cab-over engine, shallow sloping screen and aerodynamic roof cap.
+    bevel(0, 5.442, 1.159, 1.939, 1.620, .704, .105, paint)
+    bevel(0, 5.507, 1.841, 1.865, 1.328, .725, .091, gasket)
+    bevel(0, 4.788, 1.869, 1.913, .231, .859, .043, paint)
+    bevel(0, 5.388, 2.249, 1.908, 1.425, .170, .077, paint)
+    bevel(0, 5.946, .585, 1.925, .708, .364, .097, paint)
+    box(0, 6.262, .921, 1.014, .062, .321, gasket)
+    for i in range(3):
+        box(0, 6.295, .803+.102*i, .981, .01, .022, satin)
+    m.quad((-.859, 6.245, 1.509), (.859, 6.245, 1.509),
+           (.859, 6.098, 2.190), (-.859, 6.098, 2.190), glass)
+    m.quad((-.904, 4.652, 2.93), (.904, 4.652, 2.93),
+           (.864, 5.875, 2.326), (-.864, 5.875, 2.326), paint)
+    for s in (-1, 1):
+        x = s*.963
+        side_panel(x, [(4.934, 1.515), (6.176, 1.515), (6.037, 2.143), (4.934, 2.143)], glass)
+        side_panel(x, [(4.652, 2.32), (5.875, 2.32), (5.093, 2.74), (4.652, 2.93)], paint)
+        box(x, 4.874, 1.841, .049, .087, .694, paint)
+        box(x, 5.221, 1.835, .018, .054, .646, rubber)
+        rod((s*.940, 6.178, 1.496), (s*.940, 6.047, 2.188), .058, paint)
+        box(s*.978, 5.035, 1.363, .037, .174, .045, frame)
+        box(s*.972, 5.443, 1.131, .018, 1.366, .090, stripe)
+        box(s*.939, 4.786, .594, .129, .385, .104, steel)
+        box(s*.740, 6.244, .901, .314, .064, .196, headlamp)
+        box(s*.953, 6.079, .968, .059, .113, .067, amber)
+        rod((s*.948, 6.007, 1.506), (s*1.119, 6.228, 1.587), .018, frame)
+        rod((s*1.119, 6.228, 1.587), (s*1.119, 6.228, 2.138), .016, frame)
+        rod((s*1.119, 6.228, 2.138), (s*.921, 6.062, 2.184), .016, frame)
+        bevel(s*1.119, 6.196, 1.863, .171, .090, .327, .033, frame)
+        box(s*1.119, 6.145, 1.863, .141, .021, .295, glass)
