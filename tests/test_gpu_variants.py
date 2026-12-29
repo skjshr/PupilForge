@@ -108,6 +108,17 @@ class VariantTests(unittest.TestCase):
         kernel.close()
         self.assertCountEqual(self.unloaded,[2,3,1])
 
+    def test_custom_shutter_uses_its_own_camera_layout(self):
+        orbit=self.kernel(b"custom",b"orbit")
+        cam=self.cam[:28]
+        cam[25]=-0.1  # eye velocity, not a boulevard flag
+        orbit.accumulate(self.image,cam,samples=2)
+        city=self.kernel(self.source)
+        for shader, short in ((orbit,cam[:21]),(city,cam),(city,self.cam)):
+            with self.assertRaises(ValueError):
+                shader.accumulate(self.image,short,samples=1)
+        self.assertEqual(self.launched,[10,10])
+
     def test_resident_camera_and_unrelated_programs(self):
         def copy_flag(target,source,size,kind):
             if kind==2 and size==4:

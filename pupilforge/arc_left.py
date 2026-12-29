@@ -66,10 +66,10 @@ def build(m):
     tungsten = m.mat((.61,.49,.33),emit=(2.51,1.56,.714))
     beacon = m.mat((.15,.008,.002),emit=(6.49,.08,.015))
     fin_back=m.mat((.022,.024,.023),.39,.29)
-    fin_cap=m.mat((.431,.424,.4),.144,.67)
-    bevel=m.mat((.58,.561,.519),.064,.83)
-    pewter=m.mat((.405,.402,.375),.163,.59)
-    nickel=m.mat((.566,.546,.505),.097,.71)
+    fin_cap=m.mat((.164,.161,.152),.144,.67)
+    bevel=m.mat((.458,.443,.410),.064,.83)
+    pewter=m.mat((.162,.161,.150),.163,.59)
+    nickel=m.mat((.272,.262,.242),.097,.71)
     rubber=m.mat((.012,.013,.013),.71)
     # Mixed lighting on the acquired floors of the two towers. Floors
     # which share an occupier also share the same lamp colour.
@@ -82,8 +82,8 @@ def build(m):
     suites=[]
     # Stainless caps on the long elevation see the overcast sky and
     # the illuminated street at slightly different grazing angles.
-    burnished=m.mat((.62,.578,.503),.083,.8)
-    anodised=m.mat((.433,.491,.519),.141,.74)
+    burnished=m.mat((.384,.358,.312),.083,.8)
+    anodised=m.mat((.169,.191,.202),.141,.74)
     blades=[]
     garden=[]
     landings=[]

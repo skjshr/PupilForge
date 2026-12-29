@@ -1087,11 +1087,11 @@ struct Stage {
             // Gaps between chips expose fragments of the wider specular lobe.
             // Sample slopes per ray where the footprint spans several stones.
             float skim=sat((-ray.z-.055f)*9.f);
-            float faceted=(.006f+.022f*chip+.018f*(1.f-water))*skim*cam[24];
+            float faceted=(.004f+.018f*chip+.014f*(1.f-water))*skim*cam[24];
             float churn=.013f*wake+.018f*ridge;
             n=unit(V{n.x*scale+.0027f*channel+(.013f-.006f*coat+churn)*swash+
                      faceted*(.86f*rx+.42f*a),
-                     n.y*scale+((.039f-.024f*coat)*chop+churn)*crest+.0032f*swash+rip+
+                     n.y*scale+((.032f-.020f*coat)*chop+churn)*crest+.0032f*swash+rip+
                      faceted*(1.24f*ry+.64f*b),1.f});
         }
         V reflected=refl(ray,n);
@@ -1221,7 +1221,7 @@ struct Stage {
             lambert=lambert*V{1.027f,1.07f,.981f};
             glitter=glitter*V{1.f,1.042f,.891f};
             float farFilm=sat((distance-8.1f)*.091f);
-            fill*=(.47f+.093f*puddle+.12f*gutter+.049f*channel+.74f*sheet);
+            fill*=(.59f+.084f*puddle+.112f*gutter+.041f*channel+.55f*sheet);
             glitter=glitter*(1.04f+.23f*puddle+.47f*ridge+.17f*sheet);
             diffuse=diffuse*(.49f-.083f*sheet);
             // The fine texture of submerged aggregate has little effect
@@ -1261,22 +1261,14 @@ struct Stage {
             diffuse=diffuse*(1.f+.51f*scatter);
             mirror=mirror+broad*(scatter*(.082f+.102f*grazing));
             fill+=scatter*sat(1.f-fill)*.62f;
-            fill*=(.39f+.75f*water)*(.90f+.24f*coat);
-            fill*=.56f+.44f*cam[63];
-            glitter=glitter*(.35f+.55f*water)*(.69f+.31f*cam[63]);
-            // The near ridges reveal black aggregate between sheets of water.
-            // Lamp highlights persist in the contiguous film.
+            // The coverage controls the specular return once. Variance
+            // across ridges is in the distribution of normals above.
+            fill*=(.615f+.30f*water+.12f*coat)*(.56f+.44f*cam[63]);
+            glitter=glitter*(.64f+.46f*water)*(.69f+.31f*cam[63]);
             float brokenFilm=sat((.84f-water)*2.34f)*sat((fall-.078f)*15.f);
             diffuse=diffuse*(1.f-.32f*brokenFilm*(1.f-white));
-            fill*=1.f-.23f*brokenFilm;
-            glitter=glitter*(1.f+.22f*coat-.32f*brokenFilm);
             diffuse=diffuse*(1.f-.28f*water)*(.99f+.35f*chip);
-            // Irregular fines around the saw cut scatter the reflection.
-            fill*=1.f-(.28f*chip+.41f*cut)*sat(.19f+fall*4.f);
-            // On close, connected patches the coherent lobe is stronger
-            // over standing water than over the exposed stone around it.
-            fill*=1.f+sat((fall-.103f)*9.f)*(.58f*coat-.25f);
-            glitter=glitter*(1.f+sat((fall-.095f)*9.f)*(.21f+.43f*coat));
+            fill*=1.f-(.41f*cut)*sat(.19f+fall*4.f);
             glitter=glitter*(1.f+.23f*chip-.37f*cut);
             mirror=mirror*V{1.021f,1.063f,.927f}*(1.f-.05f*farFilm*film)*(1.41f+.085f*sat((distance-5.f)*.12f));
         }

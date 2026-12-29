@@ -23,6 +23,25 @@ python run.py --backend hip --city boulevard-wet export --height 1920 --frames 1
 - **Frame 138** shows the seats and passengers of a neighbourhood bus crossing above the street. `shuttle.py` builds a single rigid model. `arc_deck.crossing` follows the height and tangent of the same ramp that carries its wheels. The wheels behind the parapet and the passengers are fixed to the bus.
 - **Frames 151–192** show the light change under the flyover, followed by the reflection of brake lamps in the hood. The weathering follows the welded stiffeners on the steel girders. Some shop and office interiors use modeled furniture and people. Distant rooms use a parallax shader. Paint, spray, wet asphalt, local light spill and glass are approximations. The moving objects follow scripted trajectories.
 
+### City22 · Clear glass on the development branch
+
+The traffic and driver follow City21's clock. The new road shader applies the coverage of the local water film once to each reflected lobe. Surface slopes break up the reflected image between exposed stones. The finish on the tower fins also changed. Rebuild the [native library](native.md) if you use the CPU. To reproduce the earlier clips exactly, check out [v0.20.0](https://github.com/skjshr/PupilForge/tree/v0.20.0) with its matching native build or use HIP on that tag.
+
+Compare frames 1 and 63 for the dark streaks approaching the hood, 98 for the turn signal and 174 for the stop lamps. Set `glazing` to `1.09` in the settings above. The normal 1920-pixel export uses 16 samples per pixel. For the 32-sample evaluation take, apply the override inside a dedicated engine session with an empty frame cache. It increases tracing time without writing intermediate frames.
+
+```python
+from functools import partial
+from pupilforge.engine import Engine
+from pupilforge.tasks import encode
+
+values = dict(lens=1.098, density=1.205, ev=.395, road=.88, pavement=.92,
+              glazing=1.09, cabin=.75, clearcoat=1.19)
+with Engine("hip", city="boulevard") as engine:
+    engine.world.render = partial(engine.world.render, spp=32)
+    report = encode(engine, "out", values, height=1920)
+    print(report["file"], report["sha256"])
+```
+
 ### Check the origin of the image
 
 [Three sightlines at frame 98](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/parallax.jpg) show the same instant with the same orientation. From left to right the camera is 66 cm left of the driver, at the driver's eye, then 24 cm to the right. The near pillar crosses the sedan much faster than the office windows move. Each lower panel shows the same view with neutral shading and a tighter vertical crop.

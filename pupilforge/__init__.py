@@ -1,5 +1,5 @@
 """Local 3D driving and wet windshield rendering for agents and people."""
-__version__ = "0.20.0"
+__version__ = "0.20.1.dev0"
 CITY_FRAMES = 144
 BOULEVARD_INTRO = 48
 BOULEVARD_FRAMES = CITY_FRAMES + BOULEVARD_INTRO

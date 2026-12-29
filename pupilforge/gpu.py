@@ -91,6 +91,7 @@ class Kernel:
         if b"RX 9070 XT" not in label.value:
             raise RuntimeError("Expected RX 9070 XT at device 0, use --backend cpu")
         source=bytes(source)
+        self._city_camera = name == b"metropolis"
         self._clay_source=None
         self._clay_module,self._clay_fn=Ptr(),Ptr()
         if name==b"metropolis" and b"PF_LIT_ONLY" in source and b"PF_CLAY_ONLY" in source:
@@ -144,9 +145,12 @@ class Kernel:
         if type(samples) is not int or samples < 1:
             raise ValueError("Expected a positive sample count")
         cam = np.asarray(inputs[-1],dtype=np.float32)
-        if (cam.ndim != 1 or cam.size < 30 or (cam[25]<0 and cam.size<67)
-                or image.shape != (cam[1],cam[0],4)):
-            raise ValueError("Camera dimensions must match a float4 target")
+        if cam.ndim != 1 or cam.size < 22 or image.shape != (cam[1],cam[0],4):
+            raise ValueError("Camera dimensions must match a float4 target and include a sample slot")
+        # Only metropolis stores a signed road radius at slot 25. Other
+        # shaders can use the same single-download path with a custom tail.
+        if self._city_camera and (cam.size < 30 or (cam[25] < 0 and cam.size < 67)):
+            raise ValueError("Incomplete city camera parameters")
         # Upload all camera rows once. A different device pointer per dispatch
         # avoids tiny host writes and stream barriers between shutter samples.
         rows = np.zeros((samples,(cam.size+7)//8*8),dtype=np.float32)
