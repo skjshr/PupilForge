@@ -1,8 +1,44 @@
-# Night expressway • 3D study
+# City shots in 3D
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
-## Render a take
+## Commercial district · City08
+
+The driver follows a left bend of radius 248 m. A sedan approaches on the right, indicates left and cuts in. The traffic ahead brakes. The sedan starts braking at 2.80 s and the driver responds at 4.05 s. At frame 144 the modeled hood is about half a metre from the sedan. Playback ends before contact.
+
+Use the checkout commands below on the supported HIP device. These are the settings for the [0.7 release](https://github.com/skjshr/PupilForge/releases/tag/v0.7.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
+
+```sh
+settings='{"lens":1.127,"density":1.12,"ev":0.07,"road":0.926}'
+python run.py --backend hip --city boulevard preview --frames 50 --quality full --clay --values "$settings" --out clay50.png
+python run.py --backend hip --city boulevard preview --frames 50 --quality full --values "$settings" --out clear50.png
+python run.py --backend hip --city boulevard export --height 1920 --frames 144 --values "$settings" --output-dir out
+python run.py --backend hip --city boulevard-wet export --height 1920 --frames 144 --values "$settings" --output-dir out
+```
+
+- **Frame 16** shows the curved glass tower and the commercial displays. `arc_left.py`, `arc_right.py` and `arc_deck.py` build these blocks and the roadway. `marquees.py` draws four fictional displays in memory. The LED materials are attached to meshes. Reflections sample the scene in 3D.
+- **Frame 50** shows the indicator, its reflection on the road and the passing car. `boulevard.py` integrates forward motion from the lateral trajectory and vehicle speed. The two axles drive wheel rotation and contact shading. A separate soft shadow covers the raised floorpan.
+- **Frames 103–144** show the light change under the flyover, followed by the reflection of brake lamps in the hood. Some shop and office interiors use modeled furniture and people. Distant rooms use a parallax shader. Paint, spray, wet asphalt, local light spill and glass are approximations. The moving objects follow scripted trajectories.
+
+To inspect a wider field of view, the following low-level example traces a landscape frame on HIP. The portrait crop is not stretched. It omits the windshield water pass. This returns an RGB byte array in memory.
+
+```python
+from pupilforge import sensor
+from pupilforge.engine import controls
+from pupilforge.metropolis import Motorway
+
+scene = Motorway(boulevard=True)
+try:
+    scene.wet = False
+    values = controls(dict(ev=0.07, density=1.12, lens=1.127, road=0.926))
+    raw = scene.render(15, 972, width=1460, spp=24, road=values["road"], lens=values["lens"])
+    rgb, lights = sensor.atmos(*raw, wet=False)
+    image = sensor.develop(rgb, lights, 15, values)
+finally:
+    scene.kernel.close()
+```
+
+## Night expressway · City07
 
 For the clear view on CPU, follow the [native build instructions](native.md). The commands below use a Windows RX 9070 XT with ROCm 7 and HIPRTC at device 0. Start in the repository root with the same Python environment as the CLI. Optional Pillow and local Japanese system fonts produce Japanese signage. The English fallback uses OpenCV. No fonts are bundled.
 
@@ -40,12 +76,12 @@ A new lens retraces the scene. The response contains the settings for the new vi
 
 - `geometry.py` packs smooth or flat triangles into a median-split bounding volume hierarchy per assembly. Wheels have independent axle transforms. Vehicles share geometry.
 - `railway.py` places a straight steel bridge over the curved road. Five instances share one `commuter.py` carriage mesh and its passenger silhouettes. The train moves while the bridge stays fixed. `highway.py` places the shelter, `city.py` builds office and shop interiors, and `estate.py` adds the station wagon.
-- `metropolis.py` sets up traffic, lighting, camera pose and the shutter interval. A 339 m radius arc runs down the deck. The shader recovers lateral offset and distance along the arc at each road intersection. This keeps lane paint, repairs, grooves and water in the same place as the car turns. The city, crash barriers, gantry, lamps, vehicles and instruments use mesh intersections.
+- `metropolis.py` sets up traffic, lighting, camera pose and the shutter interval. The expressway bends right at a 339 m radius and the boulevard bends left at a 248 m radius. The shader recovers lateral offset and distance along the arc at each road intersection. This keeps lane paint, repairs, grooves and water in the same place as the car turns. The city, crash barriers, gantry, lamps, vehicles and instruments use mesh intersections.
 - `metropolis.hip` traces the primary view, secondary reflections, local visibility and approximate spray. Rays sample object and wheel motion during each exposure. Street lights, brake lamps and headlights drive local illumination. The emitters on the moving vehicles follow the shutter samples. Wet asphalt combines traced reflection with finite lamp highlights. The projected width of a rear lamp increases at grazing incidence. Directional wear, drainage, wheel paths, patched paving and worn lane markings modulate the surface. This is a specialized direct-light renderer, with approximations for indirect light, glass, distant windows and atmospheric scattering.
 - `sensor.py` applies depth-dependent haze, optical spread, lens distortion, highlight compression and fine grain. `camera.hip` handles windshield optics. `rain.py` updates water on the sloping pane.
 - The verification in `tests/test_city.py` can run with `PUPILFORGE_TEST_HIP=1` on a supported GPU. It rejects any call to either the footage decoder or the original test track during a city render.
 
-To reproduce both examples, pass `--values '{"ev":-0.035,"density":1.18,"road":0.76,"lens":1.063}'` to the export command (POSIX quoting). Use mode `clear` or `wet`. The other controls stay at 1. The comparison uses frame 84. For the matching geometry pass in the checkout run `python show_geometry.py --frame 84 --lens 1.063 --out frame84.png` with HIP or append `--backend native` for the CPU build. Both backends use the resident scene and its shader. The wheel provides the same view through `preview --clay` at the selected preview quality. The lane directions match the overhead signs, and the rear demister and centre stop lamp sit inside the sedan's glass. Check frame 137 for the highlight roll-off on the trunk and frame 144 for the reflection of the brake lights on the hood. The clay pass keeps the same camera and samples a fixed shutter instant. It omits lens defocus, colored light, markings and lettering.
+To reproduce both City07 examples, pass `--values '{"ev":-0.035,"density":1.18,"road":0.76,"lens":1.063}'` to the export command (POSIX quoting). Use mode `clear` or `wet`. The other controls stay at 1. The comparison uses frame 84. For the matching geometry pass in the checkout run `python show_geometry.py --frame 84 --lens 1.063 --out frame84.png` with HIP or append `--backend native` for the CPU build. Both backends use the resident scene and its shader. The wheel provides the same view through `preview --clay` at the selected preview quality. The lane directions match the overhead signs, and the rear demister and centre stop lamp sit inside the sedan's glass. Check frame 137 for the highlight roll-off on the trunk and frame 144 for the reflection of the brake lights on the hood. The clay pass keeps the same camera and samples a fixed shutter instant. It omits lens defocus, colored light, markings and lettering.
 
 In city mode, optimization explores frames 12, 50 and 108. It verifies consecutive triplets 65–67 and 136–138, then checks a proposed change at 1080 × 1920 on frame 137. The faster candidate ranking approximates the sensor response. Final selection is based on the actual renderer. Clear mode only searches exposure and bloom density. The optimizer holds focal length and road roughness fixed in both modes. Set it manually to compare surface finishes.
 

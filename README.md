@@ -2,6 +2,22 @@
 
 PupilForge is a local renderer for short POV shots. Use Python, the CLI or a stdio MCP client to trace a frame, compare lighting across a moving camera path and stream the selected take to MP4. Preview and search data stay in memory.
 
+## Night boulevard · the cut-in
+
+![A passing sedan and its left indicator, from the same driver's eye point with clay shading, clear glass and moving rain](docs/boulevard.jpg)
+
+A sedan passes on the right, signals left and crosses into your lane. Look for the amber blink in the water, then follow the queue braking under the flyover. The camera, traffic and buildings are 3D. The road is an analytic surface. Both city scenes work without the sample dashcam file.
+
+[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.7.0/City08-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.7.0/City08-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.7.0/City08-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city08)
+
+The two portrait clips are silent, 1080 × 1920, 24 fps, six seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for clear glass.
+
+```sh
+python run.py --backend hip --city boulevard preview --frames 16 50 144 --out boulevard.jpg
+python run.py --backend hip --city boulevard preview --clay --frames 16 50 144 --out structure.png
+python run.py --backend hip --city boulevard-wet preview --frames 16 50 144 --out wipers.jpg
+```
+
 ## Night expressway · geometry to glass
 
 ![The same camera pose rendered with clay, lit materials, and through a wet windshield](docs/city.jpg)
@@ -31,7 +47,7 @@ The **clear** shot and the clay diagnostic run on HIP or an optional, locally bu
 | Test optics on footage | `--backend cpu --dashcam` | NumPy and OpenCV |
 | Test optics without footage | `--backend cpu --procedural` | NumPy and OpenCV |
 
-**Choosing a scene.** Footage is opt-in for both CLI and MCP. With no scene flag, explicit `hip` or `native` selects the clear expressway. Portable `cpu` and `auto` select the simpler procedural track. Specify `--city clear` to require the expressway. In Python, use `Engine("hip", city="clear")` for the street and pass a trusted path via `plate=` for footage.
+**Choosing a scene.** Footage is opt-in for both CLI and MCP. With no scene flag, explicit `hip` or `native` selects the clear expressway. Portable `cpu` and `auto` select the simpler procedural track. Select `--city clear` for the expressway or `--city boulevard` for the left bend through the commercial district. In Python, use `Engine("hip", city="clear")` for the street and pass a trusted path via `plate=` for footage.
 
 ## Earlier demo · dashcam compositing (CPU or HIP)
 

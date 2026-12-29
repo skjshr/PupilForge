@@ -98,7 +98,8 @@ def atmos(rgb,z,cam,wet=True):
     # Night skyglow pools above the commercial strip. Anchor it in the
     # world rather than at a fixed pixel when the car and head turn.
     from .metropolis import ego,RADIUS
-    az=x+cam[12]+ego(float(cam[2])+.46)[0]/RADIUS
+    radius=cam[18] if len(cam)>18 else RADIUS
+    az=x+cam[12]+ego(float(cam[2])+.46)[0]/radius
     bank=np.exp(-np.square((az+.063)*3.66))
     elev*=-.98
     elev+=.91
@@ -132,9 +133,9 @@ def atmos(rgb,z,cam,wet=True):
 
 
 @lru_cache(maxsize=2)
-def maps(h):
+def maps(h,width=None):
     # OpenCV quantizes linear remaps to the same subpixel grid on every call.
-    w=h*9//16
+    w=width or h*9//16
     x=np.arange(w,dtype='f')[None,:]-w/2
     y=np.arange(h,dtype='f')[:,None]-h/2
     r2=(x*x+y*y)*4/(w*w+h*h)
@@ -158,8 +159,8 @@ def _grain_mix(mono,color):
     return cv.addWeighted(cv.cvtColor(mono,cv.COLOR_GRAY2RGB),.0118,color,.0031,0,dst=color)
 
 
-def grain(h,n):
-    w=h*9//16
+def grain(h,n,width=None):
+    w=width or h*9//16
     rng=np.random.default_rng(932+n)
     mono=rng.standard_normal((h,w),dtype='f')
     color=rng.standard_normal((h,w,3),dtype='f')
@@ -171,8 +172,8 @@ preview_grain=lru_cache(maxsize=6)(grain)
 
 
 def optical(linear,out=None):
-    h=linear.shape[0]
-    coords,shade=maps(h)
+    h,w=linear.shape[:2]
+    coords,shade=maps(h,w if w!=h*9//16 else None)
     channels=[]
     for i,weight in enumerate(_WHITE):
         plane=cv.extractChannel(linear,i)
@@ -289,6 +290,8 @@ def _noise(worker,h,n):
 
 def develop(rgb,lights,n,c):
     h=rgb.shape[0]
+    if rgb.shape[1]!=h*9//16:
+        return cv.addWeighted(image(rgb,lights,c),255.,grain(h,n,rgb.shape[1]),255.,0,dtype=cv.CV_8U)
     if h not in (1280,1920):
         signal=image(rgb,lights,c)
         noise=(preview_grain if h==640 else grain)(h,n)

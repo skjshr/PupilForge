@@ -8,12 +8,12 @@ from time import perf_counter
 
 
 def parser():
-    from . import __version__
+    from . import CITY_MODES, __version__
     cli=argparse.ArgumentParser(prog="pupilforge")
     cli.add_argument("--version",action="version",version=f"%(prog)s {__version__}")
     cli.add_argument("--backend",choices=["cpu","auto","hip","native"],default="auto")
     modes=cli.add_mutually_exclusive_group()
-    modes.add_argument("--city",choices=["clear","wet"],help="Trace the 3D expressway on HIP or native CPU (clear)")
+    modes.add_argument("--city",choices=CITY_MODES,help="Trace the expressway or boulevard. Wet views require HIP.")
     modes.add_argument("--dashcam",action="store_true",help="Use the bundled Ljubljana footage")
     modes.add_argument("--plate",help="Trusted local JPEG, PNG or 24 fps MP4")
     modes.add_argument("--procedural",action="store_true",help="Use the synthetic test track")
@@ -60,7 +60,7 @@ def benchmark(engine,count):
     check,_=optimize(engine,count=count)
     report=dict(**engine.info(),count=count,first_preview_ms=first,warm_preview_ms=warm,
                 optimize_ms=check["ms"],status=check["status"])
-    if engine.kernel and engine.scene!='city-clear':
+    if engine.kernel and not engine.clear_city:
         search=Search(engine,1)
         search.basis(12)
         rows=candidates(64)

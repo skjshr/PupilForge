@@ -1,0 +1,129 @@
+"""Night commercial district with a left bend and a passing vehicle."""
+from math import sin, cos, sqrt, pi
+
+RADIUS = -248.
+
+
+def _ease(t, begin, end):
+    f = min(1., max(0., (t-begin)/(end-begin)))
+    return f*f*f*(10.+f*(6.*f-15.))
+
+
+def camera_pose(t):
+    """Driver looks past the nearest corner, checks the passing car and brakes."""
+    from .metropolis import ego, joint
+    s, _ = ego(t)
+    up = _ease(t,-1.65,-.39)-_ease(t,-.39,.12)
+    look = _ease(t,-.38,.11)-_ease(t,.12,.91)
+    follow = _ease(t,.29,.79)-_ease(t,.71,2.41)
+    notice = _ease(t,1.04,1.43)
+    lean = _ease(t,2.02,2.98)
+    brace = _ease(t,3.11,4.17)
+    bounce = joint(s)
+    yaw = -.012+.170*up+.154*look-.077*_ease(t,.1,.69)+.243*follow
+    yaw += .039*notice-.014*brace+.013*sin(3.8*t-.21)+.008*sin(8.2*t)
+    yaw += .0011*sin(27.1*t)+.00053*sin(63.6*t)
+    pitch = .063+.066*up-.049*look-.034*_ease(t,.05,.67)-.023*notice-.019*lean-.065*brace
+    pitch += .012*sin(3.1*t+.43)+.004*sin(9.8*t)+.004*bounce+.001*sin(43.5*t)
+    roll = .032+.022*up-.035*look-.048*_ease(t,.02,.81)+.015*follow+.012*sin(2.98*t)-.037*brace+.003*sin(13*t)
+    eye = (.067+.021*sin(t*2.6)+.047*up+.029*look-.041*lean-.052*brace,
+           .018+.031*up+.015*look+.064*lean+.088*brace,
+           1.418+.0049*sin(7.6*t)+.0016*sin(34.6*t)+.009*bounce-.021*lean-.053*brace)
+    return eye, yaw, pitch, roll
+
+
+def _merge(t):
+    # Move the axle along a C2 path, with zero lateral speed at both ends.
+    start, duration = -.32, 2.98
+    u = min(1., max(0., (t-start)/duration))
+    crossing = _ease(t, start, start+duration)
+    correction = .19*_ease(t,2.08,3.92)
+    v = min(1., max(0., (t-2.08)/1.84))
+    lane = 3.38-3.98*crossing+correction
+    sideways = -3.98*30*(u*(1-u))**2/duration+.19*30*(v*(1-v))**2/1.84
+    return lane, sideways
+
+
+def _speed(t):
+    from .metropolis import stop_distance
+    lost,slower = stop_distance(t-1.09,6.32,.202)
+    return 30.12*t-lost,30.12-slower
+
+
+def _forward(t):
+    # A lateral manoeuvre consumes part of the vehicle's speed. Chainage
+    # measures distance on the road centreline, not on the outer lane.
+    lane, across = _merge(t)
+    return sqrt(_speed(t)[1]**2-across*across)*RADIUS/(RADIUS-lane)
+
+
+def _distance(t):
+    # Composite Simpson integration is cheap relative to even a single ray pass.
+    n = 48
+    dt = t/n
+    total = _forward(0.)+_forward(t)
+    total += sum((2 if j%2==0 else 4)*_forward(j*dt) for j in range(1,n))
+    return 3.62+dt*total/3.
+
+
+def indicator(t):
+    age=t+1.212
+    phase=age%.692
+    return (_ease(phase,0,.034)-_ease(phase,.303,.352)) if 0<age<3.46 else 0.
+
+
+def traffic(t):
+    """Yield body pose, centreline velocity, wheel travel and brake response."""
+    from .metropolis import stop_distance
+    lane, cross = _merge(t)
+    travel,speed = _speed(t)
+    yield ('saloon',0,lane,_distance(t),_forward(t),cross,travel,speed,
+           6.32*_ease(t,1.09,1.292),_ease(t,1.09,1.17))
+    for model,paint,x,offset,v,phase,brake,decel in (
+        ('taxi',0,-3.73,24.8,18.2,1.39,7.,0.),
+        ('van',0,-.43,57.,18.23,.09,.29,3.44),
+        ('estate',1,3.12,60.,21.25,2.58,7.,0.),
+        ('van',0,-3.53,76.4,20.5,5.24,7.,0.),
+        ('estate',2,-.25,79.,18.1,2.11,1.01,2.78)):
+        lag=t-brake
+        lost,slower=stop_distance(lag,decel,.19)
+        travel=v*t-lost
+        speed=v-slower
+        lane=x+.099*sin(.923*t+phase)
+        cross=.099*.923*cos(.923*t+phase)
+        factor=RADIUS/(RADIUS-x)
+        yield (model,paint,lane,offset+travel*factor,speed*factor,cross,travel,speed,
+               decel*_ease(lag,0,.19),_ease(lag,0,.064))
+
+
+def buildings(mesh):
+    from . import arc_left,arc_right
+    arc_left.build(mesh)
+    arc_right.build(mesh)
+
+
+def luminaires(m):
+    """Staggered warm low pressure and cooler LED luminaires."""
+    dark=m.mat((.091,.103,.11),.35,.57)
+    back=m.mat((.18,.173,.152),.39,.62)
+    galvanized=m.mat((.244,.21,.191),.3,.61)
+    for i,y in enumerate((-58.,-34.,-7.,21.,47.,70.,96.,126.,151.,178.,205.,231.)):
+        side=1 if i in (0,3,4,7,9,11) else -1
+        tint=(.76,.93,1.12) if i in (0,2,5,8,10) else (1.17,.86,.51)
+        power=1.+.24*sin(23.41*i)
+        emit=m.mat((.55,.54,.52),.4,emit=tuple(67*power*k for k in tint))
+        x=5.89*side
+        m.box((x,y,.8),(.26,.25,1.68),dark)
+        m.tube((x,y,.86),(x,y,7.76),.076,galvanized,12)
+        for z in (1.67,1.88,4.37,6.02,7.12,7.58):
+            m.tube((x,y,z),(x,y,z+.043),.086,dark,10)
+        a=(x,y,7.12)
+        for j in range(1,9):
+            angle=j*pi/16
+            b=(x-side*.966*(1-cos(angle)),y,7.12+1.341*sin(angle))
+            m.tube(a,b,.055,galvanized,8)
+            a=b
+        m.tube(a,(side*4.42,y,8.461),.043,dark,8)
+        m.box((side*4.14,y,8.453),(.798,.352,.097),back)
+        m.box((side*4.14,y,8.39),(.664,.28,.075),emit)
+        yield (side*4.14,y,8.31,*(k*power*74. for k in tint),.41,1)

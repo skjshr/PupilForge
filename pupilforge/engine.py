@@ -8,7 +8,7 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from . import CITY_FRAMES, optics, scene, rain, sensor, scene_mode
+from . import CITY_FRAMES, CLEAR_CITY_MODES, optics, scene, rain, sensor, scene_mode
 
 HERE=Path(__file__).parent
 DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
@@ -54,8 +54,6 @@ class Engine:
         if backend not in ('auto','cpu','hip','native'):
             raise ValueError('Unknown backend')
         plate,city=scene_mode(backend,plate,city)
-        if backend=='native' and city!='clear':
-            raise ValueError('Use --backend native with --city clear')
         if backend not in ('cpu','native'):
             try:
                 from .gpu import Kernel
@@ -71,11 +69,14 @@ class Engine:
             self.scene="ljubljana"
         self.world=None
         if city is not None:
-            if plate or city not in ('wet','clear') or (not self.kernel and backend!='native'):
-                raise ValueError('Use --backend hip with a supported HIP device, or --backend native --city clear with the optional CPU build. No plate is allowed.')
+            if not self.kernel and backend!='native':
+                raise ValueError('3D scenes require HIP. For clear views, the optional native CPU build is also supported.')
             from .metropolis import Motorway
-            self.world=Motorway(native=backend=='native')
-            self.world.wet=city=='wet'
+            if city in ('boulevard','boulevard-wet'):
+                self.world=Motorway(native=backend=='native',boulevard=True)
+            else:
+                self.world=Motorway(native=backend=='native')
+            self.world.wet=city not in CLEAR_CITY_MODES
             self.scene='city-'+city
         self.source=None if self.world or plate=="procedural" else scene.plate(plate)
         self.max_frame=CITY_FRAMES if self.world else 24
@@ -131,8 +132,12 @@ class Engine:
                     note=self.reason,scene=self.scene,
                     revision=self.revision,max_frame=self.max_frame)
 
+    @property
+    def clear_city(self):
+        return self.scene.removeprefix('city-') in CLEAR_CITY_MODES
+
     def settings(self,values):
-        return controls(values,city=self.scene in ('city-clear','city-wet'))
+        return controls(values,city=self.scene.startswith('city-'))
 
     def inputs_for(self,n,h=640,road=1.,lens=1.):
         if self._closed:
@@ -162,7 +167,8 @@ class Engine:
 
     def hip_args(self,n,h,v,bake=False):
         rgb,z,pool,cam=self.inputs_for(n,h,v['road'],v.get('lens',1.))
-        p=np.r_[cam,np.array([v['road'],v['film'],v['sparkle'],v['reflection'],
+        # The windshield and search shaders expect 18 camera floats before the controls.
+        p=np.r_[cam[:18],np.array([v['road'],v['film'],v['sparkle'],v['reflection'],
                               2 if bake else int(h==640),2**v['ev'],v['density']],'f'),self.lut]
         if self.world:
             p[18]=-1.
@@ -175,7 +181,7 @@ class Engine:
 
     def basis(self,n,road,lens=1.):
         def make():
-            if self.scene=='city-clear':
+            if self.clear_city:
                 rgb,_,lights,_=self.inputs_for(n,640,road,lens)
                 out=np.zeros((640,360,19),'f')
                 out[:,:,:3]=rgb
@@ -197,7 +203,7 @@ class Engine:
 
     def render(self,n,values,h=640):
         v=self.settings(values)
-        if self.scene=='city-clear':
+        if self.clear_city:
             rgb,z,lights,cam=self.inputs_for(n,h,v['road'],v['lens'])
             return sensor.develop(rgb,lights,n,v)
         if self.kernel:
@@ -262,7 +268,7 @@ class Engine:
         for n in frames:
             if clay:
                 im=self.world.clay_image(n,height,lens=opt['lens'])
-            elif quality=='full' and self.scene=='city-clear':
+            elif quality=='full' and self.clear_city:
                 im=self._clear_proof(n,opt)
             else:
                 im=self.render(n,opt,height)

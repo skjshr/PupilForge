@@ -14,6 +14,35 @@ from pupilforge.tasks import _stream_frames, available
 
 
 class CityTests(unittest.TestCase):
+    def test_boulevard_traffic(self):
+        from pupilforge import boulevard as arc
+        # A changing lateral offset must not make the wheels slide along the
+        # outer lane. Confirm travel against the curved path, in metres.
+        poses=[]
+        for frame in range(1,CITY_FRAMES+1):
+            t=shot_time(frame)
+            _,_,lane,s,_,_,travel,speed,_,braking=next(arc.traffic(t))
+            poses.append((*curve(lane,s,arc.RADIUS),travel,speed,s-ego(t)[0],braking))
+        poses=np.array(poses)
+        steps=np.diff(poses,axis=0)
+        np.testing.assert_allclose(np.linalg.norm(steps[:,:2],axis=1),steps[:,2],atol=.0006)
+        self.assertLess(poses[0,4],0.)
+        self.assertGreater(poses[:,4].max(),10.)
+        self.assertTrue(2.4<poses[-1,4]<3.)
+        self.assertGreater(poses[-1,5],.99)
+        self.assertGreater(arc.indicator(shot_time(50)),.95)
+        self.assertEqual(arc.indicator(shot_time(144)),0.)
+
+    def test_illuminated_displays(self):
+        from pupilforge.marquees import atlas
+        screens=atlas()
+        self.assertEqual(screens.shape,(12,512,512))
+        self.assertEqual(screens.dtype,np.float32)
+        self.assertTrue(np.isfinite(screens).all())
+        for face in screens.reshape(4,3,512,512):
+            self.assertGreater(face.max(),1.)
+            self.assertGreater(np.ptp(face.mean(axis=0)),.25)
+
     def test_model_acceleration(self):
         vehicles=(sedan,taxi,truck,van,estate)
         for model in (cabin,city,highway,commuter,railway,*vehicles):
@@ -73,7 +102,7 @@ class CityTests(unittest.TestCase):
     def test_plate_free_hip(self):
         with patch("pupilforge.scene.plate",side_effect=AssertionError("Unexpected plate read")), \
                 patch("pupilforge.scene.environment",side_effect=AssertionError("Unexpected screen-space track")):
-            for mode in ("clear","wet"):
+            for mode in ("clear","wet","boulevard","boulevard-wet"):
                 e=Engine("hip",city=mode)
                 self.assertIsNone(e.source)
                 a,b=(e.render(n,{}) for n in (9,CITY_FRAMES))

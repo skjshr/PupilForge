@@ -137,7 +137,7 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     def assess(batch,step=16):
         # A clear windshield has no water film, glints or wet-glass reflection.
         # Preserve the user's inactive controls in the shortlist and report.
-        if p.scene=="city-clear":
+        if p.clear_city:
             batch[:,:3]=seed[:3]
         results=[search.evaluate(n,batch,step) for n in fit]
         scores=np.stack([loss(x,target,x[:1],weights) for x in results])

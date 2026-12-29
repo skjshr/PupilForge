@@ -1,5 +1,23 @@
 # What was measured
 
+## Commercial district in 0.7
+
+City08 packs 306,637 triangles, including shared meshes and the speedometer variants. Observed on Windows 11 with a Ryzen 9 5900X, RX 9070 XT, ROCm 7 and CPython 3.12.9. Run `pupilforge --backend hip --city boulevard benchmark --count 512` after setup for the first four rows. The timer starts with the scene resident, after device startup, geometry construction and shader compilation.
+
+| Workload | Time |
+| --- | ---: |
+| First three-frame proof in a loaded session | 160.09 ms |
+| Repeat the same proof, median of three | 14.57 ms |
+| Rank 512 optical settings on a prepared lighting basis | 10.91 ms |
+| Entire optimization, including preparation and checks | 1.66 s |
+| First full-resolution trace for the crop, frame 137 | 547.03 ms |
+| Move the crop on that frame, median of 11 | 0.08 ms |
+| Change exposure and move the crop, median of 11 | 55.27 ms |
+| Clear, trace and encode all 144 frames | 45.30 s |
+| Rain and wipers, trace and encode all 144 frames | 79.72 s |
+
+Part of the wet export overlapped a test run. The single-frame checks use the [release parameters](city.md#commercial-district--city08) and the crop procedure described under 0.4, increasing exposure from +0.08 to +0.18 EV. Panning only slices an existing image. Regrading reuses linear light. Neither figure measures a new scene or a change to the camera. Both silent 1080 × 1920 exports render fresh frames into an FFmpeg pipe. No intermediate sequence is saved. Driver and system writes were not measured.
+
 ## 3D expressway in 0.6
 
 City07 contains 306,380 packed triangles. These times come from one Windows 11 workstation with a Ryzen 9 5900X, RX 9070 XT, ROCm 7 and CPython 3.12.9. They exclude startup, compilation, scene construction and transport to a client. Another local CPU workload overlapped part of the run. Timings are indicative.

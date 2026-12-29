@@ -54,7 +54,7 @@ _SECTIONS = np.array([
 ])
 
 
-def build(m, paint=(.032, .044, .059)):
+def build(m, paint=(.032, .044, .059), *, merging=False):
     coat = m.mat(paint, .195, .31, kind=3)
     seam = m.mat((.0025, .003, .004), .76)
     rubber = m.mat((.012, .013, .014), .68)
@@ -86,6 +86,14 @@ def build(m, paint=(.032, .044, .059)):
     prism = m.mat((.55, .013, .01), .16, .14, (2.85, .024, .004), kind=7)
     sooted = m.mat((.054, .052, .049), .355, .71)
     axles = (.85, 3.70)
+    if merging:
+        # Peak radiance is specified before the clear covers. The renderer
+        # gates both lamp assemblies with the same turn-signal envelope.
+        amber = m.mat((.39,.137,.017),.19,.14,(29.,5.45,.20),kind=19)
+        amber_pipe = m.mat((.206,.092,.021),.22,.18,(5.9,1.06,.037),kind=19)
+        clear = m.mat((.025,.031,.032),.067,.016,kind=4)
+        privacy = m.mat((.004,.008,.011),.095,.074,kind=4)
+        belt_trim = m.mat((.143,.154,.165),.244,.65)
 
     def section(z):
         i = min(len(_SECTIONS)-2, max(0, int(_SECTIONS[:, 0].searchsorted(z))-1))
@@ -188,6 +196,8 @@ def build(m, paint=(.032, .044, .059)):
         def finish(i,j):
             z = upper[i]
             if .986<=z<1.364 and j in range(1,11):
+                if merging and j in (2,3,4) and z>=1.018:
+                    return privacy
                 return black if j in (1,5,10) or z<1.018 else glass
             return coat
         grid([[belt(z,t) for t in knots] for z in upper],finish)
@@ -204,6 +214,38 @@ def build(m, paint=(.032, .044, .059)):
         m.tube((s*.850,3.04,1.003),(s*1.003,2.965,1.066),.029,black,8)
         m.ball((s*1.012,2.973,1.091),(.121,.084,.064),coat,14,7)
         m.ball((s*1.012,2.913,1.087),(.105,.034,.048),mirror,12,6)
+        if merging and s==-1:
+            # Left quarter window, pillar seals and a shallow pressed shoulder.
+            for f in (.193,.391,.421):
+                line([belt(z,f,.003) for z in upper if 1.018<=z<=1.364],
+                     .007 if f<.3 else .003,black,5)
+            ribbon([(belt(.991,f,.006),belt(1.002,f,.006))
+                    for f in knots[1:-1]],belt_trim)
+            ribbon([(side_point(y,.887,.002),side_point(y,.897,.004))
+                    for y in (.507,.713,1.081,1.493,2.28,3.15,3.50)],coat)
+            for y in (1.384,2.246):
+                m.ball(side_point(y,.854,.001),(.012,.126,.036),fascia,12,4)
+                m.tube(side_point(y+.065,.858,.033),side_point(y+.065,.858,.035),
+                       .007,black,6)
+            # Mirror repeater wraps past the tip toward the approaching POV.
+            # Each layer lies on its own ellipsoid, with a recessed reflector.
+            def repeater(t,h,d):
+                k=sqrt(1-(h/.064)**2)
+                return (-1.012-(.121+d)*k*cos(t),2.973+(.084+d)*k*sin(t),
+                        1.086+h+.006*sin(t))
+            def arc(ts,h,d,mat):
+                ribbon([(repeater(t,-h,d),repeater(t,h,d)) for t in ts],mat)
+            arc(np.linspace(-.665,1.16,16),.014,.004,black)
+            arc(np.linspace(-.62,1.12,16),.010,.006,amber_pipe)
+            for a in np.linspace(-.543,1.033,9):
+                arc((a-.079,a+.079),.007,.007,amber)
+            arc(np.linspace(-.633,1.13,16),.0107,.012,clear)
+            for sign in (-1,1):
+                ribbon([(repeater(t,sign*.0107,.012),repeater(t,sign*.014,.003))
+                        for t in np.linspace(-.633,1.13,16)],belt_trim)
+            rim=[(-1.012+.106*cos(t),2.903,1.087+.048*sin(t))
+                 for t in np.linspace(0,2*pi,23)]
+            line(rim,.004,black,5)
 
     # Rear ceramic frit, embedded electrical leads and a flush perimeter seal.
     # The width samples follow the breakpoints of the loft, including the bend
@@ -305,6 +347,26 @@ def build(m, paint=(.032, .044, .059)):
     m.box((0,2.643,1.249),(.232,.039,.057),black)
     m.tube((0,2.632,1.274),(0,2.596,1.396),.011,black,6)
     m.box((0,2.646,1.013),(.204,.04,.129),black)
+    if merging:
+        # Right-hand-drive steering wheel tilted back toward the driver's chest.
+        # The rim reaches the shirt cuffs at roughly ten and two o'clock.
+        def wheel(a):
+            return (.382+.167*sin(a),2.653+.057*cos(a),.928+.157*cos(a))
+        line([wheel(a) for a in np.linspace(0,2*pi,29)],.016,piping,6)
+        m.ball((.382,2.653,.928),(.087,.042,.057),black,10,5)
+        for sign in (-1,1):
+            m.tube((.382,2.653,.928),wheel(1.46*sign),.021,fascia,6)
+            x,y,z=wheel(sign*.914)
+            m.ball((x,y-.009,z),(.034,.037,.046),skin,10,5)
+            m.tube((x,y-.022,z-.011),(x-.031*sign,y-.016,z+.018),.014,skin,7)
+            for j in range(4):
+                p=wheel(sign*(.734+j*.111))
+                m.tube((p[0],p[1]-.009,p[2]+.016),
+                       (p[0],p[1]+.019,p[2]+.007),.009,skin,5)
+        # A restrained profile, with a chin, sideburn and nose bridge.
+        m.ball((.309,2.379,1.166),(.065,.049,.052),skin,10,5)
+        m.ball((.302,2.432,1.204),(.019,.023,.022),skin,8,4)
+        m.ball((.229,2.336,1.228),(.009,.024,.029),hair,8,4)
 
     m.box((0, 2.354, .177), (1.300, 4.046, .095), seam)
     # An undertray closes the shell for the grazing reflection from the asphalt.
@@ -435,14 +497,39 @@ def build(m, paint=(.032, .044, .059)):
         for z,width,mat in ((.802,.005,steel),(.809,.005,black),(.818,.004,alloy)):
             strip([(u,z,z+width) for u in (.375,.425,.470,.498,.513)],mat,.035)
         for u in np.linspace(.552,.842,12):
+            if merging and s==-1 and u>.65:
+                continue
             if abs(u-.648)>.015:
                 z=.802+.018*(u-.55)
                 strip([(t,z-.017,z+.017) for t in (u-.010,u+.010)],ruby,.032)
                 strip([(t,z-.011,z+.011) for t in (u-.007,u+.007)],led,.034)
         # The side return has separate little retroreflector facets.
         for u in np.linspace(.848,.904,7):
+            if merging and s==-1:
+                continue
             z=.804+.32*(u-.848)
             strip([(t,z-.009,z+.011) for t in (u-.0028,u+.0028)],prism,.030)
+        if merging and s==-1:
+            # Separate amber chamber between the two continuous red guides.
+            # The lens stands proud of the emitter by 8 mm along the car axis.
+            def chamber(u,h,d):
+                z=.801+.006*(u-.66)/.236+.014*max((u-.795)/.103,0)**2
+                taper=1-.54*max(0,(u-.825)/.075)**2
+                return end(-u,z+h*taper,False,d)
+            def band(us,h,d,mat):
+                ribbon([(chamber(u,-h,d),chamber(u,h,d)) for u in us],mat)
+            band(np.linspace(.655,.904,18),.021,.029,black)
+            band(np.linspace(.660,.900,18),.016,.032,amber_pipe)
+            for u in np.linspace(.671,.889,11):
+                band((u-.0088,u,u+.0088),.012,.035,amber)
+            arc_u=np.linspace(.657,.902,19)
+            band(arc_u,.017,.043,clear)
+            for sign in (-1,1):
+                ribbon([(chamber(u,sign*.017,.043),chamber(u,sign*.022,.029))
+                        for u in arc_u],machined)
+            for u in (arc_u[0],arc_u[-1]):
+                ribbon([(chamber(u,-h,d),chamber(u,h,d))
+                        for h,d in ((.017,.043),(.021,.029))],steel)
         strip([(.640,.750,.865),(.649,.750,.865)],seam,.036)
         strip([(u,.787,.794) for u in (.470,.505,.54,.59,.62)],alloy,.031)
         # Flush proximity sensors interrupt the clearcoat at the bumper corners.
