@@ -77,9 +77,13 @@ def build(m):
     reading=m.mat((.047,.043,.037),.23,.17,(.36,.285,.166),13)
     stacks=m.mat((.033,.048,.046),.19,.22,(.136,.227,.168),12)
     operations=m.mat((.052,.055,.057),.24,.18,(.419,.437,.387),10)
-    # Pocket interiors and secondary trim are added after the primary glass
-    # banks so their panel IDs (and existing room lights) remain stable.
+    # Fit out the offices after the main curtain wall and its anchors.
     pockets=[]
+    suites=[]
+    # Stainless caps on the long elevation see the overcast sky and
+    # the illuminated street at slightly different grazing angles.
+    burnished=m.mat((.62,.578,.503),.083,.8)
+    anodised=m.mat((.433,.491,.519),.141,.74)
     blades=[]
     garden=[]
     landings=[]
@@ -172,7 +176,17 @@ def build(m):
                 pocket=main and ((7<=k<=11 and j in (0,2))
                                  or (k,j) in ((4,1),(5,1),(12,4),(13,4),
                                                (16,4),(17,0),(19,5),(20,4)))
-                if pocket:
+                if main and (k,j) in ((17,3),(18,3),(21,3),(20,0)):
+                    # A continuous meeting room, a night office and a
+                    # recessed door below the entrance canopy.
+                    suites.append((f,width,k,z))
+                elif main and 16<=k<=21 and glass_type==mirror and 0<=j<=10:
+                    # One insulated unit per pair of fins. After the
+                    # road bend each pane has its own plane of reflection.
+                    pitch=width/count
+                    for bay in range(count):
+                        f.panel((bay+.5)*pitch-width/2,0,z+FLOOR/2,pitch,FLOOR,mirror)
+                elif pocket:
                     depth=.91 if half else 1.12
                     px,py,_=f.at(0,-depth,0)
                     rear=Face(m,px,py,f.yaw)
@@ -200,7 +214,7 @@ def build(m):
                 # secondary snap caps between them, as on a curtain wall.
                 if f.yaw==pi/2:
                     if main:
-                        extent=.147 if major else (.079 if i%2 else .055)
+                        extent=.158 if major else (.091 if i%2 else .069)
                     else:
                         extent=.241 if major else (.103 if i%3==0 else .052)
                 elif half:
@@ -609,7 +623,7 @@ def build(m):
             u=w*a
             f.box(u,-.43,z+2.87,.81,.28,.089,
                   mint if k==16 else cool if k%2==0 else linen)
-            if k in (17,19):
+            if k==19 or (k==17 and a==.30):
                 f.box(u,-.58,z+1.48,.27,.28,.37,bronze)
                 for i in range(4):
                     h=.29+.22*cos(i*2.5+k)
@@ -619,6 +633,94 @@ def build(m):
             f.panel(-.9,-.42,z+1.95,2.54,.805,directory)
             f.box(1.04,-.72,z+1.78,.62,.16,.38,recess)
             f.panel(1.04,-.628,z+1.78,.55,.30,screen)
+
+        if k==17:
+            # A ribbed wall, low task light and visitor terminal behind
+            # reception. Leave an unlit gap to the waiting area.
+            for i in range(12):
+                f.box(-2.19+.133*i,-.976,1.76,.053,.112,2.35,oak)
+            f.box(-.424,-.56,1.486,.091,.128,.434,fin_back)
+            f.box(-.424,-.56,1.765,.727,.125,.457,shadow)
+            f.panel(-.424,-.49,1.761,.666,.396,screen)
+            f.box(-1.69,-.44,1.981,.097,.082,1.323,bronze)
+            f.box(-1.69,-.44,2.494,.506,.27,.296,curtain)
+            f.box(-1.69,-.44,2.366,.449,.299,.144,tungsten)
+            f.box(.576,-.85,2.32,1.114,.096,.259,fin_back)
+            f.panel(.576,-.784,2.32,1.013,.152,opal)
+            # A shoulder and a tilted head just visible past the terminal.
+            m.ball(f.at(.19,-.839,1.627),(.234,.138,.292),shadow,9,5)
+            m.ball(f.at(.105,-.797,2.014),(.123,.121,.151),bronze,8,4)
+            m.ball(f.at(.144,-.818,2.096),(.132,.131,.118),shadow,8,4)
+            m.tube(f.at(.368,-.808,1.754),f.at(.489,-.619,1.418),.074,shadow,6)
+
+    # At road speed only a few of the late tenants stay in view long
+    # enough to resolve people. Set them behind furniture, with the blinds
+    # and the frame in front, so these layers move apart on approach.
+    for f,w,k,z in suites:
+        entry=k==20
+        deep=1.74 if entry else 1.34
+        finish=bronze if entry else fin_back
+        wall=plaster if entry else service if k==17 else grey if k==18 else curtain
+        f.box(0,-deep,z+1.65,w,.117,FLOOR,wall)
+        f.box(0,-deep/2,z+.119,w,deep,.238,cladding)
+        f.box(0,-deep/2,z+3.11,w,deep,.38,finish)
+        for sign in (-1,1):
+            f.box((w/2-.036)*sign,-deep/2,z+1.65,.082,deep,FLOOR,slate)
+        for i in range(3):
+            u=(i-1)*w/3
+            f.box(u,-.74,z+2.91,w/3-.032,1.272,.062,wall)
+            if i!=0 or entry:
+                f.box(u,-.61,z+2.83,1.14,.213,.086,tungsten if entry else cool)
+        if entry:
+            # Sliding doors, stone reveals and a late-lit access panel.
+            f.panel(.236,-1.652,1.568,2.692,2.603,night)
+            f.box(.38,-1.512,2.39,1.186,.092,.25,mint)
+            for a in (-1.83,-.579,.418,1.845):
+                f.box(a,-.643,1.572,.073,.079,2.704,pewter)
+                f.box(a,-.547,1.435,.091,.062,.811,nickel)
+            f.box(0,-.63,1.325,w,.044,.135,linen)
+            f.box(-1.943,-.496,1.438,.222,.171,.296,fin_back)
+            f.panel(-1.944,-.382,1.476,.135,.081,mint)
+            continue
+        if k==17:
+            # The corridor light is on its own circuit. A green exit sign
+            # sits above the emergency door at its dark end.
+            f.box(-1.16,-1.161,z+1.37,1.721,.141,2.44,slate)
+            f.panel(-1.047,-1.083,z+1.618,.372,1.021,smoke)
+            f.box(-1.19,-.558,z+2.736,.049,.048,.303,zinc)
+            f.box(-1.19,-.558,z+2.48,.893,.22,.312,mint)
+            f.panel(-1.16,-.439,z+2.48,.277,.189,cool)
+            for i in range(8):
+                x=-.21+i*.308
+                level=2.563-.473*(i//4)
+                f.box(x,-.944,z+level,.239,.457,.09,cool if i<4 else grey)
+                f.panel(x,-.374,z+1.31,.247,1.972,opal if i<4 else grey)
+                f.box(x-.144,-.362,z+1.31,.036,.051,2.144,slate)
+            f.box(.885,-.292,z+1.233,2.571,.121,.091,pewter)
+            continue
+        # Half-height partition plus a frosted meeting room on one floor.
+        f.box(0,-.657,z+.711,w,.762,.939,finish)
+        f.box(0,-.657,z+1.169,w,.843,.066,pewter)
+        for i in range(6):
+            x=w*((i+.5)/6-.5)
+            drop=((.24,.48,.47,1.83,1.95,1.72) if k==18
+                  else (.36,.37,0.,0.,.79,1.52))[i]
+            if drop:
+                f.panel(x,-.061,z+2.804-drop/2,w/6-.071,drop,curtain if k==18 else grey)
+                f.box(x,-.071,z+2.804-drop,w/6-.059,.071,.049,satin)
+        for x in ((-1.714,-.517) if k==18 else (-1.394,.883,1.73)):
+            f.box(x,-.756,z+1.406,.111,.122,.429,slate)
+            f.box(x,-.755,z+1.638,.721,.102,.44,shadow)
+            if x<0:
+                f.panel(x,-.683,z+1.637,.667,.393,screen)
+        # A seated employee leans over the worktop.
+        x=-.983 if k==18 else .18
+        m.ball(f.at(x,-.778,z+1.467),(.237,.159,.328),shadow,9,5)
+        m.ball(f.at(x-.139,-.715,z+1.895),(.128,.117,.155),oak,8,4)
+        m.ball(f.at(x-.118,-.716,z+1.969),(.141,.131,.123),shadow,8,4)
+        elbow=f.at(x+.211,-.462,z+1.296)
+        m.tube(f.at(x+.151,-.753,z+1.628),elbow,.081,slate,6)
+        m.tube(elbow,f.at(x-.054,-.357,z+1.24),.067,slate,6)
 
     # Different schedules for the banquet floor and the upper guest rooms.
     # A few turned-down beds and lamps are visible between the dining floors.
@@ -669,6 +771,8 @@ def build(m):
     # A folded nose presents two grazing angles to the overcast sky and
     # street. The reveal behind the second fin is a charcoal gasket. Project
     # it less on the long tangent so the wall still reflects across the bend.
+    brushed=m.mat((.665,.611,.552),.182,.61,emit=(.053,.049,.041))
+    polished=m.mat((.752,.738,.689),.062,.79,emit=(.083,.097,.101))
     for i,(f,u,depth,size,pitch,top) in enumerate(blades):
         ridge=(u+size*.06,depth+(.051 if f.yaw==pi/2 else .038))
         fold(f,(u-size*.32,depth+.02),ridge,-4,top,nickel)
@@ -679,9 +783,26 @@ def build(m):
             # Near the corner it reads as a fine silver line, while further
             # down the tangent its return cannot hide the reflected skyline.
             x=u+pitch*.5
-            fold(f,(x-.017,.002),(x-.012,.026),-4,top,fin_back)
-            fold(f,(x-.012,.026),(x+.012,.028),-4,top,satin)
-            fold(f,(x+.012,.028),(x+.017,.002),-4,top,fin_back)
+            fold(f,(x-.022,.002),(x-.014,.032),-4,top,fin_back)
+            fold(f,(x-.014,.032),(x+.015,.038),-4,top,burnished)
+            fold(f,(x+.015,.038),(x+.022,.002),-4,top,fin_back)
+            # Roll-formed cover over the exposed pressure strip. Its
+            # narrow shoulder catches signs between dark gasket lines.
+            # Mounting clips split the reflection at each storey.
+            lip=depth+.067+.005*sin(i*4.17)
+            for level in range(9):
+                z=level*FLOOR
+                edge=(u+.012*sin(.53*i+level*.79),lip)
+                base=(u-size*.62,depth-.004)
+                tip=(u-size*.471,lip-.011)
+                finish=anodised if i%5 in (0,3) else burnished
+                # Light on the narrow return rises towards the shop
+                # windows below, while the upper fins face the dark sky.
+                return_metal=pewter if level>5 else brushed if i%4 else polished
+                for a,b,mat in ((base,tip,return_metal),(tip,edge,finish),
+                                (edge,(u+size*.48,lip-.014),nickel),
+                                ((u+size*.48,lip-.014),(u+size*.55,depth+.017),pewter)):
+                    fold(f,a,b,z+.014,z+FLOOR-.013,mat)
         elif front or i%2==0:
             x=u+pitch*(.667 if front else .5)
             lip=.076 if front else .039

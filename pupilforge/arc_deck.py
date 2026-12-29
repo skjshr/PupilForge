@@ -332,11 +332,32 @@ def build(m):
         for s in (-1,1):
             drainage(s,a,b,close and i%4==(1 if s>0 else 3))
         if i%3==0 or (i<39 and i%9==4):
-            marker(-1,a+.71,i%15==6 or (i<39 and i%9==4))
+            marker(-1,a+.71,i%15==6 or (i<39 and i%9==4) or (-52<a<60 and i%3==0))
         if i%4==1 or (-16<a<67 and i%8==3):
             marker(1,a+.32,i%16==9)
     for y,digit in zip((-40,60,160),("1256","02356","023456")):
         tablet(y,digit)
+    # Raised reflectors in the gaps between the lane markings. A bevelled
+    # cast shell projects just above the asphalt. Two recessed return faces
+    # light up separately as the car moves relative to its headlamps.
+    shell = m.mat((.203,.194,.167),.341,.26)
+    prism = m.mat((.61,.504,.219),.207,emit=(.042,.034,.014),kind=39)
+    stud_rng = Random(5109)
+    for j in range(-13,19):
+        for side in (-1,1):
+            y=10*j+7.54+stud_rng.uniform(-.05,.05)
+            x=side*1.725+stud_rng.uniform(-.008,.008)
+            if stud_rng.random()<.09:
+                continue
+            base=[(x+u*.073,y+v*.052,.0003) for u,v in ((-1,-1),(1,-1),(1,1),(-1,1))]
+            cap=[(x+u*.054,y+v*.019,.0198) for u,v in ((-1,-1),(1,-1),(1,1),(-1,1))]
+            for k in range(4):
+                m.quad(base[k-1],base[k],cap[k],cap[k-1],shell)
+            m.quad(*cap,zinc)
+            for u in (-.027,.027):
+                a,b=x+u-.022,x+u+.022
+                m.quad((a,y-.049,.003),(b,y-.049,.003),
+                       (b,y-.034,.016),(a,y-.034,.016),prism)
     return _overpass(m,dry,graphite,steel,shadow)
 
 

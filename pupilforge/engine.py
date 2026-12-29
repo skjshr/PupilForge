@@ -3,32 +3,49 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 import hashlib
-import math
 from pathlib import Path
 from time import perf_counter
 
 import cv2 as cv
 import numpy as np
 
-from . import CITY_FRAMES, CLEAR_CITY_MODES, ROAD_PASSES, city_frames, optics, scene, rain, sensor, scene_mode
+from . import (BOULEVARD_LOOK, CITY_FRAMES, CLEAR_CITY_MODES, ROAD_PASSES,
+               city_frames, optics, scene, rain, sensor, scene_mode)
 
 HERE=Path(__file__).parent
 DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
 CITY_DEFAULTS=dict(DEFAULTS,lens=1.)
+BOULEVARD_DEFAULTS=dict(CITY_DEFAULTS,**dict.fromkeys(BOULEVARD_LOOK,1.))
 cv.setNumThreads(2)
 
 
-def controls(values,*,city=None):
-    # Standalone callers can supply a lens. An engine always specifies its scene.
-    allowed=DEFAULTS if city is False else CITY_DEFAULTS
+def controls(values,*,city=None,boulevard=False):
+    # Standalone callers can supply scene controls. An engine knows its scene.
+    if city is None and isinstance(values,dict):
+        boulevard=any(k in values for k in BOULEVARD_LOOK)
+    allowed=DEFAULTS if city is False else BOULEVARD_DEFAULTS if boulevard else CITY_DEFAULTS
     if not isinstance(values,dict) or values.keys()-allowed.keys():
         raise ValueError('Expected an object with controls: '+', '.join(allowed))
-    v=dict(CITY_DEFAULTS if city else DEFAULTS,**values)
+    v=dict(allowed if city or boulevard else DEFAULTS,**values)
     for name,value in v.items():
         low,high=(.92,1.23) if name=='lens' else (-2 if name=='ev' else 0,3)
-        if type(value) not in (float,int) or not math.isfinite(value) or not low<=value<=high:
+        if name in BOULEVARD_LOOK:
+            high=2
+        if type(value) not in (float,int) or not low<=value<=high:
             raise ValueError('Invalid control: '+name)
     return v
+
+
+def look_values(values):
+    """Only non-default material overrides need forwarding to the renderer."""
+    return {k:values[k] for k in BOULEVARD_LOOK if k in values and values[k]!=1.}
+
+
+def look_args(values):
+    """Pack the four shader multipliers in camera ABI order."""
+    if not look_values(values):
+        return {}
+    return dict(look=tuple(values.get(k,1.) for k in BOULEVARD_LOOK))
 
 
 def cached(table,key,size,make):
@@ -228,16 +245,24 @@ class Engine:
         return self.scene.removeprefix('city-') in CLEAR_CITY_MODES
 
     def settings(self,values):
-        return controls(values,city=self.scene.startswith('city-'))
+        return controls(values,city=self.scene.startswith('city-'),boulevard=bool(self.intro_frames))
 
-    def inputs_for(self,n,h=640,road=1.,lens=1.):
+    def _look_key(self,look):
+        if not look:
+            return ()
+        if look.keys()-BOULEVARD_LOOK:
+            raise ValueError('Unexpected material control')
+        return look_args(self.settings(look)).get('look',())
+
+    def inputs_for(self,n,h=640,road=1.,lens=1.,**look):
         if self._closed:
             raise RuntimeError('Engine is closed')
         if type(n) is not int or n<1 or n>self.max_frame or h not in (640,1280,1920):
             raise ValueError('Invalid frame or height for this scene.')
+        materials=self._look_key(look)
         def build():
             if self.world:
-                rgb,z,cam=self.world.render(n,h,road=road,lens=lens)
+                rgb,z,cam=self.world.render(n,h,road=road,lens=lens,**look_args(look))
                 rgb,lights=sensor.atmos(rgb,z,cam,wet=self.world.wet)
                 return rgb,z,lights,cam
             rgb,z=scene.environment(n,h,self.source)
@@ -253,11 +278,11 @@ class Engine:
                 cam[17]=.00165
             scene.sweep(rgb,z,cam)
             return rgb,z,lights,cam
-        key=(n,road,lens) if self.world else n
+        key=(n,road,lens,*materials) if self.world else n
         return cached(self.inputs,key,6,build) if h==640 else build()
 
     def hip_args(self,n,h,v,bake=False):
-        inputs=self.inputs_for(n,h,v['road'],v.get('lens',1.))
+        inputs=self.inputs_for(n,h,v['road'],v.get('lens',1.),**look_values(v))
         return self._pack_glass(n,h,v,inputs,bake)
 
     def _pack_glass(self,n,h,v,inputs,bake=False):
@@ -279,20 +304,20 @@ class Engine:
         cv.insertChannel(z,packed,3)
         return packed,p,*drops,pool
 
-    def basis(self,n,road,lens=1.):
+    def basis(self,n,road,lens=1.,**look):
         def make():
             if self.clear_city:
-                rgb,_,lights,_=self.inputs_for(n,640,road,lens)
+                rgb,_,lights,_=self.inputs_for(n,640,road,lens,**look)
                 out=np.zeros((640,360,19),'f')
                 out[:,:,:3]=rgb
                 out[:,:,12:15]=lights[1]
                 out[:,:,18]=1.
                 return out
             if self.kernel:
-                v=controls(dict(road=road,lens=lens,film=0,sparkle=0,reflection=0))
+                v=controls(dict(road=road,lens=lens,film=0,sparkle=0,reflection=0,**look))
                 return self.kernel.run(np.empty((640,360,19),'f'),*self.hip_args(n,640,v,True))
             return optics.cpu_basis(*self.inputs_for(n),self.grid[1],road)
-        return cached(self.bases,(n,road,lens),3,make)
+        return cached(self.bases,(n,road,lens,*self._look_key(look)),3,make)
 
     def hip_linear(self,n,h,v):
         return self._trace_glass(h,self.hip_args(n,h,v))
@@ -310,7 +335,7 @@ class Engine:
     def render(self,n,values,h=640):
         v=self.settings(values)
         if self.clear_city:
-            rgb,z,lights,cam=self.inputs_for(n,h,v['road'],v['lens'])
+            rgb,z,lights,cam=self.inputs_for(n,h,v['road'],v['lens'],**look_values(v))
             return sensor.develop(rgb,lights,n,v)
         if self.kernel:
             linear,lights=self.hip_linear(n,h,v)
@@ -333,7 +358,7 @@ class Engine:
     def _prepare_proofs(self,keep,v):
         # Stage the next sheet separately. A failed trace or sensor pass
         # should leave the previous three poses available for another try.
-        pose=(self.revision,v['road'],v['lens'])
+        pose=(self.revision,v['road'],v['lens'],*self._look_key(look_values(v)))
         if not self.clear_city:
             pose+=(v['film'],v['sparkle'],v['reflection'])
         old=self._full_proof or {}
@@ -349,7 +374,7 @@ class Engine:
             with ThreadPoolExecutor(max_workers=1,thread_name_prefix='sensor') as pool:
                 pending=None
                 for n in missing:
-                    raw=self.world.render(n,1920,road=v['road'],lens=v['lens'])
+                    raw=self.world.render(n,1920,road=v['road'],lens=v['lens'],**look_args(v))
                     if pending is not None:
                         proofs[last]=pending.result()
                     pending=pool.submit(finish,n,raw)
@@ -367,7 +392,7 @@ class Engine:
         proof=proofs.get(n)
         if proof is None:
             if self.clear_city:
-                rgb,_,lights,_=self.inputs_for(n,1920,v['road'],v['lens'])
+                rgb,_,lights,_=self.inputs_for(n,1920,v['road'],v['lens'],**look_values(v))
             else:
                 # Avoid pinning the rain kernel's auxiliary layers.
                 rgb,pool=self.hip_linear(n,1920,v)
@@ -401,7 +426,7 @@ class Engine:
     def _road_image(self,n,height,opt,road_pass):
         # Inspector layers use the same camera and sensor as the lit scene.
         # Keep them out of both the lighting cache and the full proof cache.
-        raw=self.world.render(n,height,road=opt['road'],lens=opt['lens'],road_pass=road_pass)
+        raw=self.world.render(n,height,road=opt['road'],lens=opt['lens'],road_pass=road_pass,**look_args(opt))
         rgb,lights=sensor.atmos(*raw,wet=False)
         return sensor.develop(rgb,lights,n,opt)
 

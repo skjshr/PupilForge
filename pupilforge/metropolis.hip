@@ -175,8 +175,8 @@ struct Stage {
             float low=noise(a*1.41f,b*1.76f)+.48f*noise(a*3.44f,b*4.6f)+.24f*noise(a*8,b*9);
             float high=noise(a*.74f-3.f,b*.62f+4.f);
             float scatter=sat(.47f+.34f*low+.24f*high);
-            V ceiling=blend(V{.013f,.016f,.018f},V{.054f,.052f,.041f},scatter);
-            return ceiling+V{.080f,.069f,.058f}*(band+.54f*lamp)*
+            V ceiling=blend(V{.015f,.016f,.018f},V{.049f,.048f,.042f},scatter);
+            return ceiling+V{.088f,.077f,.065f}*(band+.47f*lamp)*
                    fmaxf(.18f,.59f+.48f*bank+.71f*scatter+.37f*low);
         }
         return V{.022f,.027f,.036f}+V{.079f,.059f,.039f}*(band+.49f*lamp)*(.96f+.49f*bank);
@@ -453,6 +453,16 @@ struct Stage {
                     float plumb=(fract2(course,sheet+5)-.5f)*.023f;
                     n=unit(n+side*tilt+V{0,0,plumb});
                     bow*=1.28f;
+                    if(f[20]>.77f&&f[20]<1.04f&&f[21]>2.9f){
+                        // Slender panes are stiff along the tall edge.
+                        // Flex across their width. The packing blocks give
+                        // each sheet a small independent lean at the sill.
+                        float shim=fract2(31,sheet)-.5f;
+                        float bend=(.021f+.039f*fract2(4,sheet))*a*(1-b*b);
+                        float temper=.0028f*sinf(39.f*v+11.f*shim);
+                        n=unit(n+side*(bend+.011f*b*shim)+V{0,0,temper+.018f*shim});
+                        bow*=.29f;
+                    }
                 }
                 n=unit(n+(side*(a*(1-b*b))+V{0,0,b*(1-a*a)})*bow);
                 rough=.053f;
@@ -629,7 +639,7 @@ struct Stage {
                 float angle=sat(dot(dir,s.n));
                 if(angle<=0)continue;
                 float beam=beamWeight(dir,l[7],d2);
-                if(board&&s.k==6)beam*=p.z<1.28f?1.64f:.64f;
+                if(board&&s.k==6)beam*=p.z<1.28f?1.38f:.64f;
                 if(l[7]==3&&(s.k==15||s.k==16||s.k==6))beam*=1.87f;
                 if(board){
                     float spill=1.43f+4.66f*sat((p.z+1)*.39f);
@@ -675,10 +685,11 @@ struct Stage {
                     // delineator rolls off rapidly when passing the car.
                     float offset2=dot(dir+ray,dir+ray);
                     float gain=240.f*angle*sat((4225.f-d2)/1850.f)/sq(1.f+offset2*294.f);
+                    if(cam[25]<0&&p.z<.04f)gain*=.116f;
                     spec=spec+s.c*power*gain;
                 }
                 if(l[7]==2&&s.k==6){
-                    power=power*(cam[25]<0?V{1.55f,1.44f,1.17f}:V{2.55f,4.71f,5.21f});
+                    power=power*(cam[25]<0?V{1.16f,1.08f,.91f}:V{2.55f,4.71f,5.21f});
                 }
                 // A short throw only illuminates small patches on the paint.
                 // Soften the near-field overlap of the two lamp cones and
@@ -732,7 +743,12 @@ struct Stage {
                 // strongest where a panel rolls over a raised seam.
                 float rim=1-sat(-dot(s.n,ray));
                 float clear=fifth(rim)*sat(1.38f-s.rough);
-                spec=spec+light*(.071f*clear*open);
+                spec=spec+light*(.060f*clear*open);
+                // Under the padded brow the shallow sky aperture admits
+                // little diffuse fill. The leather still catches lamp rims.
+                float visor=sat((.995f-p.y+time*cam[26])*1.35f)*open;
+                light=light*((.84f-.28f*visor)*cam[65]);
+                spec=spec*((.91f-.14f*visor)*cam[65]);
             }
         }
         if(cam[25]<0&&s.k==0&&s.metal>.31f&&p.z<1.15f&&lateral(p)>5.41f){
@@ -888,6 +904,15 @@ struct Stage {
             // pushes water into two narrow ridges across the pool.
             sheet+=poolDepth*(.97f-sheet);
             head+=.24f*(sheet-.66f)+poolDepth*(.81f-head)*.82f;
+            // Long drainage channels follow the deck, in metres. When
+            // they fill, water hides the grain across a much wider area.
+            float rivulet=noise(x*5.8f+.13f*trough+.034f*apron,y*.29f);
+            float groove=noise(x*21.f+.21f*rivulet,y*.57f);
+            float reliefBand=.68f*rivulet+.32f*groove;
+            float level=.39f*(cam[63]-1.f)+.16f*reliefBand;
+            head+=level;
+            sheet=sat(sheet+level*1.45f);
+            poolDepth=sat(poolDepth+level);
             float lag=(cam[30]-y)*.5f;
             if(lag>=0.f&&lag<12.f){
                 // Interpolate lateral position and elapsed time at this
@@ -950,7 +975,11 @@ struct Stage {
         if(cam[25]<0){
             float bed=.51f*tar+.26f*gravel+.28f*rut+.23f*apron;
             float depth=.42f*sheet+.28f*poolDepth+.62f*wet-.52f*wake-.05f*tracks;
-            water=sat(.46f+1.62f*(depth-.52f-.38f*bed));
+            // The crown of the deck drains toward the edges. Separate
+            // flooded areas from isolated wet aggregate at their boundary.
+            float shallow=noise(2.22f*x+.07f*apron,y*.19f);
+            float surfaceHeight=.55f+.285f*bed+.202f*shallow+.101f*trough;
+            water=sat(.5f+2.84f*(depth-surfaceHeight));
             coat=water*sat(.43f+.76f*sheet-.21f*trough-.71f*ridge);
             rough=rough*(1.f-.56f*coat)+.012f*(1.f-water)*cam[24];
         }
@@ -986,10 +1015,13 @@ struct Stage {
             float drift=x+.008f*tar+.025f*apron;
             float crest=noise(8.2f*drift,43.f*y+1.7f*coarse-4.6f*(cam[2]+time));
             float chop=(.27f+.75f*sat(.51f+.70f*trough+.4f*coarse));
-            float scale=1.f-.39f*coat;
+            // A flooded footprint sees an almost level free surface.
+            // The higher-frequency chop persists on the exposed ridges.
+            float scale=1.f-.72f*coat;
             float swash=noise(19.f*x+.47f*trough,y*5.f-.71f*(cam[2]+time));
-            n=unit(V{n.x*scale+.0027f*channel+.006f*swash,
-                     n.y*scale+.023f*crest*chop+.0047f*swash,1.f});
+            float rip=.0031f*noise(x*2.2f+coarse*.09f,y*2.1f-.31f*cam[2]);
+            n=unit(V{n.x*scale+.0027f*channel+(.011f-.008f*coat)*swash,
+                     n.y*scale+(.031f-.027f*coat)*crest*chop+.0032f*swash+rip,1.f});
         }
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
@@ -1145,7 +1177,7 @@ struct Stage {
             // smoothing contrast where the lamps disappear in the ripples.
             float soft=sat(.56f+.27f*sheet+.23f*trough-.25f*tracks);
             glitter=glitter*(1.f+.82f*skim*soft);
-            float wash=(.029f+.24f*skim)*soft*sat(.23f+wet);
+            float wash=(.009f+.136f*skim)*soft*sat(.23f+wet);
             V broad=lambert*V{.42f,.45f,.40f};
             broad=V{broad.x/(1+broad.x),broad.y/(1+broad.y),broad.z/(1+broad.z)};
             mirror=blend(mirror,broad,wash*(1.f-.9f*coat));
@@ -1156,12 +1188,19 @@ struct Stage {
             float continuous=sat(.26f+.46f*wet+.24f*sheet-.21f*tracks);
             float scatter=sat(1.f-fill*.73f)*continuous*(1-.78f*wake)*(1-.87f*white);
             diffuse=diffuse*(1.f+.51f*scatter);
-            mirror=mirror+broad*(scatter*(.24f+.32f*grazing));
+            mirror=mirror+broad*(scatter*(.082f+.102f*grazing));
             fill+=scatter*sat(1.f-fill)*.62f;
-            fill*=.67f+.50f*water;
-            glitter=glitter*(.68f+.43f*water);
+            fill*=(.32f+.82f*water)*(.90f+.24f*coat);
+            fill*=.56f+.44f*cam[63];
+            glitter=glitter*(.35f+.55f*water)*(.69f+.31f*cam[63]);
+            // The near ridges reveal black aggregate between sheets of water.
+            // Lamp highlights persist in the contiguous film.
+            float brokenFilm=sat((.84f-water)*2.34f)*sat((fall-.078f)*15.f);
+            diffuse=diffuse*(1.f-.32f*brokenFilm*(1.f-white));
+            fill*=1.f-.51f*brokenFilm;
+            glitter=glitter*(1.f+.22f*coat-.32f*brokenFilm);
             diffuse=diffuse*(1.f-.28f*water);
-            mirror=mirror*V{1.013f,1.055f,.935f}*(1.f-.05f*farFilm*film)*(1.22f+.32f*sat((distance-5.f)*.12f));
+            mirror=mirror*V{1.021f,1.063f,.927f}*(1.f-.05f*farFilm*film)*(1.41f+.085f*sat((distance-5.f)*.12f));
         }
         V baseTerm=diffuse*lambert*(1-.65f*fres);
         V reflectTerm=mirror*(fill*fres);
@@ -1398,7 +1437,7 @@ struct Stage {
         V base=blend(splat(coat),s.c,s.metal);
         V weight=blend(base,splat(.94f),fifth(1-ndv))*(1-.88f*s.rough);
         if(cam[25]<0&&s.k==18)
-            weight=blend(V{.258f,.325f,.344f},splat(.91f),fifth(1-ndv));
+            weight=blend(V{.36f,.40f,.42f},splat(.95f),sq(1-ndv))*cam[64];
         if(s.rough<.41f||paint||glass){
             V r=refl(ray,s.n);
             float width=paint?.0026f+.20f*sq(fmaxf(0.f,s.rough-.11f)):.25f*sq(s.rough);
@@ -1409,6 +1448,14 @@ struct Stage {
                 V inner=unit(s.n+cross3(s.n,V{0,0,1})*.0032f+V{0,0,.0021f});
                 V second=secondary(org,refl(ray,inner),.0021f,ry,-rx);
                 mirror=blend(mirror,second*V{.87f,.97f,.94f},.26f);
+                // Gaskets and metal caps interrupt the return on narrow
+                // panes. Tint differences apply to both layers together.
+                const float *pane=faces+24*h.tri;
+                float tint=fract2(pane[22],19);
+                // Dark backing and metal spandrels alternate behind the
+                // outer pane. Lower the diffuse fill, keeping the lamps.
+                result=s.e+(result-s.e)*(.19f+.45f*tint);
+                mirror=mirror*V{.90f+.12f*tint,.98f+.04f*tint,1.04f-.08f*tint}*(.41f+1.07f*tint);
             }
             if(paint){
                 V undercoat=secondary(org,r,.059f,ry,-rx);
@@ -1427,11 +1474,19 @@ struct Stage {
                 weight=weight+splat(.045f*sat(1.4f-s.rough*4.1f));
                 if(cam[25]<0&&objects[12*h.inst+11]>=0)
                     weight=weight+splat(.039f*sat((fabsf(s.n.x)-.58f)*3.5f));
+                if(cam[25]<0){
+                    // Body-coloured base and reflected highlights stay separate.
+                    // A thin dirt film softens the lobe below the belt line.
+                    float soil=sat(5.f*(s.rough-.114f));
+                    float feather=sat((.65f-p.z)*2.7f)*soil;
+                    mirror=blend(mirror,undercoat,.41f*feather);
+                    weight=weight*(cam[66]*(1.f-.32f*feather));
+                }
             }
             if(cam[25]<0&&window){
                 // Occupied rooms sit behind the same glazed facade as
                 // empty bays. Reflection strengthens away from the normal.
-                weight=blend(V{.187f,.213f,.227f},splat(.86f),sq(1-ndv));
+                weight=blend(V{.187f,.213f,.227f},splat(.86f),sq(1-ndv))*cam[64];
                 result=result*(1-.61f*sq(1-ndv));
             }
             if(glass){

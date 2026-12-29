@@ -2,14 +2,14 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
-## Commercial district · City18
+## Commercial district · City19
 
 On a left bend of radius 248 m the driver checks the right mirror. A sedan approaches on the right, indicates left and cuts in. The traffic ahead brakes. The sedan starts braking at 4.80 s and the driver responds at 6.05 s. At frame 192 the modeled hood is about half a metre from the sedan. When the belt takes the load, the view dips and rebounds. The driver checks the adjacent taxi and turns back toward the stop lamps. The shot ends before contact.
 
-Use the checkout commands below on the supported HIP device. These are the settings for the [0.17 release](https://github.com/skjshr/PupilForge/releases/tag/v0.17.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
+Use the checkout commands below on the supported HIP device. These are the settings for the [0.18 release](https://github.com/skjshr/PupilForge/releases/tag/v0.18.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
 
 ```sh
-settings='{"lens":1.098,"density":1.205,"ev":0.395,"road":0.88}'
+settings='{"lens":1.098,"density":1.205,"ev":0.395,"road":0.88,"pavement":0.92,"glazing":1.33,"cabin":0.75,"clearcoat":1.19}'
 python run.py --backend hip --city boulevard preview --frames 98 --quality full --clay --values "$settings" --out clay98.png
 python run.py --backend hip --city boulevard preview --frames 98 --quality full --values "$settings" --out clear98.png
 python run.py --backend hip --city boulevard export --height 1920 --frames 192 --values "$settings" --output-dir out
@@ -35,7 +35,8 @@ with patch("pupilforge.scene.plate", side_effect=AssertionError("plate")), \
      Engine("native", city="boulevard") as engine:
     assert engine.source is None
     frames = [24, 98, 192]
-    controls = dict(ev=.395, density=1.205, road=.88, lens=1.098)
+    controls = dict(ev=.395, density=1.205, road=.88, lens=1.098,
+                    pavement=.92, glazing=1.33, cabin=.75, clearcoat=1.19)
     engine.preview(frames, controls, hold=True, clay=True)
     info, pair = engine.preview(frames, controls, compare=True)
     assert info["baseline_clay"] and not info["clay"]
@@ -46,9 +47,15 @@ The first row shows the mesh and road in neutral lighting. The second shows the 
 
 ### Motion through the windscreen
 
-In City18, each row records 7.5 ms of light when facing forward. This rises to 12.3 ms during the glance across the darker side window. The bottom row starts about 3.9 ms after the top. The renderer samples the turning head and moving eye within that interval, including the turn of the car along the bend. Check the near A-pillar against the car park at frames 14 and 39. A hand on the wheel briefly enters the lower edge. The glass scatters light from distant objects along the paths of the two blades even when droplets are disabled. These are residual wipe marks.
+In City19, each row records 7.5 ms of light when facing forward. This rises to 12.3 ms during the glance across the darker side window. The bottom row starts about 3.9 ms after the top. The renderer samples the turning head and moving eye within that interval, including the turn of the car along the bend. Check the near A-pillar against the car park at frames 14 and 39. A hand on the wheel briefly enters the lower edge. The glass scatters light from distant objects along the paths of the two blades even when droplets are disabled. These are residual wipe marks.
 
 At frame 98 the rear wheel, rim and tread rotate about the axle. The tyre stays on the ground as the body pitches. Look for spray in the headlights behind the wheel. The thickness of the spray depends on wheel speed and the road surface. At frame 185 the undertray is visible in the gap below the bumper. Near the end the bumper and our own hood hide most of the tyres. A softer reflection of the instrument hood crosses the vehicle shadow through the windscreen.
+
+### Follow a reflection
+
+Look to the left between frames 50 and 63. The watch advertisement on the opposite building reflects across separate panes of glass. Each has a slight bow, tilt and tint. The narrow panes meet at angled metal caps. The upper floor and reception area have their own interior lighting. At frame 98 the same sign rolls across the roof of the passing car. Follow the fuel flap and the highlight along the boot lid as the car turns.
+
+The raised road studs have a sloped shell and two inset reflectors. Their return depends on the angle between the viewer and the light source. The light reflected in standing water changes as the tyre wakes and the texture of the asphalt interrupt the film. See [material controls](agents.md#adjust-boulevard-materials) for working examples.
 
 ### Inspect the road
 
@@ -68,7 +75,7 @@ The layer of water is interrupted where stone protrudes. Deeper patches retain a
 
 ### Where the water moves
 
-[City17](https://github.com/skjshr/PupilForge/releases/tag/v0.16.0) and City18 share the same traffic clock. Check the left wall and the restaurant under the lanterns near frame 63. Under braking, the rear suspension extends but spray still starts at the road, just behind the tyre. At frames 168 and 185 look at the two contact patches and the light in the spray. The near edge of the wake falls outside the dipped beams as the following car closes in.
+[City18](https://github.com/skjshr/PupilForge/releases/tag/v0.17.0) and City19 share the same traffic clock. Check the left wall and the restaurant under the lanterns near frame 63. Under braking, the rear suspension extends but spray still starts at the road, just behind the tyre. At frames 168 and 185 look at the two contact patches and the light in the spray. The near edge of the wake falls outside the dipped beams as the following car closes in.
 
 Surface slopes, crossfall and wheel paths vary along the road. Shallow depressions interrupt the dark tracks and return sharper reflections. From frames 96 to 129, follow the two strips behind the rear wheels as they cross the lane marker. Every two metres, `boulevard.rear_track` records the path and elapsed time of the rear axle along the curved road. Each ray hitting the road interpolates between these stations. Tyres push water aside, form rougher edges and leave a track that fades over the next 24 m. A separate volume integrates spray up to the first visible surface and picks up light from the brake lamps. Both effects follow the merging car. Two scales of expanding ripples disturb the reflection on standing water even with clear glass. They use the time of each shutter sample and a deterministic drop pattern. Other traffic uses a simpler wake. This is a local approximation of water displacement without a fluid cache.
 
@@ -82,14 +89,16 @@ To inspect a wider field of view, the following low-level example traces a lands
 
 ```python
 from pupilforge import sensor
-from pupilforge.engine import controls
+from pupilforge.engine import controls, look_args
 from pupilforge.metropolis import Motorway
 
 scene = Motorway(boulevard=True)
 try:
     scene.wet = False
-    values = controls(dict(ev=0.395, density=1.205, lens=1.098, road=0.88))
-    raw = scene.render(63, 972, width=1460, spp=24, road=values["road"], lens=values["lens"])
+    values = controls(dict(ev=0.395, density=1.205, lens=1.098, road=0.88,
+                           pavement=.92, glazing=1.33, cabin=.75, clearcoat=1.19))
+    raw = scene.render(63, 972, width=1460, spp=24, road=values["road"],
+                       lens=values["lens"], **look_args(values))
     rgb, lights = sensor.atmos(*raw, wet=False)
     image = sensor.develop(rgb, lights, 63, values)
 finally:

@@ -94,10 +94,10 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         amber_pipe = m.mat((.206,.092,.021),.22,.18,(5.9,1.06,.037),kind=19)
         clear = m.mat((.025,.031,.032),.067,.016,kind=4)
         inactive = m.mat((.21,.074,.011),.22,.16)
-        privacy = m.mat((.004,.008,.011),.095,.074,kind=4)
+        privacy = m.mat((.004,.008,.011),.095,.061,kind=4)
         # Admit a little more of the street through the rear pane. The darker
         # rear quarter lights retain their privacy tint.
-        backlight = m.mat((.004,.010,.012),.093,.061,kind=4)
+        backlight = m.mat((.004,.010,.012),.093,.050,kind=4)
         belt_trim = m.mat((.143,.154,.165),.244,.65)
         # Recessed red clusters use separate optics for the running light,
         # the brake emitters and their dimmer, internally reflected image.
@@ -205,7 +205,10 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                     return diffuser if level>=.184 else carbon
                 return fascia if level != .213 else steel
             return coat
-        grid([[end(u, z, front) for u in widths] for z in rows], paint_end)
+        hull=np.array([[end(u,z,front) for u in widths] for z in rows])
+        grid(hull,paint_end)
+        if merging and not front:
+            deck,heights=hull,rows
         for z in (.986, 1.397):
             line([end(u, z, front, .001) for u in widths if abs(u)<=.855], .003, black)
         for side in (-1, 1):
@@ -303,16 +306,24 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                     for f in knots[1:-1]],belt_trim)
             ribbon([(side_point(y,.887,.002),side_point(y,.897,.004))
                     for y in (.507,.713,1.081,1.493,2.28,3.15,3.50)],coat)
-            # Filler door on the left rear shoulder. A narrow cut line runs
-            # across the changing curvature instead of a flat black patch.
-            cap=[]
-            for j,(dy,dz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
-                for k in range(5):
-                    a=(j+k/4)*pi*.5
-                    cap.append((.853+.071*dy+.021*cos(a),.821+.042*dz+.021*sin(a)))
-            ribbon([(side_point(y-.018*(y-.853),z-.024*(z-.821),.002),
-                     side_point(y+.018*(y-.853),z+.024*(z-.821),.002))
-                    for y,z in cap+[cap[0]]],seam)
+            # Folded edge of the fuel flap. Follow the wheel-arch swell
+            # through the vertical runs as well as around the four corners.
+            def flap(radius,d):
+                rim=[]
+                for j,(dy,dz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                    for a in np.linspace(j*pi/2,(j+1)*pi/2,6):
+                        rim.append(side_point(.853+.071*dy+radius*cos(a),
+                                               .814+.042*dz+radius*sin(a),d))
+                    if j%2==0:
+                        rim.append(side_point(.853,.814+dz*(.042+radius),d))
+                    else:
+                        for z in (.814+.018*dz,.814-.018*dz):
+                            rim.append(side_point(.853+dy*(.071+radius),z,d))
+                return rim+[rim[0]]
+            grid([flap(r,d) for r,d in ((.037,-.001),(.030,.006),(.025,.0057),
+                                         (.023,.0015),(.017,.0015),(.015,.0049),
+                                         (.010,.0052),(.003,-.001))],
+                 lambda i,j:(coat,coat,fascia,seam,black,coat,coat)[i])
             # Folded sill and return behind the mudflap. Break the flat lower
             # door into a rocker panel with a narrow reflected shoulder.
             grid([[side_point(y,z,d*min(1,(y-1.238)*7,(3.319-y)*7))
@@ -426,10 +437,10 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         # The window transmission pass sees the first surface under glass.
         # Use real inset panels with differently dyed faces and side bolsters.
         shadow_fabric=m.mat((.012,.013,.015),.91)
-        twill=m.mat((.025,.026,.029),.79)
-        velvet=m.mat((.038,.036,.035),.84)
-        crown=m.mat((.059,.053,.047),.72)
-        welt=m.mat((.073,.069,.063),.71)
+        twill=m.mat((.046,.047,.051),.79)
+        velvet=m.mat((.086,.079,.070),.84)
+        crown=m.mat((.143,.126,.113),.72)
+        welt=m.mat((.116,.103,.097),.71)
     def cushion(x,y,z,width,depth,height):
         # Sculpted cloth returns and a recessed rear insert. Separate the rear
         # and driver-side headrests in projection without widening the cabin.
@@ -496,7 +507,7 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     # and the nape beside the headrest, keeping a natural asymmetric contour.
     skin=m.mat((.168,.091,.059) if merging else (.206,.109,.069),.71)
     hair=m.mat((.019,.014,.012),.83)
-    lean=.061 if merging else 0.
+    lean=.079 if merging else 0.
     m.ball((.352,2.261,.968),(.228,.124,.207),shoulder,14,8)
     m.tube((.338,2.260,1.096),(.314-lean,2.304,1.212),.068,skin,10)
     m.ball((.311-lean,2.335,1.220),(.089,.106,.118),skin,16,10)
@@ -511,8 +522,8 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     if merging:
         # A jacket over the shirt collar, turned toward the shoulder belt.
         # Separate neck and rear hairline from the dark head restraint.
-        weave=m.mat((.105,.112,.115),.84)
-        collar=m.mat((.171,.156,.137),.80)
+        weave=m.mat((.173,.196,.225),.84)
+        collar=m.mat((.328,.312,.291),.80)
         edge_hair=m.mat((.049,.037,.030),.89)
         temple=m.mat((.068,.047,.034),.80)
         arc=np.linspace(.66*pi,1.95*pi,16)
@@ -533,10 +544,30 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
            for a in np.linspace(0,2*pi,19)] for z,rx,ry in hairline],
          hair_material if merging else hair)
     m.box((0,2.907,.893),(1.40,.548,.167),rubber)
-    m.box((0,2.643,1.249),(.232,.039,.057),black)
+    if not merging:
+        m.box((0,2.643,1.249),(.232,.039,.057),black)
     m.tube((0,2.632,1.274),(0,2.596,1.396),.011,black,6)
     m.box((0,2.646,1.013),(.204,.04,.129),black)
     if merging:
+        # The mirror is cocked towards the driver. Its silvered face sits
+        # inside a recessed dark rim, with the latch on the underside.
+        mirror_face=m.mat((.128,.174,.178),.065,.84)
+        def mirror_edge(scale,d):
+            return [(x*scale,2.618+.109*x+d,1.249+z*scale+.018*x)
+                    for x,z in ((-.119,.017),(-.112,.031),(-.103,.033),
+                                (.101,.033),(.114,.028),(.119,.017),(.113,-.024),
+                                (.104,-.033),(-.104,-.033),(-.115,-.026),(-.119,.017))]
+        grid([mirror_edge(k,d) for k,d in ((.91,.031),(1,.005),(.98,-.004),(.88,-.004),(.86,-.002))],
+             lambda i,j:(black,fascia,rubber,black)[i])
+        inner=mirror_edge(.86,-.002)
+        for a,b in zip(inner,inner[1:]):
+            m.tri((0,2.616,1.249),a,b,mirror_face)
+        m.box((.012,2.614,1.212),(.039,.019,.011),rubber)
+        # Sensor shroud and small recorder hanging from the upper front
+        # windshield. The mounting tongue follows the glass rake.
+        m.tube((-.128,2.662,1.377),(-.128,2.688,1.304),.008,rubber,7)
+        m.box((-.128,2.684,1.289),(.086,.033,.041),rubber)
+        m.tube((-.128,2.695,1.286),(-.128,2.722,1.286),.021,black,10)
         # Right-hand-drive steering wheel tilted back toward the driver's chest.
         # The rim reaches the shirt cuffs at roughly ten and two o'clock.
         def wheel(a):
@@ -718,12 +749,22 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                 stud(.072,.077,.0055,machined,6)
                 stud(.071,.072,.0028,rubber,6)
             m.box(plate(x,.075,.547),(.026,.009,.009),belt_trim)
-        # Lamp hoods attach under the boot lip, with a downward facing diffuser.
+        # Moulded boot pull above the recessed plate. The centre arches
+        # forward of the lamps, then folds back to meet the bevelled edge.
+        def pull(x,y,z):
+            a=abs(x)/.236
+            return x,y+.013*a*a+.006*a**6,z+.002*a**3
+        grid([[pull(x,y,z) for x in (-.236,-.221,-.195,-.159,-.081,0,.081,.159,.195,.221,.236)]
+              for y,z in ((.096,.716),(.052,.716),(.039,.719),(.035,.723),
+                          (.034,.729),(.037,.733),(.046,.736),(.056,.736))],
+             lambda i,j:(black,rubber,fascia,smoked,nickel,machined,coat)[i])
         for x in (-.117,.117):
-            m.box((x,.067,.721),(.054,.032,.012),fascia)
-            m.box((x,.068,.714),(.043,.017,.002),white)
-        m.box((0,.056,.724),(.383,.025,.013),black)
-        m.box((0,.043,.729),(.389,.009,.006),machined)
+            # Each lens points down and back into the recess. The lip shields
+            # it from direct view, leaving a narrow return at the lower edge.
+            m.box((x,.067,.717),(.055,.035,.010),fascia)
+            grid([[(x+dx,y+.0009*(dx/.022)**2,z) for dx in (-.022,-.017,0,.017,.022)]
+                  for y,z in ((.053,.715),(.055,.709),(.062,.708),(.076,.712),(.079,.715))],
+                 lambda i,j:white if i in (1,2) else smoked)
     else:
         m.box((0,.106,.629),(.37,.020,.179),black)
         m.box((0,.091,.629),(.337,.018,.169),machined)
@@ -778,6 +819,28 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     glyph_line([(-.119,.608),(-.122,.593),(-.127,.590),(-.131,.592),(-.129,.598),
                 (-.123,.599),(-.113,.592)])
 
+    if merging:
+        # Sample the actual two triangles of each shell quad. On the steep
+        # return below the deck, evaluating the continuous profile instead
+        # can put a narrow flange several millimetres under its own panel.
+        def on_panel(u,z,lift):
+            i=heights.searchsorted(z)-1
+            j=np.searchsorted(widths,u)-1
+            a=(u-widths[j])/(widths[j+1]-widths[j])
+            b=(z-heights[i])/(heights[i+1]-heights[i])
+            p=deck[i,j]*(1-max(a,b))+deck[i+1,j+1]*min(a,b)
+            corner=deck[i,j+1] if a>=b else deck[i+1,j]
+            return p+corner*abs(a-b)-(0,lift,0)
+
+        def folded_edge(side,path):
+            # Two rolled painted edges meet a recessed gasket. The inner
+            # fold belongs to the moving lid and stands slightly prouder.
+            profile=((-1,-.0004),(-.64,.0054),(-.43,.0058),(-.30,.0013),
+                     (.30,.0013),(.43,.0041),(.64,.0043),(1,-.0004))
+            grid([[on_panel(side*(u+du*t),z+dz*t,lift) for u,z,du,dz in path]
+                  for t,lift in profile],
+                 lambda i,j:(coat,coat,fascia,seam,black,coat,coat)[i])
+
     # Rear boot seam, diffuser, LED guide and individually baffled diodes.
     for s in (-1,1):
         def strip(stations, mat, projection, front=False):
@@ -797,16 +860,22 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                (.029,.006),(.028,-.016),(.022,-.065),(.012,-.102))],coat)
         line([flange(u,.003,.008) for u in edge],.0019,rubber,4)
         # Small catches of satin finish on the underside of the boot latch.
-        strip([(u,.727,.733) for u in half if .115<=u<=.54],machined,.007)
+        strip([(u,.727,.733) for u in half if (.205 if merging else .115)<=u<=.54],machined,.007)
         # Sample every change in deck slope so the seam does not vanish
         # behind the lip. The two ends meet the parting line in the lens.
-        line([end(s*u,z,False,.004) for u,z in
-              ((0,.556),(.205,.556),(.282,.556),(.365,.556),(.47,.557),
+        lower=((0,.556),(.205,.556),(.282,.556),(.365,.556),(.47,.557),
                (.518,.562),(.557,.573),(.586,.596),(.601,.624),(.61,.646),
-               (.624,.701),(.631,.717),(.638,.732),(.644,.755))],.0022,seam)
-        line([end(s*u,z,False,.004) for u,z in
-              ((.644,.857),(.65,.870),(.658,.890),(.665,.909),(.67,.922),
-               (.686,.939),(.706,.950),(.742,.966),(.763,.986))],.0023,seam)
+               (.624,.701),(.631,.717),(.638,.732),(.644,.755))
+        upper=((.644,.857),(.65,.870),(.658,.890),(.665,.909),(.67,.922),
+               (.686,.939),(.706,.950),(.742,.966),(.763,.986))
+        if merging:
+            folded_edge(s,[(u,z,.012*sin(a),-.007*cos(a)) for (u,z),a in
+                           zip(lower[1:],(0,0,0,.046,.148,.418,.804,1.16,
+                                          1.28,1.30,1.27,1.22,1.22))])
+            folded_edge(s,[(u,z,.011,0) for u,z in upper])
+        else:
+            for path,r in ((lower,.0022),(upper,.0023)):
+                line([end(s*u,z,False,.004) for u,z in path],r,seam)
         # Signature two-level wraparound light. Each lens follows the quarter panel.
         stations=[(.173,.821,.832),(.335,.792,.837),(.47,.781,.844),
                   (.535,.764,.85),(.62,.755,.858),(.672,.752,.86),(.75,.751,.862),
@@ -954,6 +1023,20 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             strip([(u,.787,.794) for u in (.470,.505,.54,.59,.62)],alloy,.031)
         # Flush proximity sensors interrupt the clearcoat at the bumper corners.
         for u in (.344,.821):
+            if merging:
+                # Recess the acoustic membrane inside its isolating ring.
+                # Compress the footprint on the steep corner of the bumper.
+                span=.84 if u>.7 else 1.03
+                grid([[on_panel(s*(u+span*r*cos(a)),.470+r*sin(a),lift)
+                       for a in np.linspace(0,2*pi,17)]
+                      for r,lift in ((.013,-.0003),(.011,.0019),(.010,.002),
+                                     (.009,.0008),(.0075,.0014),(.006,.0016))],
+                     lambda i,j:(coat,fascia,rubber,seam,fascia)[i])
+                disc=[on_panel(s*(u+span*.006*cos(a)),.470+.006*sin(a),.0016)
+                      for a in np.linspace(0,2*pi,17)]
+                for a,b in zip(disc,disc[1:]):
+                    m.tri(on_panel(s*u,.470,.0018),a,b,fascia)
+                continue
             px,py,pz=end(s*u,.470)
             a=(px,py+.003,pz)
             b=(px+s*u*.009,py-.009,pz)

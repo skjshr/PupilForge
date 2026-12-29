@@ -390,8 +390,13 @@ class Motorway:
         clay=cv.remap(rgb,*coords[1],cv.INTER_LINEAR)
         return np.clip(clay*255,0,255).astype(np.uint8)
 
-    def render(self,frame,h,spp=None,road=1.,lens=1.,clay=False,*,width=None,road_pass=None):
+    def render(self,frame,h,spp=None,road=1.,lens=1.,clay=False,*,width=None,road_pass=None,look=None):
         """Trace a new view. Lens scales the focal length before ray generation."""
+        # Four host uniforms follow the boulevard's two motion vectors.
+        # Keep the expressway's shorter parameter block unchanged.
+        if look is not None and (not self.boulevard or not isinstance(look, (tuple,list))
+                                 or len(look)!=4 or any(type(x) not in (float,int) or not 0<=x<=2 for x in look)):
+            raise ValueError("A boulevard look needs four multipliers from 0 to 2")
         probe=0
         if road_pass is not None:
             from . import ROAD_PASSES
@@ -427,7 +432,8 @@ class Motorway:
             # cam[30] is the rear axle station. Thirteen (lateral, age)
             # pairs cover the previous 24 m, including the current contact.
             rear=min(a for a,_ in self.rotors['saloon'])
-            p=np.concatenate((p,np.asarray(arc.rear_track(t,rear),'f'),motion))
+            p=np.concatenate((p,np.asarray(arc.rear_track(t,rear),'f'),motion,
+                              np.asarray(look if look is not None else (1.,1.,1.,1.),'f')))
         w=int(cam[0])
         # Slot 16 is private to the city trace here. The post pass uses the original cam.
         p[16]=probe

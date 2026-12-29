@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) runs for **144 frames**. The commercial district (City18) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district (City19) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) runs for **144 frames**. The commercial district (City18
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City18 settings](city.md#commercial-district--city18), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City19 settings](city.md#commercial-district--city19), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -56,16 +56,39 @@ To separate problems with shape from problems with light, call `preview` twice i
 {"frames":[51,84,144],"values":{"lens":1.063,"road":0.76,"ev":-0.035,"density":1.18},"compare":true}
 ```
 
+### Adjust boulevard materials
+
+On `boulevard` and `boulevard-wet`, the following values are available in Python, the CLI and MCP. They default to 1 and range from 0 to 2. Keep them in the `values` object with your exposure and lens.
+
+| Value | What changes | Where to check |
+| --- | --- | --- |
+| `pavement` | Water coverage and strength of the reflected image. At zero, damp patches can remain. | Frame 63, below the signs |
+| `glazing` | Reflections in building windows | Frames 50–63, the tower on the left |
+| `cabin` | Illumination of the cabin trim and instrument hood | Frame 98, lower edge |
+| `clearcoat` | Reflected light in the paint on the cars | Frames 98 and 185, roof and boot |
+
+Compare two road settings with these sequential MCP `preview` calls. In a worker launched with wet glass, the calls temporarily select clear glass. Omit `glass` when using native CPU.
+
+```json
+{"frames":[63,98,185],"glass":"clear","values":{"lens":1.098,"pavement":0.65},"hold":true}
+```
+
+```json
+{"frames":[63,98,185],"glass":"clear","values":{"lens":1.098,"pavement":1.25},"compare":true}
+```
+
+An edit retraces the view using the resident geometry and shader. No recompile is needed. The worker keeps the held image for comparison. Each call starts with default values, so pass all chosen settings again. `optimize` keeps these four controls fixed, just as it does with `road` and `lens`. The `road` value controls roughness. The `film` value affects the windshield. Use `export` with the reviewed revision, glass and values to reproduce the shot.
+
 ### Inspect the road
 
 In a boulevard worker, hold the normal view and inspect the road beneath the car in the second row. Send these as two separate `preview` requests.
 
 ```json
-{"frames":[63,98,176],"glass":"clear","crop":[0,925,1080,562],"values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205},"hold":true}
+{"frames":[63,98,176],"glass":"clear","crop":[222,936,600,388],"values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205,"pavement":0.92,"glazing":1.33,"cabin":0.75,"clearcoat":1.19},"hold":true}
 ```
 
 ```json
-{"frames":[63,98,176],"glass":"clear","crop":[0,925,1080,562],"values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205},"road_pass":"mirror","compare":true}
+{"frames":[63,98,176],"glass":"clear","crop":[222,936,600,388],"values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205,"pavement":0.92,"glazing":1.33,"cabin":0.75,"clearcoat":1.19},"road_pass":"mirror","compare":true}
 ```
 
 | `road_pass` | What to look for on the pavement |
@@ -85,11 +108,11 @@ Use `--road-pass` on the CLI or `engine.preview(..., road_pass="mirror")` in Pyt
 In a HIP city worker, send the following two `preview` requests in order. Use the same settings, frames and crop for both. The top row of the second JPEG is the saved clear view. The bottom row shows wet glass and the moving blades.
 
 ```json
-{"frames":[24,98,138],"glass":"clear","values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205},"hold":true}
+{"frames":[24,98,138],"glass":"clear","values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205,"pavement":0.92,"glazing":1.33,"cabin":0.75,"clearcoat":1.19},"hold":true}
 ```
 
 ```json
-{"frames":[24,98,138],"glass":"wet","values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205},"compare":true}
+{"frames":[24,98,138],"glass":"wet","values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205,"pavement":0.92,"glazing":1.33,"cabin":0.75,"clearcoat":1.19},"compare":true}
 ```
 
 The worker keeps the meshes, compiled programs and held image. It discards light buffers when the mode changes. Each mode has its own revision. Compare `baseline_scene` with `scene` and `baseline_revision` with `revision`. To export the lower row, pass its `revision` and `values` and use the same `glass` in `export`. The `optimize` tool also takes `glass`. Omitting it on any request selects the worker's original launch mode, even if the previous request changed it.

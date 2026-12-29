@@ -8,7 +8,7 @@ from time import perf_counter
 
 
 def parser():
-    from . import CITY_MODES, ROAD_PASSES, __version__
+    from . import BOULEVARD_LOOK, CITY_MODES, ROAD_PASSES, __version__
     cli=argparse.ArgumentParser(prog="pupilforge")
     cli.add_argument("--version",action="version",version=f"%(prog)s {__version__}")
     cli.add_argument("--backend",choices=["cpu","auto","hip","native"],default="auto")
@@ -44,7 +44,9 @@ def parser():
     video.add_argument("--frames",type=int,help="Frame count, default is the entire scene")
     video.add_argument("--from-report",type=Path,help="Use a checked optimize JSON report")
     for cmd in [preview,opt,video]:
-        cmd.add_argument("--values",type=json.loads,help='JSON optical controls. City lens scales focal length from 0.92 to 1.23, e.g. {"lens":1.1}')
+        cmd.add_argument("--values",type=json.loads,
+                         help='JSON controls. City lens 0.92 to 1.23, e.g. {"lens":1.1}. '
+                              'Boulevard multipliers (0 to 2, default 1): '+', '.join(BOULEVARD_LOOK))
         cmd.add_argument("--revision")
     return cli
 

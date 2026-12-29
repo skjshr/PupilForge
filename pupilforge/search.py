@@ -4,6 +4,7 @@ from collections import OrderedDict
 
 import cv2 as cv
 import numpy as np
+from . import BOULEVARD_LOOK
 from .engine import controls as settings, cached
 
 FIT=(1,12,21)
@@ -37,10 +38,12 @@ def command(values,ev):
     return a
 
 class Search:
-    def __init__(self,studio,road,lens=1.):
+    def __init__(self,studio,road,lens=1.,**look):
         self.p=studio
         self.road=road
         self.lens=lens
+        self.look=look
+        self.materials=studio._look_key(look) if look else ()
         self.curve=np.concatenate((studio.lut,np.arange(256,dtype='f')))
         if studio.kernel:
             from .gpu import Resident
@@ -48,11 +51,13 @@ class Search:
 
     def basis(self,n):
         p=self.p
-        key=(n,self.road,self.lens)
+        def build():
+            return p.basis(n,self.road,self.lens,**self.look)
         if not p.kernel:
-            return p.basis(*key)
+            return build()
         from .gpu import Resident
-        return cached(p.device_bases,key,3,lambda:Resident(p.basis(*key)))
+        key=(n,self.road,self.lens,*self.materials)
+        return cached(p.device_bases,key,3,lambda:Resident(build()))
 
     def evaluate(self,n,values,step=1,fresh=False):
         p=self.p
@@ -62,7 +67,7 @@ class Search:
         if fresh:
             if step!=1:
                 raise ValueError('Retrace uses every pixel')
-            scene,params,cells,beads,pool=p.hip_args(n,640,settings(dict(road=self.road,lens=self.lens)))
+            scene,params,cells,beads,pool=p.hip_args(n,640,settings(dict(road=self.road,lens=self.lens,**self.look)))
             params[22]=1  # Search always scores display-referred pixels, even for a linear render.
             params=np.concatenate((params,np.arange(256,dtype='f')))
             result=[]
@@ -104,9 +109,9 @@ def cpu_scores(basis,opts,step):
             result[idx:idx+len(l),j]=np.stack([l.mean(1),l.std(1),(l>=210).mean(1),(l>=250).mean(1)],axis=1)
     return result
 
-def controls(vec,road,lens=None):
+def controls(vec,road,lens=None,**look):
     # Keep user-supplied controls identical in proposals, validation and replay.
-    result=dict(road=road,**dict(zip(KEYS,vec.tolist())))
+    result=dict(road=road,**dict(zip(KEYS,vec.tolist())),**look)
     if lens is not None:
         result['lens']=lens
     return result
@@ -114,6 +119,19 @@ def controls(vec,road,lens=None):
 def candidates(count,seed=8331):
     rng=np.random.default_rng(seed)
     return rng.uniform(LOW,HIGH,(count,5))
+
+def _city_pair(p,n,first,second,fixed):
+    # Share geometry, shutter samples and atmosphere for this frame only.
+    from . import sensor
+    inputs=p.inputs_for(n,1920,**fixed)
+    def develop(v):
+        rgb,_,lights,_=inputs
+        if not p.clear_city:
+            # Film, glints and glass reflection can still differ between finalists.
+            rgb,lights=p._trace_glass(1920,p._pack_glass(n,1920,v,inputs))
+        return sensor.develop(rgb,lights,n,v)
+    return develop(first),develop(second)
+
 
 def optimize(p,values=None,count=512,focus='balanced',scout=False):
     t0=time.perf_counter()
@@ -124,7 +142,7 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
         raise ValueError("Expected scout boolean and balanced, glass or road focus")
     weights={'balanced':[.9,1.1,1.1,.65],'glass':[2,.6,.6,.25],'road':[.5,.8,2,.4]}[focus]
     target=reference()
-    fixed={k:opt[k] for k in ('road','lens') if k in opt}
+    fixed={k:opt[k] for k in ('road','lens',*BOULEVARD_LOOK) if k in opt}
     search=Search(p,**fixed)
     seed=np.array([opt[k] for k in KEYS])
     rng=np.random.default_rng(302)
@@ -188,27 +206,34 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
         edges=np.array([np.mean(np.abs(cv.Sobel(x,cv.CV_32F,1,0))) for x in grey])
         return grey.astype('f'),np.array(stats),edges
     checks=[]
-    panels=[]
+    panels={}
+    indices=(0,1,2,4)
+    columns=[check[j] for j in indices]
     for i in shortlist:
         imgs=[render(n,pool[i]) for n in check]
         grey,stats,edges=measure(imgs)
         if i==0:
             original,base,detail=grey,stats,edges
-            panels=imgs
         delta=(grey-original).reshape(2,3,*grey.shape[1:])
         pulse=float(np.abs(np.diff(delta,axis=1)).mean())
         edge=float((edges/np.maximum(detail,1e-6)).min())
         clip=float(np.max(stats[:,:,3]-base[:,:,3]))
         risk=float(loss(stats,target,base,weights).mean())
         ok=not checks or (clip<=.0015 and edge>=.90 and pulse<2.3 and risk<checks[0]['validation'])
+        if ok:
+            panels[i]=[None if check[j]==full_frame else imgs[j] for j in indices]
         checks.append(dict(index=i,fit=round(float(cost[i]),6),validation=risk,edge_ratio=round(edge,4),
                            excess_clip=round(clip,6),extra_change=round(pulse,3),passed=bool(ok)))
     winner=min((x for x in checks if x['passed']),key=lambda x:x['validation'])['index']
     t3=time.perf_counter()
     full_check=None
-    a=render(full_frame,seed,True)
+    if winner and p.world:
+        a,b=_city_pair(p,full_frame,opt,p.settings(controls(pool[winner],**fixed)),fixed)
+    else:
+        a=render(full_frame,seed,True)
+        if winner:
+            b=render(full_frame,pool[winner],True)
     if winner:
-        b=render(full_frame,pool[winner],True)
         _,stats,edges=measure([a,b])
         v=loss(stats,target,stats[:1],weights)
         passed=bool(v[1]<=v[0] and edges[1]>=edges[0]*.9 and np.max(stats[1,:,3]-stats[0,:,3])<=.0015)
@@ -219,10 +244,8 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     else:
         before=after=cv.resize(a,(360,640),interpolation=cv.INTER_AREA)
     # A single proof sheet, top is the starting state, bottom the chosen settings.
-    indices=(0,1,2,4)
-    columns=[check[i] for i in indices]
-    baseline=[before if check[i]==full_frame else panels[i] for i in indices]
-    selected=[after if n==full_frame else render(n,pool[winner]) for n in columns]
+    baseline=[before if im is None else im for im in panels[0]]
+    selected=[after if im is None else im for im in panels[winner]]
     sheet=np.vstack([np.hstack(baseline),np.hstack(selected)])
     end=time.perf_counter()
     result=dict(**p.info(),status='checked' if winner else 'baseline retained',

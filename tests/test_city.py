@@ -210,6 +210,17 @@ class CityTests(unittest.TestCase):
                     self.assertGreater(patch_rgb[:,41:,2].max(),2.)
                 # Check the final, ordered pixel stream without writing frames.
                 settings=controls({"road":.76,"ev":.06,"density":1.14})
+                if mode.startswith("boulevard"):
+                    from pupilforge.search import _city_pair
+                    fixed=dict(road=.76,lens=1.098,pavement=.92,glazing=1.33,cabin=.75,clearcoat=1.19)
+                    settings=e.settings({**settings,**fixed})
+                    candidate=dict(settings,ev=.28,density=.89,film=.73,reflection=.81,sparkle=1.2)
+                    with patch.object(e.world,"render",wraps=e.world.render) as trace:
+                        pair=_city_pair(e,185,settings,candidate,fixed)
+                    self.assertEqual(trace.call_count,1)
+                    self.assertFalse(np.array_equal(*pair))
+                    for frame,values in zip(pair,(settings,candidate)):
+                        np.testing.assert_array_equal(frame,e.render(185,values,1920))
                 serial=hashlib.sha256()
                 parallel=hashlib.sha256()
                 for n in (1,2,3):

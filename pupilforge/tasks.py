@@ -10,7 +10,7 @@ import tempfile
 from time import perf_counter
 import uuid
 
-from . import ROAD_PASSES
+from . import BOULEVARD_FRAMES, BOULEVARD_LOOK, ROAD_PASSES
 
 NAMES = ("film", "sparkle", "reflection", "ev", "density", "road")
 VALUES = dict(type="object", additionalProperties=False, properties={
@@ -19,6 +19,17 @@ VALUES = dict(type="object", additionalProperties=False, properties={
 CITY_VALUES = dict(VALUES, properties=dict(VALUES["properties"],lens=dict(
     type="number", minimum=.92, maximum=1.23, default=1.,
     description="Focal length multiplier. Lower is wider. Optimization keeps this value fixed.")))
+_MATERIALS = {
+    "pavement": "Water level and coverage on the road. Lower values expose more asphalt.",
+    "glazing": "Strength of reflections in building windows.",
+    "cabin": "Light on cabin trim and the instrument hood.",
+    "clearcoat": "Strength of reflections in the paint on the vehicles."
+}
+BOULEVARD_VALUES = dict(CITY_VALUES, properties=dict(CITY_VALUES["properties"],**{
+    key:dict(type="number", minimum=0, maximum=2, default=1.,
+             description=_MATERIALS[key]+" Retraces the view. Held fixed during optimization.")
+    for key in BOULEVARD_LOOK
+}))
 BOOL = dict(type="boolean")
 REVISION = dict(type="string", description="Reject changes of renderer, backend or plate since preview.")
 
@@ -33,6 +44,8 @@ def schema(name, desc, values, required=(), **props):
 
 def available(writable,max_frame=24,*,city=False,switchable=False):
     values=CITY_VALUES if city else VALUES
+    if city and max_frame==BOULEVARD_FRAMES:
+        values=BOULEVARD_VALUES
     city_preview=dict(clay=dict(type="boolean",default=False,
         description="Preview bare geometry at the same lens and pose. Hold it to compare with the lit view."),
         road_pass=dict(type="string",enum=list(ROAD_PASSES),
@@ -71,15 +84,17 @@ def _stream_frames(engine, stream, values, frames, height):
 
     from concurrent.futures import ThreadPoolExecutor
     from . import sensor
+    from .engine import look_args
 
     wet=engine.world.wet
+    materials=look_args(values)
 
     def finish(n,raw):
         rgb,lights=raw if wet else sensor.atmos(*raw,wet=False)
         write(sensor.develop(rgb,lights,n,values))
 
     def trace(n):
-        return engine.world.render(n,height,road=values["road"],lens=values.get("lens",1.))
+        return engine.world.render(n,height,road=values["road"],lens=values.get("lens",1.),**materials)
 
     def prepare(n,raw):
         rgb,z,cam=raw
@@ -191,6 +206,9 @@ def action(engine, name, args, directory=None):
     args=args.copy()
     if engine.glass_modes:
         glass=args.pop("glass",engine.default_glass)
+        if "values" in args:
+            # A bad control must not evict a reviewed view on a glass switch.
+            engine.settings(args["values"])
         if "road_pass" in args:
             # Reject invalid inspector requests before evicting a reviewed view.
             engine._check_road_pass(args["road_pass"],args.get("clay",False),glass=="clear")

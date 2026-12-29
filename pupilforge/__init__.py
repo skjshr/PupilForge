@@ -1,11 +1,12 @@
 """Local 3D driving and wet windshield rendering for agents and people."""
-__version__ = "0.17.0"
+__version__ = "0.18.0"
 CITY_FRAMES = 144
 BOULEVARD_INTRO = 48
 BOULEVARD_FRAMES = CITY_FRAMES + BOULEVARD_INTRO
 CITY_MODES = ("clear", "wet", "boulevard", "boulevard-wet")
 CLEAR_CITY_MODES = ("clear", "boulevard")
 ROAD_PASSES = ("diffuse", "mirror", "glints", "water", "wake")
+BOULEVARD_LOOK = ("pavement", "glazing", "cabin", "clearcoat")
 
 import os
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS","24000000")

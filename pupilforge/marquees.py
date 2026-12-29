@@ -2,13 +2,13 @@
 from math import cos, sin, tau
 import cv2 as cv
 import numpy as np
-from .signs import _label
+from . import signs
 
 
 def _word(im, box, text, color, fallback=None, style="roman", stroke=0):
     left, top, right, bottom = box
     mask = np.zeros((bottom-top,right-left), "u1")
-    _label(mask,(0,0,right-left,bottom-top), text, fallback, style)
+    signs._label(mask,(0,0,right-left,bottom-top), text, fallback, style)
     if stroke:
         mask = cv.dilate(mask, np.ones((stroke,stroke),"u1"))
     layer=im[top:bottom,left:right]
@@ -117,24 +117,33 @@ def _watch():
 
     # Oblique projection. The stacked steel case stands well above the
     # bracelet, leaving a band of reflected orange under the sapphire lip.
-    dx,dy=x-358,y-163
+    # Let the bracelet run off both edges and keep the product in the
+    # upper right. The opposite diagonal is reserved for the campaign copy.
+    dx,dy=(x-494)/1.18,(y-191)/1.18
     X=.989*dx-.146*dy
     Y=(.146*dx+.989*dy)*1.38
-    u=.621*X-.784*Y
-    v=.784*X+.621*Y
+    u=.81*X-.5864*Y
+    v=.5864*X+.81*Y
     r=np.hypot(u,v)
     a=np.arctan2(v,u)
     ax=np.abs(u+28)
-    link=(v-21+23*(ax<49))%48
+    # Cambered faces of the bracelet, with staggered, brushed centre links.
+    along=v-21+23*(ax<49)-.00092*ax**2
+    link=along%48
     band=(ax<112)&(np.abs(v)>132)
-    phase=.014*(u+29)+1.38*np.sin(v*.006)+.025*link+.91*(ax>49)
+    phase=.014*(u+29)+1.38*np.sin(v*.006)+.017*link+.91*(ax>49)
+    phase+=.32*np.cos(.016*v)+.47*(u>22)+.146*np.cos(1.973*np.floor(along/48))
     phase+=.39*np.exp(-((link-4)/4)**2)-.65*np.exp(-((link-46)/3)**2)
     strap=_steel(phase)
+    grain=np.random.default_rng(917).normal(1,.074,980).astype("f")
+    brushed=(ax<46)&band
+    strap[brushed]=(strap[brushed]*.67+.065)*grain[(u[brushed]*3+490).astype("i"),None]
+    strap+=np.exp(-((ax-88)/22)**2)[...,None]*_c([.29,.053,.009])
     strap[(ax>46)&(ax<50)]=.007
     strap[(ax>50)&(ax<53)]+=1.013
     strap[(link<2.4)|(ax>108)]=(.005,.009,.022)
     strap[(link>3)&(link<5)]+=1.12
-    strap*=np.clip(1-(np.abs(v)-209)*.0028,.12,1)[...,None]
+    strap*=np.clip(1-(np.abs(v)-209)*.0035,.08,1)[...,None]
     strap*=np.clip((r-181)/61,.109,1)[...,None]
     im[band]=strap[band]
 
@@ -170,29 +179,38 @@ def _watch():
     face+=np.exp(-(reflection/58)**2)[...,None]*_c([.068,.111,.307])
     face+=np.exp(-((reflection+47)/7)**2)[...,None]*_c([.437,.606,1.054])
     im[dial]=face[dial]
-    _glint(im,186,98,56,(2.8,3.92,6.))
-    _glint(im,518,238,44,(4.86,3.61,1.71))
+    _glint(im,291,115,41,(2.8,3.92,6.))
+    _glint(im,683,280,26,(4.86,3.61,1.71))
 
-    im*=(.046+.954/(1+np.exp((y-347)/12)))[...,None]
+    # Keep the hot edge of the bracelet but graduate to deep red behind
+    # the copy. The reflected scarlet continues down to the cabinet seam.
+    flag=np.clip((y-.53*x+24)/211,0,1)*np.clip((r-203)/58,0,1)
+    im*=1-flag[...,None]*_c([.855,.978,.99])
+    im+=np.exp(-((sweep-299)/99)**2)[...,None]*_c([.374,.004,.001])
+    _word(im,(36,216,216,258),"一秒を、",(3.68,3.13,2.76),"SEIZE THE","mincho")
+    _word(im,(36,271,220,314),"つかめ。",(3.68,3.13,2.76),"SECOND.","mincho")
     # Wordmark and its split V in a single, slightly forward-leaning lockup.
     logo=np.zeros((97,512,3),"f")
-    white=(4.43,4.42,4.21)
+    white=(4.89,4.87,4.62)
     for path in ([(1,10),(27,10),(53,64),(41,88)],[(47,88),(84,10),(111,10),(68,88)]):
         cv.fillPoly(logo,[np.asarray(path,"i")],white)
     _word(logo,(124,10,505,88),"VOLTERA",white,stroke=2)
     logo=cv.warpAffine(logo,_c([[1,-.162,16],[0,1,0]]),(533,97))
-    area=im[369:466,97:630]
+    area=im[391:462,27:417]
+    logo=cv.resize(logo,(390,71),interpolation=cv.INTER_AREA)
     area[:]=np.maximum(area,logo)
-    _word(im,(260,470,541,486),"C H R O N O G R A P H    0 7",(1.33,1.52,1.72))
+    _word(im,(122,468,401,482),"CHRONOGRAPH   /   SERIES 07",(1.33,1.52,1.72))
     return im
 
 
 def _tower():
     """Frosted white face and a red folded H, the colours of Hako Bank."""
     y,x=np.indices((512,512),dtype="f")
-    panel=3.61-.49*((x-214)**2+(y-185)**2)/105000
+    panel=3.84-.49*((x-214)**2+(y-185)**2)/105000
     # Uneven diffusion around long vertical banks of fluorescent tubes.
-    panel+=.095*np.cos(x*.083)+.041*np.cos(x*.176)
+    panel+=.193*np.cos(x*.083)+.061*np.cos(x*.176)
+    panel-=1.25*np.exp(-((x-397)/36)**2-((y-131)/181)**2)
+    panel-=.91*np.exp(-((x-94)/51)**2-((y-377)/83)**2)
     im=panel[...,None]*_c([1,.977,.893])
     # The two uprights and the connecting fold are a single box monogram.
     # Leave enough optical space for the negative shapes to survive bloom.
@@ -203,9 +221,20 @@ def _tower():
         ((2.39,.034,.002),[(192,141),(431,63),(344,164),(192,214)]),
         ((.66,.003,.001),[(192,235),(318,194),(318,259),(192,302)])):
         cv.fillPoly(im,[np.asarray(points,dtype="i")],tint)
+    # Slightly proud red acrylic leaves a soft return on the white face.
+    mark=(im[:,:,1]<.1).astype("f")
+    shadow=cv.GaussianBlur(mark,(19,19),4.3)*(1-mark)
+    im*=1-shadow[...,None]*_c([.78,1.14,1.24])
     im*=np.interp(y,[0,160,323,470,511],[1.08,1,.86,.97,.84])[...,None]
-    _word(im,(55,352,457,431),"ハコバンク",(.229,.004,.002),"HAKOBANK","gothic",6)
-    _word(im,(142,452,370,473),"H A K O   B A N K",(.097,.013,.006))
+    _word(im,(49,348,463,421),"ハコバンク",(.149,.004,.002),"HAKOBANK","gothic",8)
+    # Replaceable branch blade, lit separately from the main lettering.
+    im[447:]=panel[447:, :,None]*_c([.53,.57,.61])
+    im[442:447]=(.244,.021,.016)
+    _word(im,(38,466,259,491),"HAKO BANK",(.114,.009,.003),"GINZA BRANCH")
+    _word(im,(328,462,471,492),"銀座支店",(.01,.036,.063),"ATM","gothic",2)
+    for seam in (126,255,384):
+        im[:442,seam:seam+2]*=.54
+        im[:442,seam+2]*=1.13
     return im
 
 
@@ -278,19 +307,36 @@ def _mountain():
     im+=veil[...,None]*_c([.237,.577,.793])
     im*=np.clip((568-y)/279,.068,1)[...,None]
     im*=np.clip(.08+((y-467)/164)**2+(x/688)**4,.052,1)[...,None]
-    # A thin banking contrail passes above the peaks.
-    for shift in (0,5):
-        along=np.arange(332,902,dtype="f")
-        line=np.stack((along,192-140*((along-332)/570)**2+shift),axis=-1)
-        cv.polylines(im,[line.astype("i")],False,(2.96,3.4,3.67),2)
+    # The two trails merge and disperse into the cirrus. Keep the head
+    # of the plume just short of the aircraft and above the sunlit ridge.
+    along=np.clip((x-315)/550,0,1)
+    trail=y-194+135*along**1.68+(1-along)*cloud(16,20)*4
+    width=1.34+9*(1-along)**2
+    vapour=np.exp(-((np.abs(trail)-3)/width)**2)*along**1.77
+    vapour*=np.clip((868-x)/13,0,1)
+    im+=vapour[...,None]*_c([3.01,3.49,3.83])
     plane=np.asarray([(875,60),(896,45),(859,34),(868,29),(914,35),(934,22),
                       (940,24),(921,42),(916,78),(908,86),(907,51),(886,64),
                       (881,77),(875,81),(876,66),(859,63),(865,58)],"i")
     cv.fillPoly(im,[plane],(4.,4.3,4.5))
     white=(4.,4.38,4.5)
-    _word(im,(67,60,421,174),"北へ。",white,"NORTH","mincho")
-    _word(im,(61,390,449,452),"SORALINE",white)
-    _word(im,(64,468,356,486),"W I N T E R   /   H O K K A I D O",(.57,1.37,2.25))
+    _word(im,(55,49,401,167),"北へ。",white,"NORTH","mincho")
+    _word(im,(55,386,395,440),"SORALINE",white)
+    _word(im,(58,457,391,479),"冬の北海道キャンペーン",(.85,1.61,2.38),"HOKKAIDO WINTER","gothic")
+    # A short route and frequency lockup is legible crossing the bridge.
+    # Deepen the gradient over the foothills to hold the smaller type.
+    shade=np.clip((y-309)/94,0,1)*np.clip((x-440)/244,0,1)
+    im*=1-.82*shade[...,None]
+    _word(im,(601,421,835,464),"羽田―新千歳",white,"HND - CTS","gothic")
+    cv.circle(im,(919,424),66,(1.73,.009,.023),-1)
+    if signs._font("gothic"):
+        _word(im,(891,380,946,404),"毎日",white,style="gothic")
+        _word(im,(879,413,924,467),"8",white)
+        _word(im,(934,433,963,466),"便",white,style="gothic")
+    else:
+        _word(im,(901,374,937,416),"8",white)
+        _word(im,(864,423,974,440),"FLIGHTS",white)
+        _word(im,(884,447,954,465),"DAILY",white)
     return im
 
 
