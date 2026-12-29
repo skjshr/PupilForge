@@ -1,5 +1,5 @@
 """A self-contained, plate-free driving shot. Retain the geometry across takes."""
-from math import atan, cos, radians, sin
+from math import atan, atan2, cos, radians, sin
 from pathlib import Path
 import cv2 as cv
 import numpy as np
@@ -88,6 +88,17 @@ def ego(t):
 
 def kmh(t):
     return round(ego(t)[1]*3.6)
+
+
+def pedestrians(t,distance,radius):
+    """Walk along the hotel frontage using its curved pavement tangent."""
+    from .arc_right import path
+    x,station,z,dx,ds=path(t)
+    y=station-distance
+    s,c=sin(y/radius),cos(y/radius)
+    speed=ds*(1-x/radius)
+    vx,vy=c*dx+s*speed,c*speed-s*dx
+    return (*curve(x,y,radius),z,atan2(-vx,vy),vx,vy)
 
 
 def grip_pressure(t):
@@ -276,9 +287,10 @@ class Motorway:
         self.offsets={}
         self.rotors={}
         if boulevard:
-            from . import arc_deck, shuttle
+            from . import arc_deck, arc_right, shuttle
             static=[('track',arc_deck.build),('steering',cabin.steering),
-                    ('blocks',arc.buildings),('shuttle',shuttle.build)]
+                    ('blocks',arc.buildings),('shuttle',shuttle.build),
+                    ('couple',arc_right.couple)]
         else:
             static=[('track',highway.build),('blocks',city.build),('bridge',railway.build),
                     ('commuter',commuter.build),('truck',truck.build)]
@@ -299,6 +311,8 @@ class Motorway:
                     self.luminaires=list(local)+list(arc.luminaires(mesh))
                 else:
                     self.luminaires=list(lamps(mesh))+list(highway.shelter(mesh))
+            elif name=='couple':
+                builder(mesh,0)
             elif name=='saloon' and boulevard:
                 builder(mesh,merging=True)
             else:
@@ -312,6 +326,12 @@ class Motorway:
                 pressed=Mesh()
                 cabin.steering(pressed,braced=True)
                 model,self.grip=mesh.pack_motion(pressed)
+                models.append(model)
+            elif name=='couple':
+                keys=[Mesh() for _ in range(3)]
+                for phase,pose in enumerate(keys,1):
+                    builder(pose,phase)
+                model,self.walk=mesh.pack_motion(*keys)
                 models.append(model)
             else:
                 models.append(mesh.pack(spatial=boulevard and name in ('blocks','track')))
@@ -411,6 +431,8 @@ class Motorway:
             from .arc_deck import crossing
             bx,by,z,angle,slope,vx,vy=crossing(t,distance,radius)
             place('shuttle',bx,by,vy,-4,angle,slope,z,vx)
+            x,y,z,yaw,vx,vy=pedestrians(t,distance,radius)
+            place('couple',x,y,vy,yaw=yaw,lift=z,lateral=vx)
         else:
             # A rigid crossing in the instantaneous vehicle frame.
             bx,by=curve(0,railway.CHAINAGE-distance)
@@ -507,6 +529,7 @@ class Motorway:
         t=shot_time(frame,self.boulevard)
         velocity=ego(t)[1]
         if self.boulevard:
+            self.walk.apply(self.arrays[1],self.offsets['couple'][1],t/.30)
             if not exterior:
                 self.grip.apply(self.arrays[1],self.offsets['steering'][1],grip_pressure(t))
             motion=(view._motion(velocity,self.radius) if view is not None else
@@ -536,7 +559,9 @@ class Motorway:
         result=self.kernel.accumulate(np.empty((h,w,4),'f'),*self.arrays,objects,
                                       self.signs,lights,p,samples=samples)
         result/=samples
-        if not np.isfinite(result).all():
+        # Check all four float channels in place. A full boolean mask would
+        # commit another 7.9 MiB while the previous frame is being developed.
+        if not cv.checkRange(result)[0]:
             raise RuntimeError('Non-finite city radiance')
         # The fourth channel is distance. Copy the lanes without rescaling.
         image=cv.cvtColor(result,cv.COLOR_RGBA2RGB)

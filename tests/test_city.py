@@ -44,6 +44,46 @@ class CityTests(unittest.TestCase):
                 self.assertGreater(np.max(np.abs(faces[:,:3]-rest[:,:3])),.01)
         np.testing.assert_array_equal(faces,rest)
 
+    def test_walking_pair_rewinds_and_keeps_feet_on_the_pavement(self):
+        from pupilforge.arc_right import couple
+        from pupilforge.boulevard import RADIUS as radius
+        from pupilforge.metropolis import pedestrians
+        poses=[Mesh() for _ in range(4)]
+        for phase,m in enumerate(poses):
+            couple(m,phase)
+        (_,faces,_),cycle=poses[0].pack_motion(*poses[1:])
+        rest=faces.copy()
+        # Start mid-step on both sides of the loop, as a seek can cross t=0.
+        cycle.apply(faces,0,-.5)
+        prev=faces.copy()
+        cycle.apply(faces,0,1.5)
+        self.assertGreater(np.max(np.abs(prev[:,:3]-faces[:,:3])),.08)
+        cycle.apply(faces,0,3.5)
+        np.testing.assert_array_equal(faces,prev)
+        cycle.apply(faces,0,4.)
+        np.testing.assert_array_equal(faces,rest)
+        # A stance foot stays in the same place while the body advances.
+        # Freeze the observation frame. Check the soles on both walkers
+        # through all four transitions, including the wrap to the first pose.
+        def feet(t):
+            cycle.apply(faces,0,t/.30)
+            x,y,z,yaw,_,_=pedestrians(t,0,radius)
+            p=faces[:,:3]
+            self.assertGreaterEqual(p[:,2].min(),-1.e-5)
+            on_ground=p[:,2]<.0001
+            self.assertTrue(on_ground.any())
+            c,s=np.cos(yaw),np.sin(yaw)
+            return on_ground,p[:,:2]@np.array([[c,s],[-s,c]])+[x,y]
+
+        contact,xy=feet(0.)
+        for t in (.3,.6,.9,1.2):
+            other,after=feet(t)
+            same=contact&other
+            self.assertTrue(any(same&(faces[:,0]>0)))
+            self.assertTrue(any(same&(faces[:,0]<0)))
+            self.assertLess(np.linalg.norm(xy[same]-after[same],axis=1).max(),.003)
+            contact,xy=other,after
+
     def test_exposure_follows_the_camera_on_the_bend(self):
         from pupilforge.boulevard import RADIUS as radius
         from pupilforge.metropolis import camera, shutter_motion

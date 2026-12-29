@@ -191,10 +191,11 @@ def traffic(t):
 
 
 def buildings(mesh):
-    from . import arc_left,arc_right,arc_approach
+    from . import arc_left,arc_right,arc_approach,arc_trees
     arc_left.build(mesh)
     arc_right.build(mesh)
     arc_approach.build(mesh)
+    arc_trees.build(mesh)
 
 
 def luminaires(m):

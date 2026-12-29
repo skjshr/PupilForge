@@ -1,5 +1,5 @@
 """Street-facing side of the left-hand bend, in centreline coordinates."""
-from math import pi, sin, cos
+from math import pi, sin, cos, hypot
 from random import Random
 
 from .city import BAY, FLOOR, INK, Face
@@ -13,6 +13,161 @@ SCREENS = (
     (36, 25.6, 103., 21.18, -.304, 16., 2.),
     (37, 19.4, 129., 20.6, -.219, 13., 1.30),
 )
+
+
+def path(t):
+    """Unwrapped footpath position and velocity in centreline coordinates."""
+    yaw=-.196
+    u,d=-2.29+.86*t,3.589
+    return (20.6+cos(yaw)*u+sin(yaw)*d,43.+sin(yaw)*u-cos(yaw)*d,
+            .617,.86*cos(yaw),.86*sin(yaw))
+
+
+def couple(m, phase):
+    """Four matching poses, 0.30 s apart. Walk along +Y with +X kerbside."""
+    ink=m.mat((.027,.038,.055),.41)
+    storm=m.mat((.089,.168,.16),.39)
+    trousers=m.mat((.035,.032,.039),.65)
+    boots=m.mat((.028,.021,.018),.32)
+    skin=m.mat((.337,.177,.116),.55)
+    hair=m.mat((.024,.017,.016),.38)
+    bag=m.mat((.206,.113,.053),.48)
+    scarf=m.mat((.364,.203,.128),.68)
+    metal=m.mat((.204,.192,.184),.29,.71)
+    fabric=m.mat((.039,.064,.098),.28,.12)
+    edge=m.mat((.125,.137,.148),.27,.3)
+
+    # Loft corresponding sections without rotating the seam as joints flex.
+    # The last field shears a cross section to turn hips and shoulders.
+    def body(rows,mat,n=8,*,pitch=0.):
+        prev=None
+        for x,y,z,w,r,twist in rows:
+            row=[(x+w*cos(i*2*pi/n),y+r*sin(i*2*pi/n)+twist*cos(i*2*pi/n),
+                  z-pitch*r*sin(i*2*pi/n))
+                 for i in range(n)]
+            if prev:
+                for i in range(n):
+                    m.quad(prev[i-1],prev[i],row[i],row[i-1],mat)
+            prev=row
+
+    def arm(start,end,r0,r1,mat):
+        # Keep the same transverse meridian even as a forearm goes from
+        # vertical to nearly horizontal. Caps sit inside cuffs and elbows.
+        y,z=end[1]-start[1],end[2]-start[2]
+        length=hypot(y,z)
+        def ring(center,r):
+            x0,y0,z0=center
+            return [(x0+r*cos(i*pi/4),y0+r*sin(i*pi/4)*z/length,
+                     z0-r*sin(i*pi/4)*y/length) for i in range(8)]
+        a,b=ring(start,r0),ring(end,r1)
+        for i in range(8):
+            m.quad(a[i-1],a[i],b[i],b[i-1],mat)
+
+    def joint(center,w,r,h,mat):
+        # A short loft avoids the coincident pole triangles of a UV sphere.
+        x,y,z=center
+        body(((x,y,z+h*t,w*b,r*b,0) for t,b in
+              ((-.98,.15),(-.67,.78),(0,1),(.67,.78),(.98,.15))),mat)
+
+    for holder in (True,False):
+        # The companion is one quarter cycle behind. Each supporting shoe
+        # travels exactly -.258 m per pose, cancelling forward translation.
+        k=(phase if holder else phase-1)%4
+        lead=(1,0,-1,0)[k]
+        support=(0,1,0,-1)[k]
+        x,y,h,coat=(.266,.18,1.735,ink) if holder else (-.266,-.20,1.592,storm)
+        rise=abs(support)*(.029 if holder else .024)
+        hip=x+.034*support
+        shoulder=hip+(-.042 if holder else .031)
+        twist=.029*lead-.007*support
+        for side in (-1,1):
+            moving=side*support<0
+            foot_x=x+.096*side
+            foot_y=y+.258*side*lead
+            lift=(.069 if holder else .058) if moving else 0.
+            knee_x=.5*(foot_x+hip+.092*side)
+            knee_y=y+.119*side*lead+(.16 if moving else .04)
+            knee_z=.256*h+.5*(lift+rise)
+            body(((foot_x,foot_y,.064+lift,.059,.062,0),
+                  (foot_x,foot_y,.102+lift,.07,.079,0),
+                  (knee_x,.5*(foot_y+knee_y),.5*(knee_z+lift)+.068,.073,.075,0),
+                  (knee_x,knee_y,knee_z,.071,.076,0),
+                  (knee_x,knee_y+.014,knee_z+.055,.08,.084,0),
+                  (hip+.092*side,y+twist*side,.498*h+rise,.097,.107,0)),trousers)
+            # A compact heel, long vamp and almost flat rubber sole.
+            body(((foot_x,foot_y+.048,lift,.059,.137,0),
+                  (foot_x,foot_y+.048,lift+.018,.064,.141,0),
+                  (foot_x,foot_y+.051,lift+.056,.065,.136,0),
+                  (foot_x,foot_y+.004,lift+.096,.061,.073,0)),boots,
+                 pitch=.21 if moving else 0.)
+
+        hem=.419 if holder else .364
+        body(((hip,y+.038,hem*h+rise,.227,.206,2*twist),
+              (hip,y+.036,(hem+.019)*h+rise,.225,.204,2*twist),
+              (hip,y,.53*h+rise,.195,.142,twist),
+              (hip,y+.017,.64*h+rise,.173,.122,0),
+              (shoulder,y+.043,.762*h+rise,.218,.132,-twist),
+              (shoulder,y+.054,.817*h+rise,.203,.114,-twist),
+              (shoulder,y+.064,.851*h+rise,.08,.087,0)),coat,10)
+        # Lean in towards the dry centre of the canopy. A turned collar and
+        # hair leave a narrow lit cheek visible against the shop window.
+        hx=shoulder+(-.012 if holder else .022)
+        hy=y+.089+.009*support
+        hz=.915*h+rise-.009*lead
+        body(((shoulder,y+.061,hz-.17,.126,.123,0),
+              (hx,hy-.016,hz-.108,.112,.109,0),
+              (hx,hy,hz-.082,.076,.071,0)),coat if holder else scarf)
+        body(((hx,hy+.031,hz-.117,.057,.066,0),(hx,hy,hz-.067,.089,.108,0),
+              (hx,hy,hz+.031,.096,.108,0),(hx,hy,hz+.087,.059,.076,0)),skin)
+        body(((hx,hy-.049,hz-(.065 if holder else .155),.094,.057,0),
+              (hx,hy-.036,hz,.106,.096,0),(hx,hy-.005,hz+.057,.108,.114,0),
+              (hx,hy,hz+.113,.08,.081,0),(hx,hy,hz+.134,.004,.004,0)),hair,10)
+        for side in (-1,1):
+            swing=side*(lead+.14*support)
+            start=(shoulder+.168*side,y+.051-side*twist,.789*h+rise)
+            if holder and side<0:
+                elbow=(.024,y-.041,.599*h+rise)
+                grip=(.029+.016*support,y+.078+.012*lead,.721*h+rise)
+                wrist=grip
+            else:
+                elbow=(shoulder+.234*side,y+.018-.083*swing,.637*h+rise)
+                wrist=(hip+.252*side,y+.128-.143*swing,.504*h+rise+.033*abs(swing))
+            arm(start,elbow,.089,.071,coat)
+            arm(elbow,wrist,.076,.055,coat)
+            joint(elbow,.072,.076,.074,coat)
+            joint(wrist,.047,.058,.071,skin)
+            if not holder and side<0:
+                bx,by,bz=wrist
+                by+=.053*support
+                for sign in (-1,1):
+                    arm(wrist,(bx,by+.091*sign,bz-.143),.011,.011,bag)
+                m.box((bx,by,bz-.245),(.116,.302,.219),bag)
+                m.box((bx+.062,by,bz-.201),(.016,.291,.098),boots)
+
+    # The carrier's left hand fixes the shaft. The canopy lags the rolling
+    # shoulder slightly and rises on each passing step.
+    x,y,z=grip
+    cx=x+(.008,.022,-.009,-.019)[phase]
+    cy=y-.232+(-.022,.009,.026,-.012)[phase]
+    cz=z+.799
+    tilt=.084+.021*(1,0,-1,0)[phase]
+    def pole(f):
+        return x+(cx-x)*f,y+(cy-y)*f,z+(cz-z)*f
+    m.tube(pole(-.19),pole(1.075),.012,metal,7)
+    m.tube(pole(-.21),pole(-.04),.022,boots,7)
+    def canopy(i,r,drop):
+        a=2*pi*i/32
+        u,v=r*cos(a),r*sin(a)
+        return cx+u,cy+v,cz-drop-.062*u+tilt*v
+    for i in range(32):
+        a,b=canopy(i,.42,.102),canopy(i+1,.42,.102)
+        c=canopy(i,.736,.313-.041*sin(pi*(i%4)/4))
+        d=canopy(i+1,.736,.313-.041*sin(pi*((i+1)%4)/4))
+        m.tri((cx,cy,cz),a,b,fabric)
+        m.quad(a,c,d,b,fabric if (i//4)%3 else ink)
+        if i%4==0:
+            m.tube(a,c,.006,metal,4)
+        m.tube(c,d,.007,edge,4)
 
 
 def build(m):
@@ -2087,8 +2242,6 @@ def build(m):
     # past the bronze returns of the two adjoining shop windows.
     walk=.617
     wet_tile=m.mat((.188,.175,.154),.179,.21)
-    raincoat=m.mat((.105,.177,.177),.318,.18)
-    ink=m.mat((.026,.034,.052),.223,.14)
     hotel.box(-1.118,3.617,walk-.179,10.102,1.927,.358,wet_tile)
     hotel.box(-1.118,4.545,walk-.072,10.113,.144,.138,zinc)
     for i in range(11):
@@ -2106,56 +2259,6 @@ def build(m):
                     m.quad(previous[i-1],ring[i-1],ring[i],previous[i],finish)
             previous=ring
 
-    def passer(x,d,z,turn,coat,h,step):
-        # Weight over the forward foot, free knee bent. A bag in
-        # the near hand can be distinguished from the coat hem.
-        def p(u,v,a):
-            return hotel.at(x+turn*u,d+v,z+h*a)
-        for s in (-1,1):
-            foot=step*s
-            knee=p(.087+.38*foot,.104*s,.255+(s<0)*.025)
-            m.tube(p(-.018,.079*s,.49),knee,.084,ink,7)
-            m.tube(knee,p(foot,.118*s,.056),.065,charcoal,7)
-            m.ball(p(foot+.052,.117*s,.042),(.139,.067,.069),black,8,4)
-        profile(hotel,x,d,z,[(h*a,turn*u,w,r) for a,u,w,r in (
-            (.396,-.044,.201,.204),(.54,0,.166,.191),(.67,.018,.153,.179),
-            (.777,.043,.14,.219),(.81,.047,.113,.196),(.832,.059,.071,.079))],coat)
-        m.tube(p(.056,0,.807),p(.093,0,.894),.079,complexion,7)
-        m.ball(p(.106,0,.914),(.116,.094,.143),complexion,9,6)
-        m.ball(p(.079,0,.948),(.124,.11,.117),charcoal,9,6)
-        for s in (-1,1):
-            elbow=p(.002 if s>0 else .124,s*.203,.627)
-            wrist=p(.12 if s>0 else .31,s*.149,.498 if s>0 else .706)
-            m.tube(p(.023,s*.173,.777),elbow,.074,coat,7)
-            m.tube(elbow,wrist,.059,coat,7)
-            m.ball(wrist,(.059,.051,.067),complexion,7,4)
-        for u in (.059,.181):
-            m.tube(p(.12,.149,.498),p(u,.195,.415),.014,bronze,5)
-        hotel.box(x+.121*turn,d+.207,z+.319*h,.301,.123,.203*h,reed)
-        hotel.box(x+.121*turn,d+.273,z+.314*h,.148,.018,.054,mill)
-
-    # The nearest pedestrian has just reached the covered part of
-    # the pavement. Each rib bows down to a separate scalloped tip.
-    passer(-2.897,3.548,walk,1,ink,1.698,.264)
-    passer(-1.908,3.086,walk,-1,raincoat,1.584,.112)
-    def umbrella(f,x,d,z):
-        m.tube(f.at(x,d,z-1.067),f.at(x,d,z+.079),.016,steel,6)
-        cap=f.at(x,d,z)
-        def canopy(i,rise,r):
-            a=2*pi*i/32
-            return f.at(x+r*cos(a),d+r*sin(a),z+rise-.081*r*cos(a))
-        for i in range(32):
-            inner=canopy(i,-.112,.426)
-            outer=canopy(i,-.326+.036*sin(pi*(i%4)/4),.723)
-            j=i+1
-            mid=canopy(j,-.112,.426)
-            end=canopy(j,-.326+.036*sin(pi*(j%4)/4),.723)
-            m.tri(cap,inner,mid,ink)
-            m.quad(inner,outer,end,mid,ink if (i//4)%3 else dark)
-            if i%4==0:
-                m.tube(inner,outer,.009,steel,4)
-            m.tube(outer,end,.008,wet_tile,4)
-    umbrella(hotel,-2.587,3.398,walk+2.048)
     # More of the counter becomes visible as the car passes. Short
     # rows of bread on a tiered display and a half drawn outer screen.
     for x,w,h in ((-4.664,1.596,1.144),(-2.806,1.629,.489),(-.931,1.538,.818)):

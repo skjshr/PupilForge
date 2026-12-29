@@ -165,45 +165,52 @@ class Mesh:
             order=keep[order]
         return nodes,t[order],mats
 
-    def pack_motion(self, target):
-        """Build one conservative hierarchy for a linear blend of two poses."""
+    def pack_motion(self, target, *following):
+        """Two endpoints for a grip, or three or more poses in a repeating gait."""
         start,base,mats,valid=self._records()
-        end,other,finish,valid_end=target._records()
-        if (start.shape!=end.shape or not np.array_equal(base[:,18:],other[:,18:])
-                or not np.array_equal(mats,finish)):
-            raise ValueError("Motion requires matching triangles, materials and panel mapping")
-        keep=valid|valid_end
-        # Enclose both endpoints of each vertex. Every point of a linearly
-        # interpolated triangle lies in that box throughout the motion.
-        lo=np.minimum(start.min(axis=1),end.min(axis=1))[keep]
-        hi=np.maximum(start.max(axis=1),end.max(axis=1))[keep]
-        nodes,order=bvh(np.stack((lo,hi,lo),axis=1))
-        order=np.flatnonzero(keep)[order]
-        packed=base[order]
-        delta=other[order]-packed
-        return (nodes,packed,mats),PoseBlend(packed,delta)
+        lo,hi=start.min(axis=1),start.max(axis=1)
+        records=[base]
+        for pose in (target,*following):
+            end,other,finish,valid_end=pose._records()
+            if (start.shape!=end.shape or not np.array_equal(base[:,18:],other[:,18:])
+                    or not np.array_equal(mats,finish)):
+                raise ValueError("Motion requires matching triangles, materials and panel mapping")
+            valid |= valid_end
+            lo=np.minimum(lo,end.min(axis=1))
+            hi=np.maximum(hi,end.max(axis=1))
+            records.append(other)
+        # The same leaf encloses the whole path, including the closing
+        # interval. Update only the packed face rows, never the tree.
+        nodes,order=bvh(np.stack((lo[valid],hi[valid],lo[valid]),axis=1))
+        order=np.flatnonzero(valid)[order]
+        packed=[frame[order] for frame in records]
+        return (nodes,packed[0],mats),PoseBlend(packed)
 
 
 class PoseBlend:
     """A single resident face range shared by all rays and shader variants."""
-    def __init__(self,faces,delta):
-        moving=np.flatnonzero(delta.any(axis=1))
+    def __init__(self,keys):
+        moving=np.flatnonzero(np.logical_or.reduce([(key!=keys[0]).any(axis=1) for key in keys[1:]]))
         if not len(moving):
-            raise ValueError("The two poses are identical")
+            raise ValueError("The poses are identical")
         self.start=int(moving[0])
         active=slice(self.start,int(moving[-1])+1)
-        self.rest=faces[active].copy()
-        self.delta=delta[active].copy()
-        self.work=np.empty_like(self.rest)
+        self.keys=[key[active].copy() for key in keys]
+        self.work=np.empty_like(self.keys[0])
         self.weight=0.
 
     def apply(self,faces,offset,weight):
-        if not 0<=weight<=1:
+        count=len(self.keys)
+        if count==2 and not 0<=weight<=1:
             raise ValueError("Pose weight must be in [0, 1]")
+        weight=weight%count
         if weight==self.weight:
             return
-        np.multiply(self.delta,weight,out=self.work)
-        np.add(self.rest,self.work,out=self.work)
+        i=int(weight)
+        src=self.keys[i]
+        np.subtract(self.keys[(i+1)%count],src,out=self.work)
+        np.multiply(self.work,weight-i,out=self.work)
+        np.add(src,self.work,out=self.work)
         row=offset+self.start
         if isinstance(faces,np.ndarray):
             faces[row:row+len(self.work)]=self.work

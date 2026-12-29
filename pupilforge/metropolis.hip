@@ -372,6 +372,34 @@ struct Stage {
             rough=.236f+.12f*grime+.04f*runoff+.026f*brushed;
             n=unit(n+V{.013f*streak,.026f*noise(x*1.8f,z*2),.018f*brushed+.012f*dust});
         }
+        if(k==41){
+            // Galvanized W beam. Work in metres along the curved run so
+            // that the same streaks appear in the mirror and in the paint.
+            float y=cam[20]+cam[25]*azimuth(p),z=p.z;
+            float bay=(y+63.f)/2.8f;
+            float post=2.8f*wrap(bay+.5f-.318f/2.8f)-1.4f;
+            float salt=noise(1.12f*y,6.2f*z);
+            float flow=noise(19.f*y+salt,3.3f*z);
+            float dust=noise(81.f*y,28.f*z);
+            // Water collects on the upturned lips and runs from fixings
+            // on the seam. The sheltered strip underneath stays dull.
+            float lip=sat(.18f+1.14f*n.z+.35f*salt+.24f*flow);
+            float apron=sat((.796f-z)*8.f)*sat((z-.592f)*9.f);
+            float run=sat(1.3f-16.f*fabsf(post+.021f*flow))*apron;
+            float oxide=sat(.21f+.52f*salt+.41f*flow+.16f*dust+.47f*run-.4f*lip);
+            float splash=sat(1.2f-1.45f*z+.24f*salt+.17f*dust);
+            c=blend(c,V{.112f,.106f,.091f},.47f*oxide+.33f*splash);
+            c=c*(.95f+.18f*salt+.11f*dust-.38f*run-.21f*lip);
+            rough=fmaxf(.094f,rough+.13f*oxide+.054f*splash-.158f*lip+.025f*dust);
+            metal*=1.f-.51f*oxide-.28f*splash;
+            // Broad waves between the posts bend reflected stripes more
+            // strongly than fine crystalline bloom under the water film.
+            float slant=noise(y*1.9f,z*12.f);
+            float slope=.028f*slant+.012f*flow+.011f*dust;
+            V tangent={sinf(azimuth(p)),cosf(azimuth(p)),0};
+            n=unit(n+tangent*slope+V{0,0,.051f*salt+.038f*slant+.023f*dust});
+            k=0; // Shade the finished steel with ordinary metallic reflection.
+        }
         if(k==40){
             // Skin, nail and knuckle colour follow the moving hand. Limit
             // pore relief to the narrow surface lobe on the back of the hand.
@@ -545,6 +573,22 @@ struct Stage {
                 float edge=fminf(fminf(u,1-u),fminf(v,1-v));
                 float boxLight=(.84f+.31f*fract2(k*33,1)+.088f*cosf(u*25)+.047f*noise(v*3,u*18))*(.63f+.37f*sat(edge*27));
                 e=blend(c,e,a)*(boxLight*(k>=32?.56f:1.f));
+                if(k==32&&cam[25]<0){
+                    // Illumination of a guide panel by two
+                    // asymmetric floodlights. The reflective lettering
+                    // loses its head-on return as we go underneath.
+                    float x=4.552f*u,h=2.168f*(1.f-v);
+                    float footprint=1.f/(.47f+.38f*h);
+                    float a1=expf(-sq((x-1.002f)*footprint));
+                    float a2=expf(-sq((x-3.947f)*footprint));
+                    float beam=(a1+.81f*a2)/(1.f+.64f*sq(h-.47f));
+                    float dent=noise(11.f*x,2.f*h);
+                    float gasket=sat(1.f-155.f*fabsf(wrap(x/1.138f+.5f)-.5f));
+                    float dirt=sat(.49f*dent+.51f*noise(73.f*x,h)-.17f);
+                    float retro=sq(sat(-dot(n,r)));
+                    float ink=.94f+.08f*noise(x,3.f*h)-.52f*dirt-.31f*gasket;
+                    e=blend(c,e,a)*ink*(.072f+.84f*beam+retro*(.41f+.25f*a));
+                }
                 c=splat(.06f);rough=.3f;
             }
             if(k>=10&&k<=13){
@@ -1366,34 +1410,45 @@ struct Stage {
         float end=fminf(limit,(release-o.y)/d.y);
         if(start>=end||o.z+d.z*end>1.1f)return color;
         if(fabsf(o.x+.5f*d.x*(start+end))>2.7f+.5f*fabsf(d.x)*(end-start))return color;
-        float speed=sat((obj[9]-6.f)*.044f);
+        float speed=sat((obj[9]-4.f)*.043f);
         // A spray sheet off the tread and a wider wake of fine droplets
         // scatter light differently. Coarser drops settle more quickly.
         float slip=sat(fabsf(obj[10])*.6f);
         // The impact energy driving atomisation drops rapidly on braking.
-        float strength=speed*(.21f+.57f*speed+.31f*slip);
+        float strength=.22f+.42f*speed+.19f*slip;
+        V rear=origin(obj)+V{-.756f*obj[7],.756f*obj[6],0};
+        float across=cam[31]-lateral(rear+V{obj[7],-obj[6],0});
         float step=(end-start)/7.f;
         float opacity=0,lit=0,scatter=0;
         for(int s=0;s<7;s++){
             V q=o+d*(end-(s+.5f+.49f*jitter)*step);
             float trail=release-q.y;
-            // In the car's frame the wake travels rearward more slowly
-            // than the pavement. Anchor the water supply to road coordinates.
+            // Wet pavement passing the wheel and the slower plume do
+            // not have the same velocity. Read the velocity at release
+            // from the same axle history that broke the water film.
+            float lag=fminf(11.99f,fmaxf(0.f,trail*.72f));
+            int idx=(int)lag;
+            const float *pair=cam+31+idx*2;
+            float travel=2.f/fmaxf(.060f,pair[3]-pair[1]);
+            float atom=sat((travel-3.f)*.042f);
+            float axis=pair[0]+(pair[2]-pair[0])*(lag-idx);
+            float offset=(axis-cam[31])+2.f*lag*across;
             float drift=.36f*cam[30]-trail;
             float wind=noise(q.x*2.2f,drift*1.43f);
-            float x=fabsf(q.x)-.794f-(.047f+.029f*speed)*trail+.059f*wind;
-            float height=.012f+.085f*trail-.009f*sq(trail);
-            float dx=x/(.107f+.106f*trail);
-            float dz=(q.z-height+.052f*wind)/(.062f+.143f*trail);
+            float x=fabsf(q.x-.64f*offset)-.794f-(.047f+.037f*atom)*trail+.079f*wind;
+            float height=.012f+(.083f+.085f*atom)*trail-.017f*sq(trail);
+            float dx=x/(.124f+.126f*trail);
+            float dz=(q.z-height+.086f*wind)/(.074f+.179f*trail);
             if(fabsf(dx)>3.f||fabsf(dz)>3.f)continue;
             float water=sat(.83f+.35f*noise(q.x*1.93f,(cam[30]-trail)*.55f));
             float grain=noise(q.x*19.f+q.z*8.f,drift*3.6f+q.z*9.3f);
-            float body=sat(.7f+.39f*wind+.51f*grain);
+            float turbulence=noise(q.x*7.3f+q.z*4.7f,drift*2.2f+q.z*6.1f);
+            float body=sat(.68f+.44f*wind+.57f*grain+.35f*turbulence);
             float fine=expf(-1.11f*sq(dx)-.89f*sq(dz)-.45f*trail);
             float fan=expf(-sq(dx*1.37f)-sq((q.z-.03f-.157f*trail)/(.06f+.057f*trail))-1.49f*trail);
             // The fine mist is entrained as the car speeds up. Near the
             // contact point the displaced water is still a dense sheet.
-            float density=water*body*(fine*(.29f+.51f*speed)+fan*.79f)*sat(6.34f-trail);
+            float density=water*body*atom*(fine*(.83f+.52f*atom)+fan*1.47f)*sat(6.34f-trail);
             opacity+=density;
             lit+=density*expf(-.62f*trail)*sat((trail-.53f)*2.4f);
             // Forward beams graze the plume outside the tyre shadow.
@@ -1407,11 +1462,46 @@ struct Stage {
         float nearField=sat((-o.y-2.37f)*.23f);
         beam*=nearField;
         V illumination=V{.022f,.026f,.029f}+
-            (V{.139f,.156f,.165f}*(beam*scatter)+V{.61f,.023f,.005f}*
+            (V{.192f,.221f,.242f}*(beam*scatter)+V{.286f,.022f,.01f}*
                 ((.098f+.83f*brake)*lit))*(1.f/(.0001f+opacity));
-        return blend(color,illumination,alpha*(.46f+.54f*nearField));
+        return blend(color,illumination,alpha*(.63f+.37f*nearField));
+    }
+    D V taxiSpray(V color,V eye,V dir,float limit,float jitter)const{
+        // Both taxi axles stay visible from the side as the driver draws
+        // level with the cab. Clip in object space, also for a camera that
+        // looks across the road or back at the wheels from the front.
+        const float *obj=objects+6*12;
+        V o=turn(eye-origin(obj),obj[6],-obj[7]);
+        o.z=eye.z;
+        float reach=sat((21.f-fabsf(o.y))*.17f);
+        if(reach<=0.f)return color;
+        V d=turn(dir,obj[6],-obj[7]),rev=invvec(d);
+        V p=(V{-2.27f,-1.52f,0}-o)*rev;
+        V q=(V{2.27f,3.56f,.68f}-o)*rev;
+        float lo=fmaxf(0.f,fmaxf(fminf(p.x,q.x),fminf(p.z,q.z)));
+        float hi=fminf(limit,fminf(fmaxf(p.x,q.x),fmaxf(p.z,q.z)));
+        if(lo>=hi||fmaxf(p.y,q.y)<=lo||fminf(p.y,q.y)>=hi)return color;
+        for(int a=0;a<2;a++){
+            float wheel=.78f+a*2.74f;
+            float u0=(wheel-2.3f-o.y)*rev.y,u1=(wheel+.04f-o.y)*rev.y;
+            float first=fmaxf(lo,fminf(u0,u1));
+            float last=fminf(hi,fmaxf(u0,u1));
+            if(first>=last)continue;
+            float step=(last-first)*.25f,volume=0;
+            for(int i=0;i<4;i++){
+                V drop=o+d*(first+(i+.5f+.47f*jitter)*step);
+                float wake=wheel-drop.y;
+                float w=noise(drop.x*6.f+drop.z*11.f,cam[2]*13.f-wake*2.5f);
+                float u=(fabsf(drop.x)-.803f-.17f*wake+.04f*w)/(.067f+.165f*wake);
+                float v=(drop.z-.044f-.103f*wake+.031f*w)/(.059f+.14f*wake);
+                volume+=sat(.65f+w)*expf(-sq(u)-sq(v)-wake);
+            }
+            color=blend(color,V{.071f,.085f,.098f},reach*(1.f-expf(-.94f*volume*step)));
+        }
+        return color;
     }
     D V spray(V color,V eye,V dir,float t,float jitter)const{
+        if(cam[25]<0)color=taxiSpray(color,eye,dir,t,jitter);
         // A short advected wake behind each axle. The cone is truncated by the
         // nearest opaque surface, preventing light leaking through the vehicle.
         if(dir.z>-.014f||dir.y<.4f||t<2.2f)return color;

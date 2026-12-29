@@ -8,13 +8,16 @@ def build(m):
     rng = Random(14087)
     weather = Random(1958)
     soot = m.mat((.103,.089,.077),.507,kind=6)
-    rolled = m.mat((.258,.268,.247),.295,.593,kind=14)
-    aged = m.mat((.124,.139,.147),.37,.51,kind=14)
-    steel = m.mat((.215,.242,.257),.341,.68)
-    zinc = m.mat((.328,.357,.364),.259,.74)
-    wet = m.mat((.222,.259,.269),.182,.61)
-    panel = m.mat((.152,.164,.163),.336,.63)
-    graphite = m.mat((.049,.055,.058),.452,.42)
+    def metals(kind=0):
+        return (m.mat((.258,.268,.247),.295,.593,kind=kind or 14),
+                m.mat((.124,.139,.147),.37,.51,kind=kind or 14),
+                m.mat((.215,.242,.257),.341,.68,kind=kind),
+                m.mat((.328,.357,.364),.259,.74,kind=kind),
+                m.mat((.222,.259,.269),.182,.61,kind=kind),
+                m.mat((.152,.164,.163),.336,.63,kind=kind),
+                m.mat((.049,.055,.058),.452,.42,kind=kind))
+
+    rolled,aged,steel,zinc,wet,panel,graphite=metals()
     shadow = m.mat((.009,.012,.014),.842)
     seal = m.mat((.025,.028,.031),.734)
     patina = m.mat((.118,.070,.038),.52,.28)
@@ -157,11 +160,17 @@ def build(m):
                 for y in (a-.043,a+.067):
                     m.tube((-5.483,y,z),(-5.473,y,z),.013,zinc,6)
 
-    def guard(a,b,expansion,close):
+    # Only the galvanised barrier receives the road spray and zinc shader.
+    # Cabinets, drain edges and the far parapet use the original finishes.
+    galvanised=metals(41)
+    scars=Random(40697)
+
+    def guard(a,b,expansion,close,i):
+        rolled,aged,steel,zinc,wet,panel,graphite=galvanised
         # A low upstand leaves a view of the city behind the stanchions.
-        run(a,b,[(5.431,-.026),(5.431,.133),(5.465,.249),
-                 (5.492,.268),(5.931,.268),(5.955,.24),(5.955,-.026)],
-            (foot,wash,dry[3],foot,dry[0],foot))
+        curb=[(5.431,-.026),(5.431,.133),(5.465,.249),
+              (5.492,.268),(5.931,.268),(5.955,.24),(5.955,-.026)]
+        run(a,b,curb,(foot,wash,dry[3],foot,dry[0],foot))
         y=a+.318
         slab(5.704,y-.156,y+.156,.283,.251,.034,graphite)
         slab(5.704,y-.139,y+.139,.305,.228,.017,steel)
@@ -173,51 +182,117 @@ def build(m):
         if close:
             for v in (y-.095,y+.095):
                 m.tube((5.655,v,.311),(5.655,v,.343),.022,steel,6)
-        # W-beam with curled returns. Each angled face has its own finish,
-        # with distinct wet highlights on the two upward-facing lips.
+            # Sediment trapped against the anchor plate, thinning towards
+            # the gutter. The fan is clipped by the edge of the plinth.
+            edge=y-scars.uniform(.097,.251)
+            m.quad((5.589,y-.174,.269),(5.495,edge,.269),
+                   (5.495,edge+scars.uniform(.21,.50),.269),(5.589,y+.169,.269),soot)
+            if scars.random()<.49:
+                m.tri((5.464,edge,.25),(5.464,edge+scars.uniform(.036,.181),.25),
+                      (5.429,edge+scars.uniform(-.027,.085),.112),soot)
+
+        # The bends have rounded highlights. At each post
+        # the bracket settles a few millimetres and twists the exposed ribs.
+        # Adjacent lengths share their end sections, including the normals.
+        def fit(j):
+            return .005*sin(1.97*j)+.002*sin(.57*j), .005*sin(2.27*j), .023*sin(1.23*j)
+        dz,dx,roll=fit(i)
+        ez,ex,tilt=fit(i+1)
+
+        def point(x,z,v,lift=0.):
+            u=(v-a)/(b-a)
+            rake=roll+u*(tilt-roll)
+            return (x+dx+u*(ex-dx)-rake*(z-.8)-lift,v,z+dz+u*(ez-dz)+rake*(x-5.55))
+
+        def press(profile,mats,lo=a,hi=b,lift=0.):
+            start=[point(x,z,lo,lift) for x,z in profile]
+            end=[point(x,z,hi,lift) for x,z in profile]
+            def normal(ring,k):
+                x,_,z=ring[max(0,k-1)]
+                xx,_,zz=ring[min(len(ring)-1,k+1)]
+                scale=((z-zz)**2+(xx-x)**2)**-.5
+                return ((z-zz)*scale,0.,(xx-x)*scale)
+            for j,mat in enumerate(mats):
+                normals=None
+                if close and 0<j<len(mats)-1:
+                    normals=(normal(start,j),normal(start,j+1),normal(end,j+1),normal(end,j))
+                m.quad(start[j],start[j+1],end[j+1],end[j],mat,normals)
+
         profile=[(5.602,.601),(5.591,.631),(5.491,.666),(5.463,.695),
                  (5.465,.723),(5.533,.787),(5.539,.811),(5.457,.880),
                  (5.455,.905),(5.479,.926),(5.591,.96),(5.61,.989)]
-        # A pressed replacement length has a different zinc bloom to the
-        # older runs. Each splice is a physical overlap with a visible end.
         colour=rng.choice((rolled,aged,aged,steel))
-        mats=(graphite,panel,colour,rolled,wet,panel,colour,rolled,wet,colour,graphite)
-        run(a,b,profile,mats)
-        run(a,b,[(5.63,.398),(5.498,.398),(5.478,.418),(5.478,.49),
-                 (5.496,.504),(5.63,.504)],(graphite,aged,panel,rolled,aged))
+        # Repair crews replace the entire two-post panel between splices.
+        # Fresh zinc on the folds contrasts with the retained cap and posts.
+        fresh=close and (i if i%2 else i-1) in (-29,-17,-1,11,21,27,43,57)
+        if fresh:
+            mats=(panel,rolled,steel,zinc,zinc,steel,zinc,zinc,wet,zinc,panel)
+        else:
+            mats=(graphite,panel,colour,rolled,wet,panel,colour,rolled,wet,colour,graphite)
+        press(profile,mats)
+        lower=[(5.63,.398),(5.498,.398),(5.478,.418),(5.478,.49),
+               (5.496,.504),(5.63,.504)]
+        press(lower,(graphite,aged,panel,rolled,aged))
         cap=[(5.707,1.006),(5.592,1.006),(5.566,1.028),(5.566,1.056),
              (5.598,1.071),(5.741,1.071),(5.769,1.05),(5.769,1.006)]
-        run(a,b,cap,(graphite,aged,rolled,wet,rolled,steel,panel))
+        press(cap,(graphite,aged,rolled,wet,rolled,steel,panel))
         m.box((5.594,y,.798),(.113,.162,.239),graphite)
+
+        def bolt(x,z,v,finish):
+            # Dark washer and the raised head share the same seating plane.
+            px,_,pz=point(x,z,v)
+            # Only the exposed face and chamfer contribute from the road.
+            for j in range(6):
+                sy,sz=cos(j*pi/3),sin(j*pi/3)
+                ey,ez=cos((j+1)*pi/3),sin((j+1)*pi/3)
+                h=(px-.011,v+.017*sy,pz+.017*sz)
+                k=(px-.011,v+.017*ey,pz+.017*ez)
+                m.quad((px-.002,v+.027*sy,pz+.027*sz),h,k,
+                       (px-.002,v+.027*ey,pz+.027*ez),graphite)
+                m.tri(h,(px-.016,v,pz),k,finish)
+
         if close:
-            m.tube((5.552,y,.799),(5.513,y,.799),.027,steel,8)
-            m.tube((5.516,y,.799),(5.498,y,.799),.017,zinc,6)
-        # Shorter splices straddle alternating posts. A dark cut edge at the
-        # trailing end reads at speed even when the washers are sub-pixel.
-        if expansion or (close and (round((a+63)/2.8)%2)==1):
+            bolt(5.536,.799,y,zinc)
+            bolt(5.478,.453,y,steel)
+        if expansion or (close and i%2==1):
+            # Formed fishplate, cut far edge and shadow in the reverse view.
             end=a+.197 if expansion else a+.112
-            cover=[(x-.014,z) for x,z in profile]
-            run(a-.092,end,cover,(rolled,)*11)
-            for p,q,(x,z),(xx,zz) in zip(cover,cover[1:],profile,profile[1:]):
-                m.quad((p[0],end,p[1]),(q[0],end,q[1]),(xx,end,zz),(x,end,z),shadow)
-            for z in (.703,.89):
+            press(profile,(rolled,)*11,a-.092,end,.014)
+            for v,mat in ((a-.092,aged),(end,shadow)):
+                for p,q in zip(profile,profile[1:]):
+                    m.quad(point(*p,v,.014),point(*q,v,.014),point(*q,v),point(*p,v),mat)
+            for z,x in ((.709,5.45),(.892,5.442)):
                 for v in ((a-.046,a+.053,a+.149) if expansion else (a-.043,a+.055)):
-                    m.tube((5.453,v,z),(5.428,v,z),.018,zinc,6)
+                    m.tube(point(x+.004,z,v),point(x-.018,z,v),.019,zinc,5)
             if expansion:
-                slab(5.489,a-.104,a+.174,.454,.052,.117,steel)
-                slab(5.469,a-.049,a+.107,.133,.081,.268,graphite)
-                m.box((5.661,a+.036,1.043),(.239,.338,.104),rolled)
-                slab(5.544,a+.179,a+.212,1.041,.018,.093,graphite)
+                # A telescoping collar wraps each smaller rail. Only the
+                # mating edge is black, so it stays legible at speed.
+                for rib,centre in ((lower,.451),(cap,1.038)):
+                    lip=[(x+.139*(x-5.624),z+.23*(z-centre)) for x,z in rib]
+                    press(lip,(steel,)*(len(rib)-1),a-.104,a+.171)
+                    press(lip,(seal,)*(len(rib)-1),a+.171,a+.202)
+                    for v,mat in ((a-.104,aged),(a+.202,shadow)):
+                        for j in (1,2,3):
+                            m.quad(point(*lip[j],v),point(*lip[j+1],v),
+                                   point(*rib[j+1],v),point(*rib[j],v),mat)
+                slab(5.469,a-.049,a+.107,.133,.081,.268,seal)
         if close and rng.random()<.22:
-            # Zinc worn off under a fastening. Local winds carry the rusty
-            # runoff slightly along, rather than perfectly down, the rib.
-            y=a+.326
-            m.tri((5.471,y-.025,.477),(5.472,y+.059,.483),
-                  (5.473,y+.026,.402),patina)
-            m.tri((5.455,y-.039,.722),(5.454,y+.108,.722),
-                  (5.457,y+.041,.686),patina)
-            m.tri((5.451,y+.036,.902),(5.451,y+.611,.893),
-                  (5.451,y+.24,.883),steel)
+            # Rust leaches from the lower washer. Keep the stain on the
+            # vertical face where it is shielded by the upper beam.
+            for d in (-.014,.008):
+                v=y+d
+                m.tri(point(5.478,.451,v-.013,.002),point(5.478,.451,v+.011,.002),
+                      point(5.478,scars.uniform(.419,.431),v+.007,.002),patina)
+
+        if close and scars.random()<.15 and not fresh:
+            # A tyre rub follows the lower crown. A thinner score through
+            # the zinc trails it, with tapered ends instead of painted lines.
+            v=a+scars.uniform(.43,.81)
+            w=b-scars.uniform(.19,1.06)
+            def crest(s,h,lift=.002):
+                return point(5.463+(h-.695)/14,h,s,lift)
+            m.quad(crest(v,.701),crest(v+.16,.72),crest(w-.129,.716),crest(w,.699),seal)
+            m.tri(crest(v+.084,.716,.003),crest(v+.412,.721,.003),crest(w+.108,.721,.003),steel)
 
     def marker(s,y,lit):
         # Low canted delineators. The left run sits just above the wall;
@@ -328,7 +403,7 @@ def build(m):
         close=-100<a<123
         expansion=(i%8==1)
         wall(a,b,expansion,close)
-        guard(a,b,expansion,close)
+        guard(a,b,expansion,close,i)
         for s in (-1,1):
             drainage(s,a,b,close and i%4==(1 if s>0 else 3))
         if i%3==0 or (i<39 and i%9==4):
@@ -358,7 +433,51 @@ def build(m):
                 a,b=x+u-.022,x+u+.022
                 m.quad((a,y-.049,.003),(b,y-.049,.003),
                        (b,y-.034,.016),(a,y-.034,.016),prism)
+    _exit(m,-17.9)
     return _overpass(m,dry,graphite,steel,shadow)
+
+
+def _exit(m,y):
+    """Cantilever over the slow lane. Two small lights wash the guide panel."""
+    zinc=m.mat((.22,.252,.263),.352,.57)
+    dull=m.mat((.116,.124,.137),.513,.32)
+    edge=m.mat((.361,.376,.353),.258,.75)
+    paint=m.mat((.081,.088,.083),.475,.19)
+    label=m.mat((.004,.102,.059),.37,emit=(.744,1.01,.898),kind=32)
+    lamp=m.mat((.54,.65,.68),.28,emit=(1.94,2.31,2.38))
+    lamppost=-5.964
+    m.box((lamppost,y,.588),(.549,.804,1.39),m.mat((.195,.174,.157),.648,kind=6))
+    m.box((lamppost,y,1.307),(.52,.631,.075),paint)
+    m.tube((lamppost,y,1.32),(lamppost,y,7.49),.191,zinc,12)
+    for z in (1.39,2.14,4.93,5.73,7.08,7.43):
+        m.tube((lamppost,y,z),(lamppost,y,z+.071),.21,dull,12)
+    # A cable follows the outside of the mast and then the lower chord.
+    m.tube((-5.852,y-.196,1.28),(-5.852,y-.196,5.74),.025,paint,6)
+    for z in (5.76,7.11):
+        m.tube((lamppost,y,z),(-.49,y,z),.114,zinc,10)
+        for dx in (-5.62,-5.538,-2.732,-2.682):
+            m.tube((dx,y,z),(dx+.027,y,z),.168,dull,10)
+        for x in (-4.134,-2.712,-1.27):
+            m.box((x,y-.087,z),(.12,.388,.33),dull)
+    for i in range(5):
+        z,zz=(5.76,7.11) if i%2 else (7.11,5.76)
+        m.tube((-5.92+i*1.067,y,z),(-5.92+(i+1)*1.067,y,zz),.045,zinc,6)
+    m.tube((-5.852,y-.196,5.74),(-1.194,y-.196,5.74),.027,paint,6)
+    m.box((-2.71,y-.32,6.455),(4.607,.108,2.23),edge)
+    for z in (5.381,5.78,6.457,7.11,7.523):
+        m.box((-2.71,y-.242,z),(4.51,.062,.072),zinc)
+    m.panel((-4.986,y-.38,7.539),(-.434,y-.38,7.539),
+            (-.434,y-.38,5.371),(-4.986,y-.38,5.371),label)
+    for x in (-3.984,-1.039):
+        # Front visor and drip lip shade the approaching motorist.
+        m.box((x,y-.234,5.366),(.095,.151,.548),dull)
+        m.box((x,y-.645,5.112),(.087,1.086,.061),dull)
+        m.tube((x,y-.191,5.839),(x,y-.358,5.11),.038,zinc,6)
+        m.box((x,y-1.018,5.159),(.651,.241,.119),zinc)
+        m.box((x,y-1.127,5.213),(.662,.039,.141),paint)
+        m.box((x,y-1.016,5.229),(.593,.152,.021),lamp)
+        for dx in (-.239,-.147,-.061,.036,.111,.212):
+            m.box((x+dx,y-1.018,5.081),(.022,.194,.065),dull)
 
 
 def plan(x):

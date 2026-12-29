@@ -13,6 +13,8 @@ One initial sheet took 1244 ms with the scene and program already loaded. The se
 
 These results apply to repeated edits of the same views. A fresh view must trace all samples. A moving sequence also traces the full scene. This optimization uses up to 100.9 MiB of extra device memory and no frame files.
 
+In City25 previews before the last taxi spray adjustment (revision `bd72e93b08e7d4f5`), the same seven comparisons took a median 1201 ms for a full trace and 670 ms for road reuse. Every pair of sheets matched byte for byte. The first three views took 1273 ms on a resident worker. This measures only the repeat edit described above.
+
 ## City23 in 0.21
 
 On the Windows RX 9070 XT system below, the 1080 × 1920 clear clip took 114.01 s to trace, develop, encode, decode for validation and hash. The previous development take City22 took 141.81 s at the same resolution and 32 scene samples per pixel. Both were single runs with concurrent local testing, excluding engine startup. The two takes have different art and lighting. No image sequence was written.

@@ -2,13 +2,24 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City25 · motion on the boulevard
+
+![Bare geometry and lit render of the exit sign over the left lane, the wet roadway and a car entering on the right.](city25.jpg)
+
+The city uses 563,325 triangles and an analytic road. Both views above use the same wider inspection camera at frame 63. The two portrait movies use the driver's view. Street names and route numbers are part of a fictional road layout.
+
+- **Frame 22**. Look through the side glass at the nearest crash barrier. The zinc, exposed edges and water below the bolts follow the steel around the bend.
+- **Frames 49–69**. A cantilevered exit sign clears the skyline. Its reflection passes from the pavement to the hood. The panel lighting approximates two floodlights and the angular response of reflective lettering.
+- **Frames 86–120**. Winter branches pass in front of the shop windows. Two people walk beneath one umbrella. Four poses share one acceleration structure. Each frame updates the moving triangles in memory, with a quarter-cycle offset between the walkers. The people inside the shops remain static.
+- **Frames 110–185**. The spray behind the sedan follows the recent rear axle path, including its speed as it entered the water. The taxi has a short spray plume beside each visible wheel. Both are approximate volumes integrated up to the nearest surface.
+
+Use the [same lens and exposure settings as City24](#city24--wet-pavement-and-car-reflections) on the current source checkout. Build a fresh [native library](native.md) if using CPU. The 0.21.0 release renders City23. For the previous geometry, use [the City24 revision](https://github.com/skjshr/PupilForge/tree/2be1acba9508d7296c59370993b21ac8944f7ec8).
+
 ## City24 · wet pavement and car reflections
 
 ![Three crops from the clear-glass movie at frames 63, 86 and 192. The bank logo appears in a water-filled rut as the sedan overtakes.](city24.jpg)
 
-Use a current source checkout. Rebuild the optional native library from the same checkout. The tagged 0.21.0 wheel renders [City23](#commercial-district--city23).
-
-The commercial district now has 531,478 triangles. Look at the road in frame 63. Parts of the bank and clock signs appear in the pooled water while narrow drainage channels and exposed stone break up the reflection. At frames 86–98, the sedan's clearcoat reflects illuminated walls and guardrails. Two customers shelter at the bakery. Other figures sit at a café table. The pedestrians are posed models. Their changing sightlines come from the moving camera.
+City24 used 531,478 triangles. Look at the road in frame 63. Parts of the bank and clock signs appear in the pooled water while narrow drainage channels and exposed stone break up the reflection. At frames 86–98, the sedan's clearcoat reflects illuminated walls and guardrails. Two customers shelter at the bakery. Other figures sit at a café table. The pedestrians are posed models. Their changing sightlines come from the moving camera.
 
 These settings reproduce the portrait shots on HIP. From a POSIX shell, choose an output folder on a drive with enough space. The example assumes a local directory called `out`.
 
@@ -181,7 +192,7 @@ python run.py --backend hip --city wet export --height 1920 --frames 144 --outpu
 python run.py --backend hip --city clear preview --clay --frames 84 --out clay.png
 ```
 
-For repeated work, put `--city wet` or `--city clear` before `serve` in the [agent configuration](agents.md). The host chooses the scene. The worker keeps geometry on the GPU across requests. For long jobs use the CLI. The MCP worker has a 300-second limit per city request. Start with 640 for quick review. Use 1280 or 1920 for judging highlights and motion. Each number denotes frame height in pixels. No rendered frame cache goes to disk.
+For repeated work, put `--city wet` or `--city clear` before `serve` in the [agent configuration](agents.md). The host chooses the scene. The worker keeps geometry on the GPU across requests. For long jobs use the CLI or [extend the export timeout](agents.md) when starting the MCP server. City requests default to 300 seconds. Start with 640 for quick review. Use 1280 or 1920 for judging highlights and motion. Each number denotes frame height in pixels. No rendered frame cache goes to disk.
 
 The two modes share the same camera path, traffic, headlamps, tire spray and wet road. **Clear** retains reflection of the actual cockpit in the glass. It leaves the pane free of droplets and wipers. **Wet** adds refraction through moving water, a residual film and two physical wipers. The lens and sensor response apply to both. Duration is 1–144 frames at 24 fps, portrait and silent.
 

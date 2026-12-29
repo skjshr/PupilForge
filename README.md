@@ -8,7 +8,7 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 Look right into the convex door mirror. The car in the reflection passes you, signals left and crosses into your lane. Look for the amber blink in the water, then follow the queue braking under the flyover. The camera, traffic and buildings are 3D. The road is an analytic surface. Both city scenes work without the sample dashcam file.
 
-[City24 on the development branch](docs/city.md#city24--wet-pavement-and-car-reflections) adds lit reflections on the passing car and more detail inside the shops. A resident HIP worker can [preview changes to the road](docs/agents.md#repeat-a-road-adjustment) without retracing every pixel. See the [measurements](docs/benchmark.md#city24--revising-wet-pavement) for the tested setup.
+[City25 on the development branch](docs/city.md#city25--motion-on-the-boulevard) adds the exit sign, steelwork, winter trees and two walkers under an umbrella. Wheel spray follows the sedan as it changes lanes. A resident HIP worker can [preview changes to the road](docs/agents.md#repeat-a-road-adjustment) without retracing every pixel. See the [measurements](docs/benchmark.md#city24--revising-wet-pavement) for the tested setup.
 
 City23 videos from the tagged release
 
