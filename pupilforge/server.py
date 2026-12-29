@@ -4,7 +4,7 @@ import multiprocessing as mp
 import os
 import sys
 
-from . import __version__, scene_mode
+from . import CITY_FRAMES, __version__, scene_mode
 from .tasks import available, result
 
 VERSIONS=("2025-11-25","2025-06-18","2025-03-26","2024-11-05")
@@ -97,7 +97,7 @@ def response(session,message):
     elif method=="ping":
         out["result"]={}
     elif method=="tools/list":
-        out["result"]=dict(tools=available(session.config[2] is not None,72 if session.config[3] else 24))
+        out["result"]=dict(tools=available(session.config[2] is not None,CITY_FRAMES if session.config[3] else 24))
     elif method=="tools/call":
         out["result"]=session.call(args)
     else:

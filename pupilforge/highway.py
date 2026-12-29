@@ -37,7 +37,7 @@ def build(m):
     for sign in (-1, 1):
         light = guide[int(sign > 0)]
         # Short sections keep the conduit and gutter bounds local in the BVH.
-        for a in range(-10, 245, 5):
+        for a in range(-55, 245, 5):
             b = a+5
             span(sign*5.68, a, b, .43, .17, 1., gasket)
             span(sign*5.267, a, b, .015, .19, .036, concrete[0])
@@ -45,7 +45,7 @@ def build(m):
             span(sign*5.49, a, b, .86, .066, .049, steel)
             span(sign*5.486, a, b, .794, .044, .043, dark)
         # The two opposite parapets are jointed in sets of five pours.
-        for i, a in enumerate(range(-10, 245, 5)):
+        for i, a in enumerate(range(-55, 245, 5)):
             gap = .062 if i % 5 == 0 else .019
             wall(sign, a+gap, a+4.992, rng.choice(concrete[1:5]))
             if i % 5 == 0:
@@ -71,8 +71,8 @@ def build(m):
                 m.box((x, y, 1.101), (.143, .143, .219), dark, yaw=-sign*.28)
                 m.box((x-sign*.024, y-.08, 1.119), (.095, .024, .105), light, yaw=-sign*.28)
                 m.box((x-sign*.024, y-.08, 1.034), (.095, .024, .026), light, yaw=-sign*.28)
-        for a in range(-10, 245, 5):
-            b = min(245, a+14.982)
+        for a in range(-55, 245, 5):
+            b = min(245, a+5.0)
             x = sign*5.69
             m.tube((x, a, 1.237), (x, b, 1.237), .055, galvanized, sides=8)
             if a < 110:
@@ -168,3 +168,55 @@ def build(m):
     for x in (-10., 10.):
         bridge(x, 0, 5.962, (2.85, 8.606, 1.327), concrete[1])
         bridge(x, 0, .06, (2.29, 3.398, 10.478), concrete[3])
+
+
+def shelter(m):
+    """Open-sided acoustic canopy with jointed roof panels and inspection lights."""
+    frame=m.mat((.138,.172,.165),.48,.44)
+    bond=m.mat((.038,.043,.046),.7)
+    anodized=m.mat((.255,.275,.281),.30,.57)
+    concrete=m.mat((.282,.259,.22),.77,kind=6)
+    tile=m.mat((.217,.243,.211),.55)
+    brown=m.mat((.173,.097,.048),.62)
+    cabinet=m.mat((.5,.054,.016),.46,.19)
+    pilot=m.mat((.52,.07,.015),.25,emit=(2.7,.046,.008))
+    lamps=[m.mat((.74,.58,.34),.28,emit=c) for c in [(21.,10.8,4.03),(14.3,8.55,3.13),(18.,14.4,8.61)]]
+    # Shallow ribs conceal the joints between curved roof bays.
+    for bay in range(10):
+        y=-54+3.5*bay
+        m.box((0,y,6.226),(12.18,.172,.451),frame)
+        m.box((0,y,6.029),(12.409,.327,.095),anodized)
+        if bay<9:
+            m.box((0,y+1.75,6.557),(12.494,3.51,.259),concrete)
+            for i in (-4,-3,-2,-1,0,1,2,3,4):
+                m.box((i*1.23,y+1.75,6.417),(1.214,3.326,.04),tile)
+        for side in (-1,1):
+            x=5.919*side
+            m.box((x,y,3.54),(.227,.312,5.742),frame)
+            for dx in (-.129,.129):
+                m.box((x+dx,y,3.54),(.047,.382,5.742),anodized)
+            m.box((x,y,1.031),(.654,.719,.283),concrete)
+            m.box((x,y,5.967),(.675,.614,.282),bond)
+            m.tube((x,y,4.91),(side*4.62,y,6.19),.14,frame,8)
+            if bay==9:
+                continue
+            # Opaque fins transition to a view between the columns at the exit.
+            if bay<6 or (side>0 and bay==6):
+                for row in range(7):
+                    z=1.437+row*.617
+                    m.box((side*6.12,y+1.75,z),(.099,3.472,.602),tile if row%3 else concrete)
+                    m.box((side*6.05,y+1.75,z-.295),(.06,3.47,.072),frame)
+            m.box((x,y+1.75,5.69),(.26,3.50,.471),bond)
+            for j in range(3):
+                m.tube((side*5.68,y,5.50+.122*j),(side*5.68,y+3.5,5.50+.122*j),.045,brown if j==1 else frame,6)
+            if bay in (1,5,8):
+                m.box((side*5.56,y+.357,1.548),(.26,.411,.95),cabinet)
+                m.box((side*5.413,y+.357,1.82),(.038,.189,.072),pilot)
+            if (bay+int(side>0))%2:
+                k=2 if bay==8 else int((bay%3)==1)
+                m.box((side*4.127,y+1.75,5.982),(.51,2.183,.291),frame)
+                m.box((side*4.127,y+1.75,5.805),(.28,1.986,.086),lamps[k])
+                yield (side*4.127,y+1.75,5.74,42.,23. if k!=2 else 33.,9. if k!=2 else 20.,.56,1)
+    yield (-7.19,-20.605,3.05,21.,2.4,.86,.58,3)
+    yield (-7.19,-19.055,3.05,19.,9.4,2.1,.67,3)
+    yield (8.48,-18.97,5.37,19.,11.,5.4,1.37,3)

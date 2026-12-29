@@ -17,9 +17,9 @@ LEFT = [
     ( 80, 19,  8,  9,  7, 1,  .00,  0,  0),
     (101, 11, 10, 12,  9, 3, -.10, 25, 31),
     (129,  9, 12, 11,  5, 2,  .08,  0,  0),
-    (173, 12, 10, 12, 11, 0,  .12,  0,  0),
-    (195, 11,  9,  6,  4, 1, -.04, 20, 26),
-    (208, 10, 15, 16, 10, 1,  .05,  0,  0),
+    (173, 16, 10, 12, 11, 0,  .12,  0,  0),
+    (195, 11,  9,  6,  4, 1, -.04,  0,  0),
+    (208,  8, 15, 16, 10, 1,  .05,  0,  0),
 ]
 RIGHT = [
     (-15, 10, 14, 15, 14, 0,  .09,  0,  0),
@@ -31,7 +31,7 @@ RIGHT = [
     (137, 10, 11,  9,  8, 3,  .01,  0,  0),
     (155, 15, 12,  6,  5, 1,  .02,  0,  0),
     (187, 10, 15, 16, 17, 0, -.12,  0,  0),
-    (216, 11, 10, 12,  9, 2,  .04, 23, 28),
+    (216, 11, 10, 12,  9, 2,  .04,  0,  0),
 ]
 
 # Sign faces have luminous substrates and independently lit lettering.
@@ -106,6 +106,14 @@ def build(m):
     patina = m.mat((.073,.104,.097),.44,.46)
     amber = m.mat((.36,.21,.09),.44,emit=(.87,.403,.097))
     porcelain = m.mat((.48,.428,.351),.44,.15)
+    white_enamel = m.mat((.56,.55,.48),.42,.19)
+    fire_red = m.mat((.37,.025,.012),.35,.21)
+    indicator = m.mat((.5,.09,.01),emit=(2.4,.05,.017))
+    exit_green = m.mat((.035,.29,.10),emit=(.108,1.23,.52))
+    galvanized = m.mat((.34,.36,.355),.63,.29)
+    rubber = m.mat((.016,.019,.021),.63)
+    service_tile = m.mat((.36,.328,.28),.74,.10,(.031,.021,.011))
+    opal = m.mat((.52,.55,.53),.54,.05,(.73,.81,.75))
     extras = []
 
     def billboard(f, u, z, w, h, kind):
@@ -213,7 +221,7 @@ def build(m):
             f.box(0,.127,z,w+.26,.34,(.17,.24,.53,.34)[style],wall)
             if distance < 112:
                 f.box(0,.271,z+.16,w+.29,.19,.076,steel)
-            if style == 3 and distance < 104:
+            if style == 3 and distance < 104 and distance!=101:
                 f.box(0,.42,z+.07,w+.09,.87,.16,concrete)
                 f.box(0,.79,z+.47,w,.12,.76,wall)
                 f.box(0,.83,z+1.01,w,.061,.078,alloy)
@@ -287,8 +295,6 @@ def build(m):
                     flank.box(u,.74,z-.12,width-.20,.65,.058,lit_ceiling)
                     for lamp in (-1,0,1):
                         flank.box(u+lamp*width*.33,1.105,z,.59,.04,.128,ink)
-            if y==38:
-                billboard(flank,depth*.03,top-4.22,depth*.67,3.64,25)
         if y<119:
             # Service risers at the less prominent edge, with stand-off clamps.
             for x in (.16,.48):
@@ -330,15 +336,73 @@ def build(m):
     for u in (-6.91,6.92):
         station.box(u,-4.65,2.8,1.41,9.58,10.56,concrete)
 
+    def conduit(f,path,radius,material):
+        points=[f.at(*xyz) for xyz in path]
+        for a,b in zip(points,points[1:]):
+            m.tube(a,b,radius,material,5)
+
+    def exterior_stair(f,depth,base,top):
+        # Two 1.65 m flights per floor. The outer run starts at the hotel
+        # door; its return and low landing are visible through the railings.
+        u=-depth*.5+2.57
+        first=base+FLOOR*2
+        levels=round((top-first)/FLOOR)
+        f.box(u,.29,(top+first)/2,5.06,.64,top-first,concrete)
+        for x in (u-2.37,u+2.37):
+            f.box(x,2.59,(top+first)/2,.13,.15,top-first+1.,steel)
+        for i in range(levels):
+            z=first+i*FLOOR
+            f.box(u+1.91,.67,z+1.10,1.13,.27,2.24,black)
+            f.box(u+1.91,.82,z+1.08,1.01,.06,2.07,galvanized)
+            f.box(u+2.10,.86,z+1.56,.29,.04,.47,warm_sill if i%3 else warm)
+            f.box(u+1.91,.99,z+2.43,.53,.22,.24,black)
+            f.box(u+1.91,1.12,z+2.43,.48,.057,.19,exit_green if i in (0,3,6) else service)
+            # Landings are flush with the upper tread and share the outer posts.
+            for s in (1,-1):
+                x=u+1.87*s
+                h=z+(.5*FLOOR if s<0 else 0)
+                f.box(x,1.65,h-.09,1.12,2.03,.17,steel)
+                f.box(x,2.64,h+.32,1.09,.065,.65,patina)
+                f.box(x,2.65,h+1.06,1.11,.064,.059,alloy)
+                f.box(x-.51*s,2.65,h+.56,.069,.078,1.11,steel)
+                for off in (.52,1.05):
+                    f.box(u+s*2.41,1.65,h+off,.068,2.05,.066,steel)
+            for s in (1,-1):
+                h=z+(.5*FLOOR if s<0 else 0)
+                out=2.16 if s>0 else 1.17
+                for j in range(10):
+                    x=u+s*(1.32-.264*(j+.5))
+                    f.box(x,out,h+.165*(j+1)-.035,.27,.97,.071,galvanized)
+                for dz,radius in ((-.04,.082),(.59,.027),(1.06,.042)):
+                    m.tube(f.at(u+s*1.32,out+.46,h+dz),
+                           f.at(u-s*1.32,out+.46,h+1.65+dz),radius,steel,4)
+                for t in (0,.33,.67,1):
+                    f.box(u+s*1.32*(1-2*t),out+.46,h+1.65*t+.54,.052,.046,1.04,steel)
+            if i in (1,4,7):
+                f.box(u-1.91,.68,z+2.48,1.17,.31,.23,black)
+                f.box(u-1.91,.79,z+2.41,.98,.19,.128,opal)
+                f.box(u-.72,.71,z+1.17,.63,.24,1.05,fire_red)
+                f.box(u-.72,.85,z+1.57,.12,.05,.083,indicator)
+        f.box(u,1.53,top-.06,5.16,2.71,.2,steel)
+        for dx,rad,material in ((2.64,.11,galvanized),(2.94,.06,rubber)):
+            x=u+dx
+            conduit(f,[(x,.89,first-.2),(x,.89,top-.8),(x,1.19,top-.6),
+                       (x,1.19,top+.48),(x,-.52,top+.48)],rad,material)
+            for i in range(levels):
+                f.box(x,.712,first+i*FLOOR+1.24,.31,.64,.087,steel)
+
     def balcony(flank, depth, base, floors, side, r):
         # Individual hotel balconies, frosted dividers and occasional split AC
         # units sit at different depths in front of the room windows.
         modules=int(depth/(2*BAY))
+        # The hotel at the bend has a recessed well for its switchback stairs.
+        start=2 if side<0 else 0
+        length=depth-start*2*BAY
         for floor in range(2,floors):
             z=base+floor*FLOOR
-            flank.box(0, .65,z-.04,depth,1.34,.19,granite)
-            flank.box(0,1.3,z+.99,depth,.079,.066,alloy)
-            for bay in range(modules):
+            flank.box(start*BAY, .65,z-.04,length,1.34,.19,granite)
+            flank.box(start*BAY,1.3,z+.99,length,.079,.066,alloy)
+            for bay in range(start,modules):
                 u=(bay+.5)*BAY*2-depth*.5
                 if side*u>depth*.5-4:
                     continue
@@ -350,13 +414,14 @@ def build(m):
                     flank.box(u-1.013,.89,z+.415,.81,.45,.68,granite)
                     flank.box(u-1.013,1.125,z+.415,.74,.029,.59,black)
                     flank.box(u-1.19,.699,z+1.12,.172,.091,.95,steel)
-                if k<.45:
+                if k<.34:
                     flank.box(u+.5,.513,z+2.995,1.47,.68,.13,warm_sill)
-                    flank.box(u+.44,.641,z+2.91,.291,.207,.08,practical)
+                    flank.box(u+.44,.641,z+2.91,.291,.207,.08,
+                              practical if k<.12 else lit_ceiling)
                 elif k<.505:
                     flank.box(u-.87,.70,z+1.61,.68,.06,.82,ivory)
                     flank.box(u+.11,.65,z+1.72,.83,.06,.66,bronze)
-        for i in range(modules+1):
+        for i in range(start,modules+1):
             flank.box(i*BAY*2-depth*.5,1.288,base+floors*FLOOR/2,.083,.115,
                       floors*FLOOR,alloy)
 
@@ -455,6 +520,79 @@ def build(m):
         f.box(0,2.31,z+1.31,span,.075,.072,alloy)
         f.box(0,2.31,z+.82,span,.053,.93,opaque)
 
+    def condenser(f,x,z,out):
+        # A split-system cabinet on two brackets. Offset fan, compressor
+        # access panel and a short insulated line on the opposite side.
+        for dx in (-.39,.39):
+            f.box(x+dx,out-.12,z-.45,.077,.83,.087,steel)
+        f.box(x,out,z,1.17,.53,.81,white_enamel)
+        f.box(x+.39,out+.271,z,.32,.03,.76,tile)
+        f.box(x+.39,out+.292,z+.19,.232,.029,.081,opaque)
+        m.tube(f.at(x-.145,out+.26,z),f.at(x-.145,out+.32,z),.337,rubber,12)
+        for i in range(-3,4):
+            f.box(x-.145,out+.341,z+.084*i,.66*(1-.033*i*i),.029,.022,alloy)
+        f.box(x-.145,out+.351,z,.027,.032,.64,alloy)
+        conduit(f,[(x+.5,out,z-.28),(x+.69,out,z-.34),
+                   (x+.75,out,z-.55),(x+.75,.42,z-.63)],.047,ivory)
+
+    def service_wall(f,width,base,top):
+        # The restaurant's plant bay faces the expressway. A tall extraction
+        # duct has flanged joints and a rain hood above the parapet.
+        u=width*.5-1.13
+        first=base+2*FLOOR
+        count=round((top-first)/FLOOR)
+        f.box(u,.41,(top+first)/2,2.23,.54,top-first,service_tile)
+        for dx in (-.88,.87):
+            f.box(u+dx,.746,(top+first)/2,.104,.14,top-first,bronze)
+        for i in range(count):
+            h=first+i*FLOOR
+            f.box(u,.74,h+.14,2.27,.36,.27,tile)
+            if i in (0,2,3,5):
+                condenser(f,u-.11,h+1.17,.995)
+            else:
+                f.box(u,.79,h+1.64,1.47,.19,1.26,black)
+                for r in range(7):
+                    f.box(u,.917,h+1.10+.176*r,1.4,.14,.072,galvanized)
+            if i in (1,3):
+                f.box(u,.92,h+2.84,.81,.39,.153,steel)
+                f.box(u,.96,h+2.766,.74,.22,.078,opal)
+        ux=u-1.61
+        f.box(ux,.76,(top+first)/2,.67,.64,top-first,galvanized)
+        for i in range(2*count+1):
+            f.box(ux,.76,first+i*FLOOR*.5,.737,.69,.086,steel)
+        for dx in (-.51,-.71):
+            conduit(f,[(ux+dx,.79,first),(ux+dx,.79,top-.31),
+                       (ux+dx,.46,top-.06),(ux+dx,.46,top+.68)],.049,rubber)
+        f.box(ux,.76,top+.61,.67,.64,1.25,galvanized)
+        f.box(ux,.76,top+1.26,.79,.75,.13,steel)
+        f.box(ux,.76,top+1.57,.66,.62,.51,screen)
+        f.box(ux,.76,top+1.83,.98,.94,.14,alloy)
+
+    def utilities(f,u,z,top):
+        # Weatherproof boxes and a loop of spare cable at the service entry.
+        for x,h,width,height in ((u,z+.47,.66,.91),(u+.66,z+.33,.45,.58)):
+            f.box(x,.51,h,width,.31,height,white_enamel)
+            f.box(x,.68,h,width-.11,.042,height-.08,tile)
+            f.box(x+.09,.72,h,.061,.035,.17,steel)
+        for i in range(3):
+            x=u-.65+i*.127
+            f.box(x,.59,(top+z)/2,.09,.12,top-z,steel if i==0 else rubber)
+            for dz in (1.53,1.87):
+                f.box(x,.46,z+dz,.13,.41,.083,galvanized)
+        for j in range(2):
+            conduit(f,[(u+.43+.263*cos(k*pi/6),.72+.069*j,z+1.39+.36*sin(k*pi/6))
+                       for k in range(13)],.031,rubber)
+        # Clips at either end carry the drooping feeders to a second cabinet.
+        for j in range(3):
+            rise=.22+.11*j
+            path=[]
+            for k in range(9):
+                t=k/8
+                path.append((u-.41+5.48*t,.62+.072*j,z+2.08+.153*j-rise*4*t*(1-t)))
+            conduit(f,path,.038 if not j else .025,rubber)
+        f.box(u+5.12,.52,z+2.13,.44,.47,.67,black)
+        f.box(u+5.12,.77,z+2.27,.19,.04,.104,ivory)
+
     def tenant_row(side,y,setback,shops):
         # The narrow lots of a side street. Rooflines and column spacing follow
         # the property boundaries, even when the shopfronts share a canopy.
@@ -479,12 +617,25 @@ def build(m):
                 for t in (-1,1):
                     face.box(t*(span/2-.18),.18,top/2,.38,.38,top+.33,wall)
                 face.box(0,.41,top+.21,span+.4,.63,.24,steel)
-            # A staggered bank of condensers sharing a service riser.
+            # Wet services face the party wall on the larger shop. The
+            # short frontage has older units mounted on visible brackets.
             u=side*(w/2-.73)
-            for j in range(1,floors):
-                h=top-j*FLOOR
-                f.box(u,.34,h+.54,.98,.61,.77,alloy)
-                f.box(u,.66,h+.54,.88,.033,.57,screen)
+            if side>0 and index==0:
+                service_wall(flank,d,top-(floors+2)*FLOOR,top)
+            elif side<0 and index==0:
+                # The confectioner's trading floor has a striped valance
+                # and a winding mechanism at the edge of its closed awning.
+                h=top-3*FLOOR
+                for j in range(17):
+                    xx=(j-8)*(d-.18)/17
+                    cloth=bronze if j%3 else ivory
+                    flank.box(xx,.91,h,(d-.18)/17,1.59,.18,cloth)
+                    flank.box(xx,1.66,h-.21,(d-.18)/17,.11,.33,cloth)
+                flank.box(0,1.61,h-.35,d,.13,.12,black)
+                flank.box(d*.5-.18,.91,h,.33,1.73,.39,steel)
+            else:
+                for j in range(1,floors,2):
+                    condenser(f,u-.13,top-j*FLOOR+.97,.57)
             f.box(u+side*.41,.24,top/2,.14,.33,top+.7,copper)
             f.box(-u*.32,-d*.61,top+.95,w*.63,d*.42,1.89,concrete)
             f.box(-u*.32,-d*.61,top+1.98,w*.64,d*.43,.21,steel)
@@ -494,8 +645,10 @@ def build(m):
                 for offset in (-.37,.37):
                     f.box(-side*w/2,-.21,z+offset*h,1.89,.32,.18,steel)
                 billboard(f,-side*(w/2+.85),z,h*.245,h,blade)
-            if index==0:
+            if side<0 and index==0:
                 arcade(flank,0,top-2*FLOOR,d-.63,FLOOR,Random(y))
+            if side>0 and index==0:
+                arcade(flank,-1.72,top-2*FLOOR,d-3.76,FLOOR,Random(y))
             y+=d+.43
 
     def steps(f,w,top):
@@ -561,6 +714,15 @@ def build(m):
         for j in range(9):
             height=7.6-6.18*j/8
             f.box(left+j*BAY,front+.14,eaves+height/2,.128,.38,height,copper)
+        # The plant intake narrows under the sloped roof. A maintenance
+        # landing continues along the roof's unglazed return.
+        for j in range(15):
+            width=w*(.96-.057*j)
+            z=eaves+1.28+j*.373
+            f.box(left+width/2,front+.23,z,width,.32,.16,bronze)
+        f.box(left+2.8,front+.31,eaves+.51,5.67,.78,.14,alloy)
+        for x in (left+.26,left+5.38):
+            f.box(x,front+.44,eaves+.92,.34,.27,.145,warm)
         for out in (front,rear):
             f.box(left,out,eaves+8.11,.124,.131,1.05,steel)
             f.box(left,out,eaves+8.72,.22,.22,.22,beacon)
@@ -583,18 +745,40 @@ def build(m):
                     flank.box((k-3)*depth/7.5,.656,z-.24,.55,.16,.08,service)
         if y==31:
             winter_garden(flank,depth,base+5*FLOOR)
+        if y==38:
+            # The music shop has a small listening lounge below a deep
+            # copper cornice. Its own projecting piano sign remains outside.
+            arcade(flank,-1.42,top-2*FLOOR,depth*.71,FLOOR,local)
+            flank.box(-1.42,1.77,top-FLOOR+.068,depth*.74,2.12,.19,copper)
         if y==57:
             corner(f,w,top-base,base)
         if y==65:
             arcade(f,w*.117,base+5*FLOOR,w*.74,FLOOR,local)
             arcade(flank,-.42,base+5*FLOOR,depth*.83,FLOOR,local)
+            utilities(f,-w*.41,base+6*FLOOR+.56,top+.33)
         if y==88:
             arcade(flank,-depth*.15,base+4*FLOOR,depth*.58,FLOOR,local)
+            utilities(f,-w*.38,base+3*FLOOR+.48,top+.21)
+            # A partially clad service shaft and lowered perforated shades
+            # interrupt the office grid at the corner.
+            x=-w*.5+.49
+            f.box(x,.43,(top+base)/2,.95,.57,top-base,concrete)
+            for j in range(2,8):
+                z=base+j*FLOOR
+                f.box(x,.74,z+.32,1.08,.39,.42,alloy)
+                f.box(x,.76,z+1.33,.46,.24,.99,steel)
+                if j in (3,6):
+                    f.box(x,.91,z+1.53,.11,.056,.09,indicator)
+                if j in (2,4,5):
+                    for k in range(6 if j==4 else 3):
+                        f.box(x+2.24,.39,z+2.4-.179*k,3.16,.28,.136,tile)
         if y==129:
             steps(f,w,top)
             arcade(f,.53,base+4*FLOOR,w*.68,FLOOR,local)
         if y in (101,137):
             balcony(flank,depth,base,round((top-base)/FLOOR),side,local)
+        if y==101:
+            exterior_stair(flank,depth,base,top)
         if y in (38,88,109):
             # Rooftop plant with rust-brown cylindrical water tank, ladder and
             # an adjacent narrow pipe. Most of the tank is below sign level.
@@ -608,7 +792,7 @@ def build(m):
             f.box(x+.49,-.241,top+2.11,.134,.134,3.06,copper)
             for j in range(8):
                 f.box(x-.28,-.19,top+1.06+j*.38,.522,.079,.069,steel)
-        if y in (57,65,80,101,137):
+        if y in (57,65,80,137):
             # Fire stairs in the road-facing service bay. Thin parapets and
             # louvres mask a portion of the glazing, especially at grazing angles.
             u = side*(depth*.5-2.15)
@@ -657,6 +841,25 @@ def build(m):
             f.box(2.31,-depth*.52,(top+crown)/2,15.6,depth*.78,crown-top,black)
             for x in (-1.62,6.24):
                 f.panel(x,-depth*.11+.026,(top+crown)/2,7.75,crown-top,curtain)
+            x,y_side,_=f.at(10.11,-depth*.52,0)
+            sidewall=Face(m,x,y_side,f.yaw+pi/2)
+            sidewall.panel(0,.033,(top+crown)/2,depth*.78,crown-top,clerestory)
+            for x in (-6.5,-2.2,2.2,6.5):
+                sidewall.box(x,.18,(top+crown)/2,.68,.43,crown-top,patina)
+            for i in (2,4,9,10):
+                z=top+FLOOR*i
+                sidewall.box(0,.208,z,depth*.79,.57,.63,bronze)
+                f.box(2.31,-depth*.11+.23,z,15.81,.56,.68,bronze)
+                if i==9:
+                    sidewall.box(0,.51,z-.38,depth*.79,.078,.113,warm)
+                    f.box(2.31,-depth*.11+.55,z-.38,15.81,.069,.112,warm)
+            # A narrower communications core breaks the outline on one side.
+            x=-5.57
+            f.box(x,-depth*.44,top+10.5,4.05,11.8,21.,patina)
+            f.box(x,-depth*.44,top+21.35,4.53,12.3,.68,granite)
+            for j in range(6):
+                f.box(x,-depth*.44+6.06,top+FLOOR*j+1.63,2.5,.33,1.18,
+                      warm_sill if j in (2,3,5) else steel)
             for i in range(6):
                 x = 2.31+(i-2.5)*3.1
                 f.box(x,-depth*.11+.12,(top+crown)/2,.235,.34,crown-top,steel)
@@ -675,9 +878,73 @@ def build(m):
                 f.box(6,-7,z,2*a,.24,.24,steel)
             f.box(6,-7,crown+22,.28,.28,5.48,alloy)
             f.box(6,-7,crown+24.93,.38,.38,.51,beacon)
+            for j in (0,1,3):
+                z=crown+4*j+1.4
+                for sign in (-1,1):
+                    x=6+sign*(2.46-.39*j)
+                    f.box(x,-7,z,.39,.46,1.87,white_enamel)
+                    f.box(x-sign*.23,-7,z,.94,.36,.196,steel)
 
     tenant_row(-1,81.1,9.72,[(5,4,30),(4,6,0)])
     tenant_row(1,107.8,9.53,[(4,5,0),(6,8,29),(5,4,28)])
     for f,_,_,depth,_,top,_,y in extras:
         if y==173:
             copper_crown(f,depth,top)
+
+    # Keep the approach after the original street. Room lighting depends on
+    # the panel index, so pre-roll architecture must not renumber the bend.
+    def approach(side,setback,end,bays,width,floors,windows,trim):
+        d=bays*BAY
+        x=side*setback
+        top=floors*FLOOR
+        front=Face(m,x+side*width/2,end-d,0)
+        flank=Face(m,x,end-d/2,-side*pi/2)
+        front.box(0,-d/2,(top-6.6)/2,width,d,top+6.6,trim)
+        for face,span in ((front,width),(flank,d)):
+            face.panel(0,.026,(top-6.6)/2,span,top+6.6,windows)
+            for z in range(0,floors+1):
+                face.box(0,.115,z*FLOOR,span+.11,.28,.36 if z%3 else .54,trim)
+            for t in (-.49,.49):
+                face.box(t*span,.13,top/2,.217,.31,top,trim)
+        front.box(0,-d*.59,top+1.19,width*.47,d*.46,2.38,steel)
+        front.box(0,-d*.59,top+2.44,width*.49,d*.48,.18,alloy)
+        return flank,d
+
+    approach(-1,12.8,-32.2,14,14.,9,curtain,patina)
+    approach( 1,14.1,-36.6,11,11.,6,clerestory,granite)
+    bar,d=approach(-1,8.55,-18.6,7,8.8,4,lounge,bronze)
+    # A covered dining counter behind the last open bays of the shelter.
+    red_paper=m.mat((.68,.074,.012),.56,emit=(2.96,.218,.032))
+    rice_paper=m.mat((.67,.51,.28),.68,emit=(.61,.213,.049))
+    bar.box(0,.41,1.95,d-.16,.32,3.27,rice_paper)
+    bar.box(0,.63,1.07,d,.29,1.56,patina)
+    bar.box(0,.94,1.89,d,1.05,.14,copper)
+    bar.box(0,.84,3.92,d,1.63,.21,bronze)
+    bar.box(0,1.59,3.72,d,.16,.29,fire_red)
+    bar.box(0,.81,3.79,d-.21,1.33,.06,lit_ceiling)
+    for j in range(8):
+        bar.box((j-3.5)*BAY,.72,2.04,.092,.16,3.59,black)
+    for j in range(7):
+        u=(j-3)*BAY+.32
+        bar.box(u-.30,1.09,3.43,1.44,.058,.65,bronze if j<3 else fire_red)
+        if j not in (1,4):
+            bar.box(u,1.36,3.41,.035,.035,.86,black)
+            m.ball(bar.at(u,1.36,3.05),(.19,.19,.332),red_paper if j%3 else practical,
+                   segments=8,rings=5)
+            for z in (2.74,3.36):
+                bar.box(u,1.36,z,.21,.21,.097,black)
+
+    lobby,d=approach(1,9.2,-17.42,10,9.3,8,clerestory,granite)
+    lobby.box(0,.42,5.82,d,.87,.36,steel)
+    lobby.box(0,.61,5.57,d,.95,.16,copper)
+    lobby.box(0,.58,5.45,d-.24,.73,.052,lit_ceiling)
+    for j in range(6):
+        lobby.box((j-2.5)*3.1,.32,4.58,.22,.72,9.16,alloy)
+    for j in range(5):
+        u=(j-2)*3.1
+        lobby.box(u,.72,5.37,1.91,.14,.078,practical if j in (0,2) else warm)
+        if j in (0,1,4):
+            lobby.box(u,.38,2.15,2.78,.16,3.42,warm_sill)
+            for dx in (-.92,0,.92):
+                lobby.box(u+dx,.56,2.19,.103,.23,3.48,bronze)
+            lobby.box(u,.54,4.24,2.23,.14,.26,amber)

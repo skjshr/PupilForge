@@ -8,7 +8,7 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from . import optics, scene, rain, sensor, scene_mode
+from . import CITY_FRAMES, optics, scene, rain, sensor, scene_mode
 
 HERE=Path(__file__).parent
 DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
@@ -74,7 +74,7 @@ class Engine:
             self.world.wet=city=='wet'
             self.scene='city-'+city
         self.source=None if self.world or plate=="procedural" else scene.plate(plate)
-        self.max_frame=72 if self.world else 24
+        self.max_frame=CITY_FRAMES if self.world else 24
         self.grid=rain.cells(city=self.world is not None)
         if self.world:
             beads=self.grid[1]
@@ -84,6 +84,7 @@ class Engine:
         self.bases=OrderedDict()
         self.device_bases=OrderedDict()
         self.anchor=None
+        self._full_proof=None
         domain=np.exp2(np.linspace(-14,6,33,dtype='f'))
         self.lut=optics.curve(np.stack(np.meshgrid(domain,domain,domain,indexing='ij'),axis=-1)).ravel()
         digest=hashlib.sha256()
@@ -102,6 +103,7 @@ class Engine:
     def close(self):
         """Release large cached arrays and device programs between scenes."""
         self.anchor=None
+        self._full_proof=None
         self.inputs.clear()
         self.bases.clear()
         self.device_bases.clear()
@@ -209,12 +211,30 @@ class Engine:
             raise ValueError('Nonfinite radiance')
         return optics.resolve(b,v)
 
+    def _clear_proof(self,n,v):
+        # One 1080x1920 clear preview: two float32 RGB layers plus the last
+        # uint8 image (53.4 MiB). No depth, camera, or export frames retained.
+        pose=(self.revision,n,v['road'])
+        grade=(v['ev'],v['density'])
+        if self._full_proof is None or self._full_proof[0]!=pose:
+            self._full_proof=None
+            rgb,_,lights,_=self.inputs_for(n,1920,v['road'])
+        else:
+            _,rgb,lights,last_grade,image=self._full_proof
+            if last_grade==grade:
+                return image
+        image=sensor.develop(rgb,lights,n,v)
+        self._full_proof=(pose,rgb,lights,grade,image)
+        return image
+
     def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None):
         start=perf_counter()
         if frames is None:
-            frames=[9,32,58] if self.world else [1,12,21]
+            frames=[12,51,134] if self.world else [1,12,21]
         if not isinstance(frames,list) or not 1<=len(frames)<=6:
             raise ValueError('Choose one to six frames')
+        if any(type(n) is not int or not 1<=n<=self.max_frame for n in frames):
+            raise ValueError('Invalid frame for this scene.')
         if quality not in ('fast','full') or type(hold)!=bool or type(compare)!=bool:
             raise ValueError('Invalid preview options')
         if crop is not None:
@@ -225,12 +245,15 @@ class Engine:
                 raise ValueError('Crop must fit 1080x1920')
             quality='full'
         opt=controls({} if values is None else values)
-        layout=(frames,quality,crop)
+        layout=(tuple(frames),quality,tuple(crop) if crop else None)
         if compare and (not self.anchor or self.anchor[0]!=layout):
             raise ValueError('Hold a preview with matching frames and crop first')
         panels=[]
         for n in frames:
-            im=self.render(n,opt,1920 if quality=='full' else 640)
+            if quality=='full' and self.scene=='city-clear':
+                im=self._clear_proof(n,opt)
+            else:
+                im=self.render(n,opt,1920 if quality=='full' else 640)
             panels.append(im[y:y+h,x:x+w].copy() if crop else im)
         rows=[panels]
         info=dict(**self.info(),frames=frames,values=opt,quality=quality)

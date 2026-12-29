@@ -123,8 +123,9 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     search=Search(p,road)
     seed=np.array([opt[k] for k in KEYS])
     rng=np.random.default_rng(302)
-    fit=(9,29,55) if p.world else FIT
-    check=(45,46,47,63,64,65) if p.world else CHECK
+    fit=(12,50,108) if p.world else FIT
+    check=(65,66,67,136,137,138) if p.world else CHECK
+    full_frame=check[4 if p.world else 1]
     for n in fit:
         search.basis(n)
     t1=time.perf_counter()
@@ -197,28 +198,29 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     winner=min((x for x in checks if x['passed']),key=lambda x:x['validation'])['index']
     t3=time.perf_counter()
     full_check=None
+    a=render(full_frame,seed,True)
     if winner:
-        a=render(check[1],seed,True)
-        b=render(check[1],pool[winner],True) if winner else a
+        b=render(full_frame,pool[winner],True)
         _,stats,edges=measure([a,b])
         v=loss(stats,target,stats[:1],weights)
         passed=bool(v[1]<=v[0] and edges[1]>=edges[0]*.9 and np.max(stats[1,:,3]-stats[0,:,3])<=.0015)
-        full_check=dict(frame=check[1],tested=winner,loss=v.tolist(),passed=passed)
+        full_check=dict(frame=full_frame,tested=winner,loss=v.tolist(),passed=passed)
         if not passed:
             winner=0
         before,after=[cv.resize(im,(360,640),interpolation=cv.INTER_AREA) for im in (a,b if passed else a)]
     else:
-        a=render(check[1],seed,True)
         before=after=cv.resize(a,(360,640),interpolation=cv.INTER_AREA)
     # A single proof sheet, top is the starting state, bottom the chosen settings.
-    baseline=[panels[0],before,panels[2],panels[4]]
-    selected=[render(n,pool[winner]) for n in (check[0],check[2],check[4])]
-    sheet=np.vstack([np.hstack(baseline),np.hstack([selected[0],after,*selected[1:]])])
+    indices=(0,1,2,4)
+    columns=[check[i] for i in indices]
+    baseline=[before if check[i]==full_frame else panels[i] for i in indices]
+    selected=[after if n==full_frame else render(n,pool[winner]) for n in columns]
+    sheet=np.vstack([np.hstack(baseline),np.hstack(selected)])
     end=time.perf_counter()
     result=dict(**p.info(),status='checked' if winner else 'baseline retained',
                 focus=focus,count=count,distinct=len(np.unique(pool,axis=0)),fit_frames=fit,
                 reranked=len(dense),screen_stride=16 if p.kernel else None,device_MiB=round(sum(b.nbytes for b in p.device_bases.values())/1048576,2),
-                validation_frames=check,columns=[check[0],check[1],check[2],check[4]],checks=checks,full=full_check,
+                validation_frames=check,columns=columns,checks=checks,full=full_check,
                 chosen=winner,options=controls(pool[winner],road),initial=opt,
                 ms=dict(prepare=round((t1-t0)*1000,2),search=round((t2-t1)*1000,2),
                         validation=round((t3-t2)*1000,2),total=round((end-t0)*1000,2)))

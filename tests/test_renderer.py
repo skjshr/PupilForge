@@ -12,8 +12,9 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
+from pupilforge import CITY_FRAMES
 from pupilforge.engine import Engine
-from pupilforge.server import Session
+from pupilforge.server import Session, response
 from pupilforge.tasks import action, available
 
 
@@ -52,6 +53,33 @@ class RenderTests(unittest.TestCase):
         seed=np.ones(len(KEYS))
         seed[KEYS.index("ev")]=-.12345678
         self.assertEqual(controls(seed,1.)["ev"],-.12345678)
+
+    def test_clear_proof_reuse(self):
+        # Tiny stand-in for the traced layers. Use the actual sensor without HIP.
+        from pupilforge import sensor
+        rgb=np.full((64,36,3),.12,"f")
+        layers=(rgb,None,(None,rgb*.35,None),None)
+        with Engine("cpu") as e, patch.object(e,"inputs_for",return_value=layers) as trace, \
+                patch.object(sensor,"develop",wraps=sensor.develop) as develop:
+            e.scene="city-clear"
+            _,full=e.preview([1],quality="full")
+            _,crop=e.preview([1],crop=[3,4,16,20])
+            np.testing.assert_array_equal(crop,full[4:24,3:19])
+            self.assertEqual(develop.call_count,1)
+            with self.assertRaises(ValueError):
+                e.preview([True],quality="full")
+            _,darker=e.preview([1],values=dict(ev=-1),quality="full")
+            self.assertLess(darker.mean(),full.mean())
+            _,dim=e.preview([1],values=dict(ev=-1,density=0),quality="full")
+            self.assertLess(dim.mean(),darker.mean())
+            trace.assert_called_once_with(1,1920,1.)
+            # Ordinary rendering bypasses the interactive cache.
+            np.testing.assert_array_equal(dim,e.render(1,dict(ev=-1,density=0),1920))
+            e.preview([1],values=dict(road=.8),quality="full")
+            e.preview([2],values=dict(road=.8),quality="full")
+            e.preview([1],values=dict(road=.8),quality="full")
+            self.assertEqual(trace.call_count,5)
+        self.assertIsNone(e._full_proof)
 
     def test_search(self):
         def cli(*args,success=True):
@@ -100,6 +128,37 @@ class RenderTests(unittest.TestCase):
         self.assertNotEqual(engine.revision,self.e.revision)
         self.assertGreater(engine.render(12,{}).std(),10)
 
+    def test_city_timeline(self):
+        request=dict(jsonrpc="2.0",id=1,method="tools/list")
+        for backend,limit in (("hip",CITY_FRAMES),("native",CITY_FRAMES),("cpu",24)):
+            tools=response(Session(backend,None,"out"),request)["result"]["tools"]
+            specs={t["name"]:t["inputSchema"]["properties"] for t in tools}
+            self.assertEqual(specs["preview"]["frames"]["items"]["maximum"],limit)
+            self.assertEqual(specs["export"]["frames"]["default"],limit)
+
+        # Stamp frame numbers into pixels to check the layout without a GPU.
+        def frame(n,v,h):
+            return np.full((640,360,3),n+(80 if h==1920 else int(v["ev"])),"u1")
+        with patch("pupilforge.metropolis.Motorway") as world:
+            world.return_value.art_hash=b"test"
+            with Engine("native") as e, patch.object(e,"render",frame):
+                info,first=e.preview(hold=True)
+                self.assertEqual(info["frames"],[12,51,134])
+                self.assertEqual(info["max_frame"],CITY_FRAMES)
+                _,both=e.preview(compare=True,values=dict(ev=1))
+                np.testing.assert_array_equal(both[:640],first)
+                np.testing.assert_array_equal(both[640:],first+1)
+                with self.assertRaises(ValueError):
+                    e.preview([CITY_FRAMES+1])
+                with patch("pupilforge.search.Search") as search:
+                    search.return_value.evaluate.side_effect=lambda n,b,s:np.zeros((len(b),4,4))
+                    report,sheet=action(e,"optimize",dict(count=64))
+                self.assertEqual(report["fit_frames"],(12,50,108))
+                self.assertEqual(report["validation_frames"],(65,66,67,136,137,138))
+                self.assertIn(137,report["columns"])
+                stamps=[n+80 if n==137 else n for n in report["columns"]]
+                np.testing.assert_array_equal(sheet[::640,::360,0],[stamps,stamps])
+
     def test_worker_restart(self):
         s=Session("cpu",None,None)
         self.addCleanup(s.close)
@@ -138,13 +197,13 @@ class RenderTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("ffmpeg"),"Optional FFmpeg missing")
     def test_full_take_and_no_clobber(self):
         args=dict(revision=self.e.revision,values={})
-        # Exercise the full 72-frame mux path without a GPU in CI.
+        # Exercise the full city mux path without a GPU in CI.
         image=self.e.render(1,{})
-        with tempfile.TemporaryDirectory() as folder, patch.object(self.e,"max_frame",72), \
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.e,"max_frame",CITY_FRAMES), \
                 patch.object(self.e,"render",return_value=image), patch("pupilforge.tasks.uuid.uuid4") as uid:
             uid.return_value.hex="same"
             report,_=action(self.e,"export",args,folder)
-            self.assertEqual(report["frames"],72)
+            self.assertEqual(report["frames"],CITY_FRAMES)
             dest=Path(folder)/report["file"]
             content=dest.read_bytes()
             self.assertEqual(hashlib.sha256(content).hexdigest(),report["sha256"])

@@ -8,16 +8,16 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 All three views use the same original 3D scene. The left pass shades the bare triangles and road surface, the centre adds materials, lights and clear glass, and the right adds water and moving wipers. No camera footage is used in this scene.
 
-[Clear glass MP4](https://github.com/skjshr/PupilForge/releases/download/v0.3.0/City04-clear.mp4) · [Rain and wipers MP4](https://github.com/skjshr/PupilForge/releases/download/v0.3.0/City04-wet.mp4) · [Try the CPU build](docs/native.md) · [Render settings](docs/city.md)
+[Clear glass MP4](https://github.com/skjshr/PupilForge/releases/download/v0.4.0/City05-clear.mp4) · [Rain and wipers MP4](https://github.com/skjshr/PupilForge/releases/download/v0.4.0/City05-wet.mp4) · [Try the CPU build](docs/native.md) · [Render settings](docs/city.md)
 
-Both videos run for 3 seconds at 1080 × 1920, 24 fps, silent. The car follows the bend as a van brakes, the closer sedan responds and the driver's view dips. Look at the moving signs in the paint and road reflections before adding rain.
+Both videos run for 6 seconds at 1080 × 1920, 24 fps, silent. Follow the truck out of the amber glow of the shelter, look up as a commuter train crosses, then follow the brake lights from the van to the sedan. Watch the reflections slide down the trunk and onto the hood as the gap closes.
 
 On Windows with an RX 9070 XT and ROCm 7, run these commands from the checkout after setup.
 
 ```sh
-python run.py --city clear preview --frames 10 46 58 --out street.jpg
-python run.py --city wet export --height 1920 --frames 72 --output-dir out
-python show_geometry.py --frame 10 --out clay.png
+python run.py --city clear preview --frames 12 51 134 --out street.jpg
+python run.py --city wet export --height 1920 --frames 144 --output-dir out
+python show_geometry.py --frame 51 --out clay.png
 ```
 
 The **clear** shot runs on HIP or an optional, locally built C++ CPU backend. **Wet** and the clay diagnostic require HIP. Use optional Pillow and a local Japanese font for Japanese lettering. The city renderer fails explicitly if its backend is unavailable.
@@ -29,7 +29,7 @@ The **clear** shot runs on HIP or an optional, locally built C++ CPU backend. **
 | Test optics on footage | `--backend cpu --dashcam` | NumPy and OpenCV |
 | Test optics without footage | `--backend cpu --procedural` | NumPy and OpenCV |
 
-**Input change in 0.3.0.** Footage is opt-in for both CLI and MCP. With no scene flag, explicit `hip` or `native` selects the clear expressway. Portable `cpu` and `auto` select the simpler procedural track. Specify `--city clear` to require the expressway. In Python, use `Engine("hip", city="clear")` for the street and pass a trusted path via `plate=` for footage.
+**Choosing a scene.** Footage is opt-in for both CLI and MCP. With no scene flag, explicit `hip` or `native` selects the clear expressway. Portable `cpu` and `auto` select the simpler procedural track. Specify `--city clear` to require the expressway. In Python, use `Engine("hip", city="clear")` for the street and pass a trusted path via `plate=` for footage.
 
 ## Earlier demo · dashcam compositing (CPU or HIP)
 
@@ -54,7 +54,7 @@ pupilforge --backend cpu --procedural export --from-report checked.json --output
 If NumPy and OpenCV are already available, replace `pupilforge` with `python run.py` in the checkout. No model weights, API keys or accounts required. Export needs an external FFmpeg with libx264 on PATH. Proof files use exclusive creation. Choose unused names on each run. The CLI prints a JSON report, including the generated filename for video.
 
 - **Use your own plate** with `pupilforge --plate street.mp4 preview --out my.jpg`. Supply the same global options for optimization and export. The first 24 frames play at 24 fps. Use a trusted local MP4 (up to 128 MB, 8.4 MP per frame), or JPEG/PNG (32 MB, 24 MP). Portrait centre crop. The still stays fixed.
-- **Inspect native detail** with `pupilforge preview --frames 5 --crop 320 350 440 500 --out crop.png`. Full quality outputs a 1080 × 1920 frame before the proof sheet is fitted to size.
+- **Inspect native detail** with `pupilforge --backend hip --city clear preview --frames 137 --crop 210 903 610 396 --out crop.png`. In a resident session, you can pan across this clear frame and adjust the grade without tracing it again. Full quality outputs a 1080 × 1920 frame before the proof sheet is fitted to size.
 - **Run entirely procedural geometry** with `pupilforge --procedural preview --out track.jpg`. This stylized test fixture exposes road motion and light response without footage.
 - **Connect an agent** using the [MCP setup and review loop](docs/agents.md). Trial images live in memory unless explicitly saved.
 - **Measure your machine** with `pupilforge benchmark`. See [method and results](docs/benchmark.md).

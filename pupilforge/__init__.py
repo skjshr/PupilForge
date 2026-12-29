@@ -1,5 +1,6 @@
 """Local 3D driving and wet windshield rendering for agents and people."""
-__version__ = "0.3.0"
+__version__ = "0.4.0"
+CITY_FRAMES = 144
 
 import os
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS","24000000")

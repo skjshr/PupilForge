@@ -4,6 +4,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
+from pupilforge import CITY_FRAMES
 from pupilforge.gpu import Kernel
 from pupilforge.metropolis import Motorway, ROOT
 
@@ -51,7 +52,7 @@ extern "C" __global__ void clay(float *out,const float *nodes,const float *faces
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--frame",type=int,choices=range(1,73),default=10)
+    p.add_argument("--frame",type=int,choices=range(1,CITY_FRAMES+1),default=51)
     p.add_argument("--out",type=Path,default=Path("clay.png"))
     args=p.parse_args()
     renderer=Motorway()

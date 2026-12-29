@@ -6,17 +6,17 @@ from unittest.mock import patch
 
 import numpy as np
 
-from pupilforge import cabin, city, highway, sedan, taxi, truck, van
+from pupilforge import CITY_FRAMES, cabin, city, commuter, estate, highway, railway, sedan, taxi, truck, van
 from pupilforge.engine import Engine, controls
 from pupilforge.geometry import Mesh
-from pupilforge.metropolis import RADIUS, curve, ego, stop_distance, wrap_deck
+from pupilforge.metropolis import RADIUS, curve, ego, shot_time, stop_distance, wrap_deck
 from pupilforge.tasks import _stream_frames, available
 
 
 class CityTests(unittest.TestCase):
     def test_model_acceleration(self):
-        vehicles=(sedan,taxi,truck,van)
-        for model in (cabin,city,highway,*vehicles):
+        vehicles=(sedan,taxi,truck,van,estate)
+        for model in (cabin,city,highway,commuter,railway,*vehicles):
             with self.subTest(model=model.__name__):
                 m=Mesh()
                 model.build(m)
@@ -45,7 +45,7 @@ class CityTests(unittest.TestCase):
     def test_braking_velocity_is_derivative_of_travel(self):
         ramp=.25
         for motion,times in ((lambda t: stop_distance(t,4.,ramp),(0.,ramp,.5)),
-                             (ego,np.linspace(0.,3.,73))):
+                             (ego,np.linspace(shot_time(1),shot_time(CITY_FRAMES),CITY_FRAMES))):
             for t in times:
                 step=1.e-5
                 speed=(motion(t+step)[0]-motion(t-step)[0])/(2*step)
@@ -66,8 +66,8 @@ class CityTests(unittest.TestCase):
         with patch("pupilforge.scene.plate",side_effect=AssertionError("Unexpected plate read")):
             with self.assertRaisesRegex(ValueError,"HIP"):
                 Engine("cpu",city="wet")
-        tools=available(True,72)
-        self.assertEqual(tools[-1]["inputSchema"]["properties"]["frames"]["maximum"],72)
+        tools=available(True,CITY_FRAMES)
+        self.assertEqual(tools[-1]["inputSchema"]["properties"]["frames"]["maximum"],144)
 
     @unittest.skipUnless(os.getenv("PUPILFORGE_TEST_HIP")=="1","Requires RX 9070 XT and Windows ROCm")
     def test_plate_free_hip(self):
@@ -76,7 +76,7 @@ class CityTests(unittest.TestCase):
             for mode in ("clear","wet"):
                 e=Engine("hip",city=mode)
                 self.assertIsNone(e.source)
-                a,b=(e.render(n,{}) for n in (9,72))
+                a,b=(e.render(n,{}) for n in (9,CITY_FRAMES))
                 self.assertEqual(a.shape,(640,360,3))
                 self.assertGreater(np.abs(a.astype(float)-b).mean(),5)
                 self.assertGreater(a.std(),10)
@@ -91,5 +91,5 @@ class CityTests(unittest.TestCase):
                 _stream_frames(e,Sink(),settings,2,1280)
                 self.assertEqual(parallel.digest(),serial.digest())
                 with self.assertRaises(ValueError):
-                    e.render(73,{})
+                    e.render(CITY_FRAMES+1,{})
                 e.close()

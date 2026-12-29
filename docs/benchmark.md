@@ -1,5 +1,27 @@
 # What was measured
 
+## 3D expressway in 0.4
+
+City05 runs for 144 frames at 24 fps. The scene contains 295,782 packed triangles including shared assemblies and instrument variants. The measurements below come from one Windows workstation with an RX 9070 XT, Ryzen 9 5900X, ROCm 7 and Python 3.12. They exclude process startup, shader compilation and geometry construction.
+
+| Operation | Time |
+| --- | ---: |
+| First three clear frames at 360 × 640, in a resident session | 185 ms |
+| Same three views, median of three repeats | 13.61 ms |
+| Score 512 settings on a prepared basis | 10.8 ms |
+| End-to-end optimization including checks and proof | 1.25 s |
+| First crop of the 1080 × 1920 clear frame | 628 ms |
+| Move the 610 × 396 crop on the same frame, median of 11 calls | 0.11 ms |
+| Change exposure of that frame and return the crop, median of 11 calls | 104 ms |
+| Stream, encode and verify the clear 144-frame example | 45.72 s |
+| Stream, encode and verify the wet 144-frame example | 91.96 s |
+
+The first four rows use `pupilforge --backend hip --city clear benchmark --count 512` at default settings. The crop and exports use the [published grade](city.md). In one Python session, call `engine.preview([137], values, crop=[210-i,903+i,610,396])` for i from 0 to 10. For the regrade, increase exposure by 0.01 EV per call. The timings measure the renderer through proof assembly. JPEG encoding, client transport and model inference are outside the timer.
+
+Moving the crop reuses the finished image. Exposure changes reuse two float RGB layers. The three retained arrays take 53.4 MiB. The crops and the last exposure change matched slices from independent full renders byte for byte. A different frame or road setting replaces the cache. Wet views, batch export and other sessions bypass it. Panning speed says nothing about tracing a new view.
+
+For the exports, the driver, scenery, timing and camera path differ from 0.3. Both renders used a guard that fails on any call to the plate reader or the test track. The renderer pipes RGB into FFmpeg without saving intermediate images. The test does not measure system or driver writes, SSD endurance or relative performance against other engines.
+
 ## 3D expressway in 0.3
 
 Windows, RX 9070 XT, Ryzen 9 5900X and Python 3.12. These are observations on one workstation. Timings start after scene construction and shader compilation.

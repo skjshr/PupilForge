@@ -1,6 +1,6 @@
 # Use from Codex or Claude Code
 
-The stdio server works with the same Python environment as the CLI. Run `pupilforge doctor` first. The two CPU examples use the simple procedural track. For the expressway, use the flags under **Use the 3D expressway** below. Use an absolute path to the installed executable. The examples below use the local checkout entry point instead, with an absolute Python path. Replace both paths. Put global flags before `serve`.
+Use the same Python environment for the CLI and the stdio server. From the checkout, run `python -B run.py --backend cpu doctor` first. The examples below start the short procedural track. Replace both absolute paths. For an installed package, replace `"/absolute/path/to/PupilForge/run.py"` in the argument list with `"-m", "pupilforge"`. Keep global flags before `serve`.
 
 ### Codex
 
@@ -34,22 +34,35 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use the 3D expressway
 
-On a supported Windows RX 9070 XT with ROCm 7, replace `"--backend", "cpu", "serve"` with `"--backend", "hip", "--city", "clear", "serve"`. This shows the 3D road and vehicles through clear glass. Choose `"wet"` for moving wipers and refractive droplets. Set the client timeout above 300 seconds, for example `tool_timeout_sec = 360` in Codex. For CPU geometry use [the native build](native.md) and `--backend native --city clear`. A full CPU export can exceed the worker timeout. Use short previews in MCP and the CLI for long takes. Neither city mode substitutes the demo clip.
+City05 runs for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
-For Japanese lettering install the optional `signs` extra with `python -m pip install ".[signs]"` from the checkout and use local Japanese fonts. The fallback uses English lettering. The [standalone geometry inspection script](city.md) runs from a source checkout. Both CLI and MCP work from the installed package using `python -B -m pupilforge` in place of `python -B /absolute/path/to/PupilForge/run.py`.
+| Renderer | Arguments | Requirements |
+| --- | --- | --- |
+| Clear windshield on GPU | `"--backend", "hip", "--city", "clear", "serve"` | Windows, RX 9070 XT at device 0, ROCm 7 with HIPRTC |
+| Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
+| Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
+
+Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for `city-clear` or `city-wet` and `max_frame` 144. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) requires HIP and a source checkout.
+
+Set the client timeout above 300 seconds for the city, for example `tool_timeout_sec = 360` in Codex. The server still stops a city request after 300 seconds. Use the CLI for long exports, especially full-resolution CPU takes.
 
 ### Give the agent a review task
 
-> Call preview with frames [9, 32, 58] in the city or [5, 13, 21] on the short track and hold true. Read the JPEG. Is the vehicle silhouette still legible? Call optimize with count 512, focus road and the preview revision. Check the lower row against the upper row for lost reflections and clipping. Call preview again with compare true, the original frames, the returned options as values and the same revision. If the result is worse, keep the earlier values. Tell me which frame drove your choice. If export is enabled and requested, pass the reviewed values and revision to export at height 640 first.
+> Call preview with frames [12, 51, 134] in the city or [1, 12, 21] on the short track and hold true. Inspect the JPEG. Can you distinguish the vehicle silhouette from the road reflections? Call optimize with count 512, focus road and the preview revision. Compare the lower row with the upper row for lost reflections and clipped lights. Call preview again with compare true, the original frames, the returned options as values and the same revision. Keep the better settings and tell me which frame drove your choice. If export is enabled and requested, try 3 frames at height 640 first.
 
-- `preview` accepts 1–6 frames numbered 1–72 in the 3D city and 1–24 in the other scenes, quality `fast` or `full`, optional crop [x,y,width,height] at 1080 × 1920. A comparison requires an identical layout. Only one baseline is held.
-- `optimize` accepts count 64–4096 and focus `glass`, `road` or `balanced`. Read `status`, `checks` and `full`. With `scout: true` you only get an unverified proposal. The CLI rejects scout reports for export. Manual values can always be supplied separately.
-- `export` starts at frame 1 and defaults to the full take, 72 frames in the city and 24 elsewhere. Supply a smaller positive `frames` value for a short test. Heights are 640, 1280 and 1920. The worker streams frames into a temporary folder inside the output directory, checks the decoded frame count, size and rate, then publishes a unique filename on the same volume. Check the reported SHA-256. A hard interruption can leave a hidden `.pupilforge-*` folder. Use a local filesystem with hard-link support on Linux or macOS.
-- `values` contains any of film, sparkle, reflection, density and road (0–3, default 1) and ev (−2 to 3, default 0). Road affects the test track and 3D asphalt and stays fixed during optimization. The 3D clear view ignores windshield controls. Pass the complete chosen options to reproduce a take.
-- A revision identifies the renderer sources, backend and decoded input. It is a consistency check, not authentication. Restart after changing code or footage.
+- `preview` accepts 1–6 frames numbered 1–144 in the city or 1–24 elsewhere. Quality defaults to `fast`. A crop [x,y,width,height] selects `full` quality at 1080 × 1920. One baseline is held. Match the frame order, quality and crop for `compare`.
+- For repeated detail checks, request a single frame such as `{"frames":[137],"crop":[300,500,480,480]}`. With `--city clear`, the worker keeps its last full preview in RAM (about 53.4 MiB). Change the crop to reuse the image or adjust `ev` and `density` to reuse the traced light. Another full frame or a change to `road` requires a new trace. A new CLI process starts cold. Export renders independently.
+- `optimize` accepts count 64–4096 and focus `glass`, `road` or `balanced`. The city search uses frames 12, 50 and 108, checks 65–67 and 136–138, then tests a proposed change at full resolution on frame 137. Read `columns` for the comparison order. Inspect `status`, `checks` and `full`. With `scout: true` you only get an unverified proposal. CLI export rejects scout reports.
+- `export` requires the reviewed `revision` and `values`. Pass the chosen `options` as `values`. The `frames` argument is a count starting at frame 1. Omitting it exports the full silent take, 144 frames in the city and 24 elsewhere. Height defaults to 640 and also accepts 1280 or 1920. Export needs FFmpeg with libx264 on PATH.
+- `values` accepts film, sparkle, reflection, density and road (0–3, default 1) and ev (−2 to 3, default 0). Road stays fixed during optimization. Clear mode ignores film, sparkle and reflection.
+- The revision covers renderer sources, backend, decoded input and city sign artwork where applicable. Restart the server after changing code, fonts, native library or footage. Preview again to get the current revision.
+
+For a CLI review, use `optimize --out comparison.jpg --report checked.json`, then `export --from-report checked.json --output-dir out` with the same global flags. Choose unused filenames for both the image and JSON. Repeating the command with shell redirection can erase an earlier report before the renderer starts.
 
 ### Boundaries
 
-The local MCP worker receives a closed set of numeric controls, no paths or code. Host command, SDK, input media, FFmpeg and destination must be trusted. Never run unreviewed projects or feed unknown media to native codecs. The worker isolates native crashes. It provides no security sandbox. Requests run serially with a 64 KiB line limit. The worker deadline is 300 seconds for the 3D city and 150 seconds elsewhere. On worker loss, repeat the held preview. Limit exports in your client to avoid filling the disk. A connected model provider may receive images and reports from your client. Use only media you may share.
+Tool arguments cannot select paths or execute code. Trust the host command, SDK, native library, input media, FFmpeg and destination before use. The worker isolates native crashes and provides no security sandbox. Requests run serially with a 64 KiB line limit. Outside the city the deadline is 150 seconds. On worker loss, repeat the held preview. A connected model provider may receive images and reports from your client. Use only media you may share.
+
+Limit exports to avoid filling the disk. The worker streams a single MP4 into a temporary folder in the output directory, verifies the decoded count, size and rate, then publishes a unique filename on the same volume. Check the reported SHA-256. A hard interruption can leave a hidden `.pupilforge-*` folder. Use a local filesystem with hard-link support on Linux or macOS.
 
 Codex CLI was exercised through preview, optimize and a short MP4 export. Claude Code configuration is supplied for testing. Its signed-in end-to-end run is still unverified.

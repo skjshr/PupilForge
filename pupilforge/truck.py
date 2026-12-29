@@ -1,11 +1,52 @@
 """Short wheelbase aluminium box truck, in metres from the rear bumper."""
-from math import cos, sin, tau
+from math import cos, hypot, sin, tau
+
+
+# Single-stroke fleet stencil, in local sign coordinates from the baseline.
+_GLYPHS = {
+    'S': ('786919080615647371601001',),
+    'E': ('79090070','0454'),
+    'I': ('3930',),
+    'T': ('0979','3930'),
+    'O': ('081969787160100108',),
+    'P': ('00096978756404',),
+    'K': ('0900','0479','2470'),
+    'Y': ('093579','3530'),
+    '1': ('174940',),
+    '4': ('5950','590373',),
+    '7': ('097920',),
+    '-': ('0464',),
+}
+
+
+def _stencil(place, text, u, z, height, mat, slant=0., weight=1.35):
+    size=height/9
+    for ch in text:
+        for line in (() if ch==' ' else _GLYPHS[ch]):
+            points=[(u+size*(int(x)+slant*int(y)),z+size*int(y))
+                    for x,y in zip(line[::2],line[1::2])]
+            for (a,b),(c,d) in zip(points,points[1:]):
+                scale=weight*size*.5/hypot(c-a,d-b)
+                dx,dy=(c-a)*scale,(d-b)*scale
+                k=.46 if dx*dy else .9
+                place(((a-k*dx-dy,b-k*dy+dx),(a-k*dx+dy,b-k*dy-dx),
+                       (c+k*dx+dy,d+k*dy-dx),(c+k*dx-dy,d+k*dy+dx)),mat)
+        u+=10.7*size
+
+
+def _wing(place, u, z, width, dark, accent):
+    """Two tapered vanes form the forward arrow of the carrier's painted emblem."""
+    for color,points in (
+        (dark, ((0,.79),(.68,.79),(1,.48),(.56,.48))),
+        (accent, ((.07,.15),(.61,.15),(1,.44),(.42,.44))),
+        (accent, ((.13,.65),(.03,.48),(.28,.48),(.42,.51)))):
+        place([(u+x*width,z+y*width) for x,y in points],color)
 
 
 def build(m):
     paint = m.mat((.62, .65, .63), .28, kind=3)
-    alloy = m.mat((.48, .50, .51), .34, .67)
-    folded = m.mat((.37, .40, .43), .42, .63)
+    alloy = m.mat((.48, .50, .51), .34, .67, kind=14)
+    folded = m.mat((.37, .40, .43), .42, .63, kind=14)
     satin = m.mat((.48, .50, .52), .24, .84)
     steel = m.mat((.25, .265, .27), .39, .79)
     old = m.mat((.145, .133, .11), .61, .43)
@@ -27,6 +68,11 @@ def build(m):
     headlamp = m.mat((.56, .58, .60), .17, emit=(6.9, 6.3, 5.7))
     number = m.mat((.01, .094, .059), .4, emit=(.003, .024, .012))
     ink = m.mat((.74, .747, .706), .39, emit=(.40, .372, .295))
+    navy = m.mat((.006,.021,.037),.45)
+    teal = m.mat((.008,.138,.146),.46)
+    ivory = m.mat((.615,.639,.591),.56)
+    ochre = m.mat((.68,.332,.018),.63)
+    scuff = m.mat((.084,.073,.062),.71)
 
     def box(x, y, z, w, d, h, mat):
         m.box((x, y, z), (w, d, h), mat)
@@ -37,6 +83,32 @@ def build(m):
     def side_panel(x, outline, mat):
         a, b, c, d = [(x, y, z) for y, z in outline]
         m.quad(a, b, c, d, mat)
+
+    def lettering(poly,mat):
+        # Clip each decal against the ribs. The printed ink follows each fold,
+        # including the dull recesses between adjacent extrusions.
+        lo=min(z for y,z in poly)
+        hi=max(z for y,z in poly)
+        for i in range(max(0,int((lo-1.13)/.059)),min(32,int((hi-1.13)/.059)+1)):
+            bottom=1.13+i*.059
+            for a,b,r0,r1 in ((0,.014,1.007,1.022),(.014,.041,1.022,1.022),
+                              (.041,.055,1.022,1.007)):
+                if lo>bottom+b or hi<bottom+a:
+                    continue
+                strip=poly
+                for lim,sign in ((bottom+a,1),(bottom+b,-1)):
+                    clipped=[]
+                    for j,(y,z) in enumerate(strip):
+                        y0,z0=strip[j-1]
+                        if (z0<lim)!=(z<lim):
+                            clipped.append((y0+(y-y0)*(lim-z0)/(z-z0),lim))
+                        if (z-lim)*sign>=0:
+                            clipped.append((y,z))
+                    strip=clipped
+                vertices=[(s*(r0+(r1-r0)*(z-bottom-a)/(b-a)+.00075),
+                           y if s>0 else 4.79-y,z) for y,z in strip]
+                for j in range(2,len(vertices)):
+                    m.tri(vertices[0],vertices[j-1],vertices[j],mat)
 
     def bevel(x, y, z, w, d, h, r, mat):
         # Rounded vertical corners. Adjacent faces share normals along the bend.
@@ -79,6 +151,13 @@ def build(m):
             box(s*1.044, y, 3.049, .014, .075, .026, amber)
         for z, height, mat in ((1.52, .108, stripe), (1.619, .027, leaf)):
             box(s*1.024, 2.39, z, .004, 4.27, height, mat)
+        _wing(lettering,.69,1.90,.89,navy,teal)
+        _stencil(lettering,"SEITO",1.79,2.205,.322,navy,.13,1.52)
+        _stencil(lettering,"TOKYO  417",1.83,1.985,.091,navy)
+        lettering(((3.08,1.994),(3.60,1.994),(3.68,2.075),(3.16,2.075)),teal)
+        for y in (.393,1.51,2.688,3.881,4.313):
+            box(s*1.052,y,1.047,.012,.071,.055,steel)
+            rod((s*1.055,y,1.047),(s*1.064,y,1.047),.015,satin,6)
 
     # Rear barn doors sit slightly behind the frame, with an inset rubber seal.
     box(0, .185, 2.045, 2.016, .068, 1.953, gasket)
@@ -137,6 +216,24 @@ def build(m):
     box(.768, .126, 2.643, .189, .011, .108, number)
     for i in range(3):
         box(.768, .118, 2.665-.019*i, .121-.018*i, .008, .009, alloy)
+
+    def back_mark(points, mat):
+        m.quad(*[(x,.128,z) for x,z in points],mat)
+    _wing(back_mark,-.543,2.391,.343,navy,teal)
+    _stencil(back_mark,"SEITO",-.526,2.334,.063,navy,.13)
+    _stencil(back_mark,"T-417",.198,2.678,.056,navy)
+    # Operator check label with a tapered diagonal safety band on the other door.
+    box(.357,.132,1.794,.412,.005,.168,ochre)
+    for i in range(6):
+        x=.154+.064*i
+        back_mark(((x,1.713),(x+.032,1.713),(x+.055,1.746),(x+.023,1.746)),navy)
+    m.tri((.178,.128,1.759),(.284,.128,1.759),(.231,.128,1.865),navy)
+    box(.231,.126,1.813,.009,.002,.039,ochre)
+    box(.231,.126,1.78,.009,.002,.009,ochre)
+    _stencil(back_mark,"STOP",.313,1.792,.048,navy)
+    box(-.374,.13,1.746,.306,.005,.052,navy)
+    for i in range(7):
+        box(-.505+i*.037,.126,1.746,.016+.008*(i%2),.001,.022,ivory)
 
     # Rear lamp carriers, deep reflectors and three rows of red optics.
     box(0, .067, .392, 1.938, .122, .144, alloy)
@@ -252,6 +349,23 @@ def build(m):
         box(s*.742, .795, .145, .520, .026, .029, frame)
         box(s*.742, .789, .577, .527, .037, .064, frame)
         box(s*.813, 4.899, .442, .310, .031, .593, rubber)
+        # Reinforced mud skirts, lower guard wear and keeper hardware.
+        for j in range(6):
+            x=s*(.53+.083*j)
+            rod((x,.766,.574),(x,.794,.574),.011,old,6)
+            box(x,.802,.347,.011,.014,.34,scuff)
+        for y in (2.187,3.936,4.554):
+            for z in (.327,.572):
+                rod((s*1.031,y,z),(s*1.045,y,z),.014,old,6)
+        for j in range(9):
+            y=2.26+.262*j
+            z=.29+.011*(j%3)
+            side_panel(s*1.037,[(y,z),(y+.049,z+.014),(y+.11,z+.011),
+                                (y+.028,z-.002)],scuff)
+        for y in (.808,4.889):
+            box(s*.996,y,.500,.037,.051,.47,frame)
+            box(s*1.019,y,.554,.012,.057,.079,steel)
+            rod((s*1.025,y,.554),(s*1.034,y,.554),.015,old,6)
         for y in (1.32, 5.38):
             for i in range(16):
                 a, b = i*tau/32, (i+1)*tau/32
@@ -261,6 +375,12 @@ def build(m):
                        p(a, .472, 1.013), frame)
                 m.quad(p(a, .472, 1.013), p(b, .472, 1.013), p(b, .421, 1.013),
                        p(a, .421, 1.013), frame if y < 2 else paint)
+                m.quad(p(a,.427,1.019),p(b,.427,1.019),p(b,.421,1.018),
+                       p(a,.421,1.018),old)
+                m.quad(p(a,.421,1.018),p(b,.421,1.018),p(b,.421,.998),
+                       p(a,.421,.998),rubber)
+                if i%3==0:
+                    rod(p(a,.45,1.012),p(a,.45,1.021),.0085,steel,6)
 
     # Cab-over engine, shallow sloping screen and aerodynamic roof cap.
     bevel(0, 5.442, 1.159, 1.939, 1.620, .704, .105, paint)
@@ -284,6 +404,16 @@ def build(m):
         rod((s*.940, 6.178, 1.496), (s*.940, 6.047, 2.188), .058, paint)
         box(s*.978, 5.035, 1.363, .037, .174, .045, frame)
         box(s*.972, 5.443, 1.131, .018, 1.366, .090, stripe)
+        box(s*.972, 4.909, 1.166, .012, .009, .645, gasket)
+        box(s*.972, 6.071, 1.197, .012, .009, .575, gasket)
+        box(s*.974, 5.49, 1.466, .018, 1.15, .023, steel)
+        box(s*.976, 5.947, 1.346, .014, .101, .108, teal)
+        for i in range(3):
+            box(s*.984,5.947,1.362-i*.017,.002,.065-i*.012,.008,ivory)
+        def cab_mark(points,mat):
+            side_panel(s*.978,[(u if s>0 else 11.09-u,z) for u,z in points],mat)
+        _wing(cab_mark,5.29,1.219,.217,navy,teal)
+        _stencil(cab_mark,"417",5.55,1.283,.081,navy)
         box(s*.939, 4.786, .594, .129, .385, .104, steel)
         box(s*.740, 6.244, .901, .314, .064, .196, headlamp)
         box(s*.953, 6.079, .968, .059, .113, .067, amber)
