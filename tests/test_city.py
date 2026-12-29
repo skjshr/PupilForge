@@ -237,6 +237,19 @@ class CityTests(unittest.TestCase):
                     patch_rgb=rgb[v-20:v+22,u-40:u+40]
                     self.assertGreater(patch_rgb[:,:39,2].max(),2.)
                     self.assertGreater(patch_rgb[:,41:,2].max(),2.)
+                    # Confirm that a local edit cannot alter any off-road
+                    # sample. Include the convex side mirror and mixed edges.
+                    for n in (24,98,185):
+                        with e.world.kernel.road_preview():
+                            e.world.render(n,640,spp=5)
+                        for probe in (None,'mirror'):
+                            opts=dict(spp=5,road=.71,look=(1.4,1.,1.,1.),road_pass=probe)
+                            full=e.world.render(n,640,**opts)
+                            with e.world.kernel.road_preview():
+                                replay=e.world.render(n,640,**opts)
+                            for expected,actual in zip(full,replay):
+                                np.testing.assert_array_equal(expected,actual)
+                    e.world.kernel.clear_road_previews()
                 # Check the final, ordered pixel stream without writing frames.
                 settings=controls({"road":.76,"ev":.06,"density":1.14})
                 if mode.startswith("boulevard"):

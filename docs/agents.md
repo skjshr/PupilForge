@@ -119,7 +119,13 @@ In a boulevard worker, hold the normal view and inspect the road beneath the car
 
 The last two rows use false colour. Pooling and the moving tyre wake are boulevard features. Exposure, haze, shadows and the lens can affect how the channels appear. The three light passes undergo the display transform separately, so their JPEG values will not add up to the normal view.
 
-Use `--road-pass` on the CLI or `engine.preview(..., road_pass="mirror")` in Python. Each pass traces a fresh view and leaves the normal preview cache alone. For the normal image omit the argument. A comparison records `baseline_road_pass` when either row is a diagnostic. The passes require a shaded 3D view with clear glass. Only `preview` accepts them.
+Use `--road-pass` on the CLI or `engine.preview(..., road_pass="mirror")` in Python. The normal preview and the diagnostic image remain separate. On the stock clear boulevard, a resident HIP worker can reuse the off-road samples described below. For the normal image omit the argument. A comparison records `baseline_road_pass` when either row is a diagnostic. The passes require a shaded 3D view with clear glass. Only `preview` accepts them.
+
+### Repeat a road adjustment
+
+Keep the same one to three distinct frames and the same resolution on the clear boulevard. Change `road`, `pavement` or `road_pass`. On HIP, each pixel that saw asphalt in at least one sample is traced again in full, including the road visible in the side mirror. The sensor processes the whole image so changes to nearby glare remain visible. Other scene controls, camera changes and sample counts invalidate the corresponding entries. This optimization is automatic in fast and full previews. It uses up to 100.9 MiB of GPU memory and writes no images to disk.
+
+Switching the glass releases the saved views. Hot reloading a modified shader disables this reuse for the rest of the engine session because a custom program can use the pavement controls in other materials. Wet, clay, motion, export and native CPU paths use their ordinary rendering code. [Measured preview times](benchmark.md#city24--revising-wet-pavement) include the sensor and contact sheet.
 
 ### Switch windshields
 

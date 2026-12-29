@@ -2,6 +2,25 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City24 · wet pavement and car reflections
+
+![Three crops from the clear-glass movie at frames 63, 86 and 192. The bank logo appears in a water-filled rut as the sedan overtakes.](city24.jpg)
+
+Use a current source checkout. Rebuild the optional native library from the same checkout. The tagged 0.21.0 wheel renders [City23](#commercial-district--city23).
+
+The commercial district now has 531,478 triangles. Look at the road in frame 63. Parts of the bank and clock signs appear in the pooled water while narrow drainage channels and exposed stone break up the reflection. At frames 86–98, the sedan's clearcoat reflects illuminated walls and guardrails. Two customers shelter at the bakery. Other figures sit at a café table. The pedestrians are posed models. Their changing sightlines come from the moving camera.
+
+These settings reproduce the portrait shots on HIP. From a POSIX shell, choose an output folder on a drive with enough space. The example assumes a local directory called `out`.
+
+```sh
+city24='{"lens":1.043,"ev":0.025,"density":1.32,"road":0.88,"pavement":0.92,"glazing":1.09,"cabin":0.75,"clearcoat":1.19}'
+python run.py --backend hip --city boulevard preview --frames 63 98 192 --quality full --values "$city24" --out inspection.jpg
+python run.py --backend hip --city boulevard export --height 1920 --frames 192 --samples 32 --values "$city24" --output-dir out
+python run.py --backend hip --city boulevard-wet export --height 1920 --frames 192 --samples 32 --values "$city24" --output-dir out
+```
+
+Each movie runs for eight seconds at 24 fps without audio. For interactive material changes, keep a Python engine or [MCP session](agents.md#inspect-the-road) open. Each CLI invocation starts a fresh process.
+
 ## Commercial district · City23
 
 On a left bend of radius 248 m the driver checks the right mirror. A sedan approaches on the right, indicates left and cuts in. The traffic ahead brakes. The sedan starts braking at 4.80 s and the driver responds at 6.05 s. At frame 192 the modeled hood is about half a metre from the sedan. When the belt takes the load, the view dips and rebounds. The driver checks the adjacent taxi and turns back toward the stop lamps. The shot ends before contact.

@@ -122,7 +122,9 @@ def _flare(radiance,depth,cam):
     ghost[:,-edge:]*=ramp[None,::-1,None]
     ghost=cv.warpAffine(ghost,np.float32([[-.72,0,.86*gw],[0,-.72,.86*gh]]),(gw,gh))
     ghost=cv.GaussianBlur(ghost,(0,0),max(.65,h*.00143),borderType=cv.BORDER_CONSTANT)
-    cv.multiply(ghost,(.00072,.00258,.00199),dst=ghost)
+    # Keep the reflected point source faint enough to retain dashboard blacks.
+    tint=(.00041,.00103,.00087) if len(cam)>18 and cam[18]<0 else (.00072,.00258,.00199)
+    cv.multiply(ghost,tint,dst=ghost)
     return streak,oblique,ghost
 
 
@@ -130,19 +132,20 @@ def _scatter(radiance,depth,cam):
     h,w=radiance.shape[:2]
     # Compute the three scales independently, then sum in the original order.
     # Reuse the broadest halo as scratch for each upsampled flare.
+    boulevard=len(cam)>18 and cam[18]<0
     with ThreadPoolExecutor(max_workers=2) as pool:
         flare=pool.submit(_flare,radiance,depth,cam)
         middle=pool.submit(blur,radiance,h*.007)
         bleed=blur(radiance,h*.00165)
-        cv.addWeighted(bleed,.18,middle.result(),.103,0,dst=bleed)
+        cv.addWeighted(bleed,.163 if boulevard else .18,middle.result(),.081 if boulevard else .103,0,dst=bleed)
         del middle
         scratch=blur(radiance,h*.040)
-        cv.addWeighted(bleed,1.,scratch,.096,0,dst=bleed)
+        cv.addWeighted(bleed,1.,scratch,.067 if boulevard else .096,0,dst=bleed)
         streak,oblique,ghost=flare.result()
     cv.resize(streak,(w,h),dst=scratch)
-    cv.addWeighted(bleed,1.,scratch,.010,0,dst=bleed)
+    cv.addWeighted(bleed,1.,scratch,.018 if boulevard else .010,0,dst=bleed)
     cv.resize(oblique,(w,h),dst=scratch)
-    cv.addWeighted(bleed,1.,scratch,.033 if len(cam)>18 and cam[18]<0 else .036,0,dst=bleed)
+    cv.addWeighted(bleed,1.,scratch,.033 if boulevard else .036,0,dst=bleed)
     cv.resize(ghost,(w,h),dst=scratch)
     cv.add(bleed,scratch,dst=bleed)
     return bleed
@@ -163,7 +166,7 @@ def atmos(rgb,z,cam,wet=True):
     haze=np.minimum(z,220)
     # Keep the background sky luminous, but preserve silhouettes in
     # front of it. A nearby shop window only lights a short air column.
-    haze*=-.00535 if len(cam)>18 and cam[18]<0 else -.00875
+    haze*=-.0039 if len(cam)>18 and cam[18]<0 else -.00875
     np.exp(haze,out=haze)
     np.subtract(1,haze,out=haze)
     haze*=np.clip((z-1.6)/8,0,1)
@@ -185,7 +188,7 @@ def atmos(rgb,z,cam,wet=True):
         cv.transform(remote,np.float32([[.52,.25,.13],[.13,.62,.16],[.12,.24,.39]]),dst=remote)
         np.minimum(remote,.221,out=remote)
         cv.multiply(remote,(.169,.202,.263),dst=remote)
-        cv.add(remote,(.044,.037,.033),dst=remote)
+        cv.add(remote,(.038,.034,.029),dst=remote)
         # A neighbouring wall sees the coloured forward scatter from bright
         # signs through almost the same air column. Preserve that distribution
         # in linear radiance before exposure and the camera glare response.
@@ -193,7 +196,7 @@ def atmos(rgb,z,cam,wet=True):
         np.maximum(excess,0.,out=excess)
         cloud=cv.GaussianBlur(excess,(0,0),max(1.2,h*.00197),borderType=cv.BORDER_CONSTANT)
         cv.addWeighted(cloud,.58,cv.GaussianBlur(excess,(0,0),max(3.,h*.0053),borderType=cv.BORDER_CONSTANT),.42,0,dst=cloud)
-        cv.multiply(cloud,(.55,.62,.82),dst=cloud)
+        cv.multiply(cloud,(.59,.67,1.07),dst=cloud)
         cv.add(remote,cloud,dst=remote)
     elev*=-.98
     elev+=.91

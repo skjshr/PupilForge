@@ -1,4 +1,6 @@
 """Minimal HIPRTC driver. Reuse installed Windows ROCm SDK from system Python."""
+from collections import OrderedDict
+from contextlib import contextmanager
 import ctypes as ct
 from functools import lru_cache
 import os
@@ -28,6 +30,10 @@ hip = ct.CDLL(str(bin_dir/"amdhip64_7.dll"))
 rtc = ct.CDLL(str(next(bin_dir.glob("hiprtc0*.dll"))))
 Ptr = ct.c_void_p
 Int = ct.c_int
+
+# A float4 sum and a one-byte asphalt mask per pixel, up to one proof sheet.
+_ROAD_FRAMES = 3
+_ROAD_BYTES = _ROAD_FRAMES * 1920 * 1080 * 17
 
 def check(code):
     if code:
@@ -102,15 +108,22 @@ class Kernel:
             raise RuntimeError("Expected RX 9070 XT at device 0, use --backend cpu")
         source=bytes(source)
         self._city_camera = name == b"metropolis"
+        self._road_supported=False
+        self._road_active=False
+        self._road_frames=OrderedDict()
         self._clay_source=None
         self._clay_module,self._clay_fn=Ptr(),Ptr()
-        if name==b"metropolis" and b"PF_LIT_ONLY" in source and b"PF_CLAY_ONLY" in source:
+        if self._city_camera and b"PF_LIT_ONLY" in source and b"PF_CLAY_ONLY" in source:
             # Freeze both programs at the same revision, including during a hot swap.
             self._clay_source=b"#define PF_CLAY_ONLY 1\n#line 1\n"+source
+            self._road_supported=b"PF_ROAD_PREVIEW" in source
+            if self._road_supported:
+                source=b"#define PF_ROAD_PREVIEW 1\n"+source
             source=b"#define PF_LIT_ONLY 1\n#line 1\n"+source
         self.module,self.fn=_load_module(source,name)
 
     def close(self):
+        self.clear_road_previews()
         if self._clay_module:
             check(hip.hipModuleUnload(self._clay_module))
             self._clay_module,self._clay_fn=Ptr(),Ptr()
@@ -118,6 +131,25 @@ class Kernel:
             check(hip.hipModuleUnload(self.module))
             self.module,self.fn=Ptr(),Ptr()
         self._clay_source=None
+
+    @contextmanager
+    def road_preview(self):
+        """Reuse non-road samples across previews of deterministic city poses.
+
+        Only road, pavement and road_pass may vary without a full trace.
+        Clear the saved poses after any edit to resident geometry or textures.
+        """
+        previous=self._road_active
+        self._road_active=self._road_supported
+        try:
+            yield self
+        finally:
+            self._road_active=previous
+
+    def clear_road_previews(self):
+        while self._road_frames:
+            ptr,_=self._road_frames.popitem()[1]
+            check(hip.hipFree(ptr))
 
     def _function(self,entry,camera):
         if not self.module:
@@ -166,16 +198,64 @@ class Kernel:
         rows = np.zeros((samples,(cam.size+7)//8*8),dtype=np.float32)
         rows[:,:cam.size] = cam
         rows[:,21] = np.arange(samples,dtype=np.float32)
+        if self._road_active and cam.size==67 and cam[25]<0 and not cam[23]:
+            size=image.shape[0]*image.shape[1]*17
+            if size<=_ROAD_BYTES:
+                return self._road_trace(image,inputs[:-1],rows,size)
+        if self._road_supported and cam[17] in (1,2):
+            rows[:,17]=0
         return self._launch(image,(*inputs[:-1],rows),None,None,rows)
 
-    def _launch(self, image, inputs, entry, groups, rows=None):
+    def _road_trace(self,image,inputs,rows,size):
+        # The frame time also determines the steering grip. Static meshes
+        # and atlas stay resident, object transforms and lights are per-pose.
+        pose=rows[0].copy()
+        pose[[16,24,63]]=0
+        key=(len(rows),pose.tobytes(),*(x if isinstance(x,Resident) else
+             np.ascontiguousarray(x,np.float32).tobytes() for x in inputs))
+        frames=self._road_frames
+        saved=frames.pop(key,None)
+        if saved is None:
+            while len(frames)>=_ROAD_FRAMES or size+sum(n for _,n in frames.values())>_ROAD_BYTES:
+                old,_=frames.popitem(last=False)[1]
+                check(hip.hipFree(old))
+            ptr=Ptr()
+            check(hip.hipMalloc(ct.byref(ptr),ct.c_size_t(size)))
+            rows[:,17]=1
+        else:
+            ptr,_=saved
+            rows[:,17]=2
+        try:
+            result=self._launch(image,(*inputs,rows),None,None,rows,output=ptr)
+            frames[key]=(ptr,size)
+            return result
+        except BaseException:
+            # A partially overwritten sum must never serve another preview.
+            hip.hipFree(ptr)
+            raise
+
+    def _launch(self, image, inputs, entry, groups, rows=None, *, output=None):
         h,w = image.shape[:2]
         arrays = [x if isinstance(x,Resident) else np.ascontiguousarray(x,np.float32) for x in (image,*inputs)]
         fn=self._function(entry,arrays[-1])
+        if self._road_supported and rows is None and fn.value==self.fn.value:
+            # Direct run() has no storage after the float4 output. Never
+            # interpret a caller's camera as a request to read or write a mask.
+            camera=arrays[-1]
+            if isinstance(camera,Resident):
+                host=np.empty(camera.nbytes//4,np.float32)
+                check(hip.hipMemcpy(Ptr(host.ctypes.data),camera.ptr,ct.c_size_t(camera.nbytes),2))
+                camera=host
+            if camera.flat[17] in (1,2):
+                arrays[-1]=camera.copy()
+                arrays[-1].flat[17]=0
         mem = []
         allocated = []
         try:
             for i,x in enumerate(arrays):
+                if i==0 and output is not None:
+                    mem.append(output)
+                    continue
                 if isinstance(x,Resident):
                     mem.append(x.ptr)
                     continue

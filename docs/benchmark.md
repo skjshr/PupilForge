@@ -1,5 +1,18 @@
 # What was measured
 
+## City24 · revising wet pavement
+
+The interactive task here is to adjust the road in a clear-glass shot, then check the result at three times. An RX 9070 XT on Windows rendered frames 24, 98 and 185 at 1080 × 1920, with 16 samples per pixel. Both paths used the same compiled program. Each measurement covers the local preview call, including tracing, transfer, the camera response and assembly of the contact sheet. It excludes startup, compression, file I/O and MCP transport.
+
+| Three-frame sheet | Median of seven requests |
+|---|---:|
+| Full scene traced again | 1179 ms |
+| Reuse pixels where all samples missed the pavement | 675 ms |
+
+One initial sheet took 1244 ms with the scene and program already loaded. The seven subsequent requests alternated which path ran first. They changed `road`, `pavement`, both controls together, or requested the `mirror` road pass. The ordinary full-image cache was cleared between calls to isolate the GPU reuse. Every output byte matched its full-trace counterpart. A separate HIP test compares the linear colour and depth planes before the camera response. Recompiling a shader can still change floating-point rounding across versions.
+
+These results apply to repeated edits of the same views. A fresh view must trace all samples. A moving sequence also traces the full scene. This optimization uses up to 100.9 MiB of extra device memory and no frame files.
+
 ## City23 in 0.21
 
 On the Windows RX 9070 XT system below, the 1080 × 1920 clear clip took 114.01 s to trace, develop, encode, decode for validation and hash. The previous development take City22 took 141.81 s at the same resolution and 32 scene samples per pixel. Both were single runs with concurrent local testing, excluding engine startup. The two takes have different art and lighting. No image sequence was written.

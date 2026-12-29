@@ -88,6 +88,44 @@ class VariantTests(unittest.TestCase):
         self.assertEqual(self.launched[-1],40)
         self.assertTrue(self.loaded[-1].endswith(source))
 
+    def test_road_preview_reuses_storage_only_for_matching_pose(self):
+        kernel=self.kernel(self.source)
+        self.assertTrue(any(b"#define PF_ROAD_PREVIEW" in s for s in self.loaded))
+        cam=np.zeros(67,"f")
+        cam[:2]=5,4
+        cam[25]=-248
+        cam[17]=.00117
+        captured=[]
+        original=kernel._launch
+
+        def launch(*args,**kwargs):
+            rows=args[1][-1]
+            captured.append(tuple(rows[:,17]))
+            return original(*args,**kwargs)
+
+        def trace():
+            kernel.accumulate(self.image,cam,samples=2)
+
+        with patch.object(kernel,"_launch",side_effect=launch):
+            with kernel.road_preview():
+                trace()
+                cam[[16,24,63]]=[2,.7,.9]
+                trace()
+                for i in (1,2,3,0):
+                    cam[2]=i
+                    trace()
+                # No partial sum should survive a dispatch error.
+                with patch.object(self.hip,"hipDeviceSynchronize",return_value=5):
+                    with self.assertRaisesRegex(RuntimeError,"HIP status 5"):
+                        trace()
+                trace()
+            cam[17]=2
+            trace()
+            self.assertEqual(cam[17],2)
+        self.assertEqual(captured,[(x,x) for x in (1,2,1,1,1,1,2,1,0)])
+        kernel.clear_road_previews()
+        self.assertFalse(kernel._road_frames)
+
     def test_failed_clay_load_can_retry_without_displacing_lit(self):
         kernel=self.kernel(self.source)
         self.cam[23]=1

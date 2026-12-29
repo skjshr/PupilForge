@@ -1935,12 +1935,24 @@ def build(m):
     def seated(f,x,d,z,turn,coat):
         f.box(x,d,z+.455,.464,.462,.131,rosewood)
         f.box(x-.197*turn,d,z+.779,.094,.47,.634,bronze)
+        # One guest leans over a teacup. The other sits back, a hand
+        # propped against one cheek. Break the previous mirrored outline.
+        dx=.097 if turn>0 else .029
         for s in (-1,1):
             f.box(x+.167*s,d,z+.214,.046,.374,.432,steel)
-            m.tube(f.at(x,d+.146*s,z+1.016),f.at(x+.281*turn,d+.17*s,z+.792),
-                   .063,coat,5)
-        m.ball(f.at(x,d,z+.818),(.163,.197,.348),coat,7,4)
-        m.ball(f.at(x+.079*turn,d,z+1.216),(.117,.109,.153),charcoal,7,4)
+            elbow=f.at(x+.184*turn,d+.157*s,z+.803)
+            wrist=f.at(x+.326*turn,d+.12*s,z+.891)
+            if turn<0:
+                elbow=f.at(x-.241,d+.144*s,z+.806)
+                wrist=f.at(x-.116,d+.081*s,z+1.137) if s>0 else f.at(x-.12,d-.111,z+.575)
+            m.tube(f.at(x+dx,d+.134*s,z+1.019),elbow,.066,coat,6)
+            m.tube(elbow,wrist,.049,coat,5)
+        m.ball(f.at(x+dx*.45,d,z+.802),(.159,.184,.333),coat,9,6)
+        m.ball(f.at(x+dx,d,z+1.117),(.082,.076,.127),complexion,7,4)
+        m.ball(f.at(x+dx*1.25+.049*turn,d,z+1.237),(.113,.109,.149),complexion,8,5)
+        m.ball(f.at(x+dx*1.2,d,z+1.297),(.114,.119,.121),charcoal,8,4)
+        if turn<0:
+            m.ball(f.at(x+.103,d,z+1.255),(.086,.101,.101),charcoal,7,4)
     hotel.box(-4.157,1.317,6.997,2.322,.077,1.747,paper)
     hotel.box(-4.167,1.81,6.521,.809,.613,.098,rosewood)
     hotel.box(-4.167,1.81,6.132,.114,.359,.699,brass)
@@ -2070,3 +2082,198 @@ def build(m):
     western.box(.147,1.412,22.032,2.722,.157,1.688,paper)
     western.box(.147,1.589,21.483,2.943,.699,.893,bronze)
     hanging_light(western,.24,1.654,23.433,.391,.427,lantern)
+
+    # The bakery opens onto a narrow arcade. Its paving continues
+    # past the bronze returns of the two adjoining shop windows.
+    walk=.617
+    wet_tile=m.mat((.188,.175,.154),.179,.21)
+    raincoat=m.mat((.105,.177,.177),.318,.18)
+    ink=m.mat((.026,.034,.052),.223,.14)
+    hotel.box(-1.118,3.617,walk-.179,10.102,1.927,.358,wet_tile)
+    hotel.box(-1.118,4.545,walk-.072,10.113,.144,.138,zinc)
+    for i in range(11):
+        hotel.box(-5.788+i*.929,3.646,walk+.003,.023,1.754,.009,mill)
+
+    # Cross sections stand in the local street plane. Taper the hem
+    # and shoulders independently so the silhouettes work in profile.
+    def profile(f,x,d,z,rings,finish,sides=10):
+        previous=None
+        for height,dx,width,depth in rings:
+            ring=[f.at(x+dx+width*cos(2*pi*i/sides),d+depth*sin(2*pi*i/sides),
+                       z+height) for i in range(sides)]
+            if previous:
+                for i in range(sides):
+                    m.quad(previous[i-1],ring[i-1],ring[i],previous[i],finish)
+            previous=ring
+
+    def passer(x,d,z,turn,coat,h,step):
+        # Weight over the forward foot, free knee bent. A bag in
+        # the near hand can be distinguished from the coat hem.
+        def p(u,v,a):
+            return hotel.at(x+turn*u,d+v,z+h*a)
+        for s in (-1,1):
+            foot=step*s
+            knee=p(.087+.38*foot,.104*s,.255+(s<0)*.025)
+            m.tube(p(-.018,.079*s,.49),knee,.084,ink,7)
+            m.tube(knee,p(foot,.118*s,.056),.065,charcoal,7)
+            m.ball(p(foot+.052,.117*s,.042),(.139,.067,.069),black,8,4)
+        profile(hotel,x,d,z,[(h*a,turn*u,w,r) for a,u,w,r in (
+            (.396,-.044,.201,.204),(.54,0,.166,.191),(.67,.018,.153,.179),
+            (.777,.043,.14,.219),(.81,.047,.113,.196),(.832,.059,.071,.079))],coat)
+        m.tube(p(.056,0,.807),p(.093,0,.894),.079,complexion,7)
+        m.ball(p(.106,0,.914),(.116,.094,.143),complexion,9,6)
+        m.ball(p(.079,0,.948),(.124,.11,.117),charcoal,9,6)
+        for s in (-1,1):
+            elbow=p(.002 if s>0 else .124,s*.203,.627)
+            wrist=p(.12 if s>0 else .31,s*.149,.498 if s>0 else .706)
+            m.tube(p(.023,s*.173,.777),elbow,.074,coat,7)
+            m.tube(elbow,wrist,.059,coat,7)
+            m.ball(wrist,(.059,.051,.067),complexion,7,4)
+        for u in (.059,.181):
+            m.tube(p(.12,.149,.498),p(u,.195,.415),.014,bronze,5)
+        hotel.box(x+.121*turn,d+.207,z+.319*h,.301,.123,.203*h,reed)
+        hotel.box(x+.121*turn,d+.273,z+.314*h,.148,.018,.054,mill)
+
+    # The nearest pedestrian has just reached the covered part of
+    # the pavement. Each rib bows down to a separate scalloped tip.
+    passer(-2.897,3.548,walk,1,ink,1.698,.264)
+    passer(-1.908,3.086,walk,-1,raincoat,1.584,.112)
+    def umbrella(f,x,d,z):
+        m.tube(f.at(x,d,z-1.067),f.at(x,d,z+.079),.016,steel,6)
+        cap=f.at(x,d,z)
+        def canopy(i,rise,r):
+            a=2*pi*i/32
+            return f.at(x+r*cos(a),d+r*sin(a),z+rise-.081*r*cos(a))
+        for i in range(32):
+            inner=canopy(i,-.112,.426)
+            outer=canopy(i,-.326+.036*sin(pi*(i%4)/4),.723)
+            j=i+1
+            mid=canopy(j,-.112,.426)
+            end=canopy(j,-.326+.036*sin(pi*(j%4)/4),.723)
+            m.tri(cap,inner,mid,ink)
+            m.quad(inner,outer,end,mid,ink if (i//4)%3 else dark)
+            if i%4==0:
+                m.tube(inner,outer,.009,steel,4)
+            m.tube(outer,end,.008,wet_tile,4)
+    umbrella(hotel,-2.587,3.398,walk+2.048)
+    # More of the counter becomes visible as the car passes. Short
+    # rows of bread on a tiered display and a half drawn outer screen.
+    for x,w,h in ((-4.664,1.596,1.144),(-2.806,1.629,.489),(-.931,1.538,.818)):
+        hotel.box(x,2.671,1.179,w,.149,1.03,rosewood)
+        hotel.box(x,2.733,1.595,w,.127,.072,brass)
+        hotel.box(x,2.648,3.668-h*.5,w,.134,h,bottle)
+        hotel.box(x,2.736,3.681-h,w,.126,.063,copper)
+        for j in range(5):
+            hotel.box(x+(j-2)*.318,2.755,1.137,.044,.039,.797,bronze)
+    for j in range(3):
+        z=1.824+.285*j
+        hotel.box(-2.729,2.555,z,1.493,.281,.049,reed)
+        for i in range(4 if j<2 else 2):
+            x=-3.196+.311*i
+            m.ball(hotel.at(x,2.583,z+.098),(.138,.087,.082),
+                   carton if (i+j)%3 else packing,7,4)
+    for u in (-3.391,-2.393):
+        hotel.box(u,2.698,2.276,.226,.036,.124,milk)
+    for x in (-4.413,-2.376):
+        hanging_light(hotel,x,2.982,3.806,.23,.202,lantern)
+        hotel.box(x,2.723,3.838,.054,.616,.041,brass)
+
+    # A wall-backed cabinet behind the occupied tea room. Change
+    # the silhouette at the edge of the blind with a row of tins.
+    hotel.box(-4.244,1.368,7.419,2.193,.108,.619,rosewood)
+    hotel.box(-4.241,1.511,7.256,2.194,.222,.089,reed)
+    hotel.box(-4.252,1.562,7.697,2.171,.172,.079,strip)
+    for i in (0,1,2,4,5,6,7):
+        x=-5.146+.224*i
+        h=.182+.108*(i%3==1)
+        hotel.box(x,1.482,7.28+h*.5,.168,.189,h,reed if i%3 else bottle)
+        hotel.box(x,1.484,7.287+h,.171,.19,.042,brass)
+    for x in (-4.972,-3.124):
+        hotel.box(x,2.294,7.644,.147,.091,.526,velvet)
+    # A strip of light caught on the edge of an opened service window.
+    hotel.box(-1.213,2.077,6.907,.069,.146,2.173,nickel)
+    hotel.box(-.703,1.802,6.995,1.047,.142,1.887,tinted)
+
+    # Between the rotating door and the curved shop corner the occupied
+    # window is one bay deep. Brass hangers in front of a lit fabric wall
+    # give separate highlights when the car passes the edge of the atrium.
+    watch.box(-4.402,1.192,7.601,2.541,.108,2.832,rosewood)
+    watch.panel(-4.507,1.266,7.627,2.152,2.256,paper)
+    watch.box(-4.489,1.526,6.613,2.341,.687,.252,onyx)
+    watch.box(-4.49,1.868,6.706,2.346,.047,.034,nickel)
+    watch.box(-4.484,1.482,8.924,2.377,.673,.236,mill)
+    watch.box(-4.484,1.769,8.773,2.208,.108,.073,strip)
+    m.tube(watch.at(-5.563,1.532,8.493),watch.at(-3.451,1.532,8.493),.033,brass,7)
+    for u in (-5.488,-3.512):
+        watch.box(u,1.532,8.673,.034,.037,.376,brass)
+    for i,finish in enumerate((bottle,jacket,garnet,silk,bronze)):
+        x=-5.317+i*.21
+        hanger=watch.at(x,1.531,8.417)
+        m.tube(hanger,watch.at(x,1.531,8.528),.013,brass,4)
+        for sign in (-1,1):
+            m.tube(hanger,watch.at(x+.041*sign,1.531+.212*sign,8.261),.018,brass,4)
+        profile(watch,x,1.535,7.026+.043*i,
+                [(0,-.012,.091,.212),(.681,.009,.077,.169),
+                 (1.225-.043*i,.018,.105,.23),(1.318-.043*i,0,.066,.073)],finish,8)
+    watch.box(-3.801,1.596,6.889,.519,.424,.277,brass)
+    watch.box(-3.811,1.596,7.156,.427,.259,.232,garnet)
+    for side in (-1,1):
+        angle(watch,(-3.811+.14*side,1.599,7.268),(-3.811,1.599,7.441),.032,bronze)
+    # The service bay next door is mostly closed. One narrow light is on
+    # above the access door, with a dark return separating it from retail.
+    watch.box(-4.924,1.637,3.104,1.664,.277,5.204,steel)
+    watch.box(-4.874,1.796,2.604,1.294,.149,3.529,dark)
+    watch.box(-4.879,1.934,4.551,1.521,.363,.144,zinc)
+    watch.box(-4.819,1.951,4.453,.706,.181,.082,milk)
+    watch.box(-4.833,1.893,3.279,.728,.071,.616,tinted)
+    for j in range(7):
+        watch.box(-4.912,1.834,4.812+.148*j,1.33,.134,.073,mill)
+    for x in (-5.578,-5.417):
+        angle(watch,(x,1.828,.7),(x,1.828,5.822),.067,oxide)
+        angle(watch,(x,1.828,5.822),(x+.469,1.833,6.283),.076,zinc)
+
+    # Wet service ledge on the west return. The AC cabinet and the
+    # screen share a steel shelf, with a riser behind the outside rail.
+    wing=returning
+    wing.box(.218,1.224,4.513,3.639,1.196,.167,zinc)
+    wing.box(.219,1.819,4.468,3.724,.106,.236,mill)
+    for u in (-1.132,.117,1.613):
+        angle(wing,(u,.514,3.688),(u,1.671,4.468),.121,steel)
+        wing.box(u,1.842,5.124,.062,.078,1.189,steel)
+    for z in (4.912,5.658):
+        wing.box(.214,1.851,z,3.692,.084,.079,steel)
+    for x,ht in ((-.842,1.237),(.706,1.038)):
+        wing.box(x,1.201,4.587+ht*.5,1.347,.609,ht,stone)
+        wing.box(x,1.204,4.613+ht,1.399,.643,.088,zinc)
+        wing.box(x+.512,1.523,4.912,.226,.041,.171,mill)
+        a=x-.126
+        z=4.611+ht*.5
+        m.tube(wing.at(a,1.504,z),wing.at(a,1.539,z),.456,dark,14)
+        m.tube(wing.at(a,1.534,z),wing.at(a,1.552,z),.101,steel,9)
+        for j in range(-4,5):
+            half=(.431**2-(j*.091)**2)**.5
+            wing.box(a,1.56,z+j*.091,half*2,.038,.023,zinc)
+        service_loop(wing,(x+.58,1.303,5.071),(x+.733,.783,4.783),.283)
+    for x in (1.664,1.846):
+        angle(wing,(x,1.095,4.414),(x,1.095,9.481),.093,zinc)
+        angle(wing,(x,1.095,9.481),(x,.616,9.737),.087,steel)
+    # The corner window is still open. Light from the street picks out
+    # the return of the glass fins next to a pair of lowered shades.
+    wing.box(3.659,.916,7.928,3.38,.207,2.919,bronze)
+    wing.panel(3.609,1.045,7.962,3.044,2.59,milk)
+    wing.box(3.677,1.472,6.704,3.48,1.179,.355,dark)
+    wing.box(3.678,1.447,9.36,3.51,1.278,.226,bronze)
+    wing.box(3.678,2.056,9.245,3.308,.117,.058,nickel)
+    for x in (2.412,3.916):
+        hanging_light(wing,x,1.743,9.224,.184,.291,cream)
+    wing.box(3.114,1.766,7.376,2.23,.428,.933,rosewood)
+    wing.box(3.114,1.753,7.856,2.326,.509,.069,brass)
+    wing.box(3.162,2.006,7.798,2.189,.051,.051,strip)
+    visitor(wing,3.297,1.292,6.886,1,jacket,1.68)
+    for u,d in ((4.469,1.659),(5.074,.932)):
+        wing.box(u,1.858,9.212-d*.5,.581,.116,d,bottle)
+        wing.box(u,1.871,9.212-d,.618,.163,.072,zinc)
+    for u in (2.063,2.794,4.119,5.377):
+        wing.box(u,2.068,8.043,.074,.094,2.43,nickel)
+    for j in range(5):
+        wing.box(2.263+j*.131,1.728,7.945,.091,.222,.109,carton if j%2 else milk)

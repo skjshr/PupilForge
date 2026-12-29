@@ -138,6 +138,10 @@ class Engine:
         self.device_bases=OrderedDict()
         self.anchor=None
         self._full_proof=None
+        # Only this stock street program confines the pavement controls to
+        # shading after visibility. A replacement shader can change that rule.
+        self._use_road_cache=bool(self.backend=='hip' and self.intro_frames and
+                                  hasattr(type(self.world.kernel),'road_preview'))
         domain=np.exp2(np.linspace(-14,6,33,dtype='f'))
         self.lut=optics.curve(np.stack(np.meshgrid(domain,domain,domain,indexing='ij'),axis=-1)).ravel()
         self.glass_modes={}
@@ -201,6 +205,8 @@ class Engine:
             raise ValueError('Revision changed. Preview again.')
         if self.scene==target:
             return False
+        if self._use_road_cache:
+            self.world.kernel.clear_road_previews()
         self._clear_render_cache()
         self.world.wet=glass=='wet'
         self.scene=target
@@ -239,6 +245,7 @@ class Engine:
             probe.kernel.close()
             raise
         self.world.kernel=probe.kernel
+        self._use_road_cache=False
         self._revisions=revisions
         self.revision=revision
         self._clear_render_cache()
@@ -493,6 +500,16 @@ class Engine:
                 road_pass=None):
         start=perf_counter()
         frames=self._preview_frames(frames,quality,crop)
+        args=(frames,values,quality,hold,compare,crop,clay,road_pass,start)
+        # A longer sequence would evict its own first frame on every pass.
+        # Writes stay on the render thread, even with parallel sensor work.
+        if (self._use_road_cache and self.clear_city and not clay and
+                quality!='motion' and len(set(frames))<=3):
+            with self.world.kernel.road_preview():
+                return self._preview(*args)
+        return self._preview(*args)
+
+    def _preview(self,frames,values,quality,hold,compare,crop,clay,road_pass,start):
         if any(type(flag) is not bool for flag in (hold,compare,clay)):
             raise ValueError('Invalid preview options')
         if clay and self.world is None:
