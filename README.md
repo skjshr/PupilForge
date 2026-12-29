@@ -8,9 +8,9 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 A sedan passes on the right, signals left and crosses into your lane. Look for the amber blink in the water, then follow the queue braking under the flyover. The camera, traffic and buildings are 3D. The road is an analytic surface. Both city scenes work without the sample dashcam file.
 
-[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.8.0/City09-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.8.0/City09-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.8.0/City09-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city09)
+[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.9.0/City10-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.9.0/City10-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.9.0/City10-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city10)
 
-The camera passes a lit lobby behind metal fins. Watch the signs move across the ruts and standing water, then look through the rear window of the braking car. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
+In City10, each rear tyre cuts a track through the standing water as the car changes lanes. Light from the brake lamps scatters through spray. Look through the rear glass as the headlights reach the boot lid. [Compare City09](https://github.com/skjshr/PupilForge/releases/tag/v0.8.0). [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
 
 The two portrait clips are silent, 1080 × 1920, 24 fps, six seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for clear glass.
 

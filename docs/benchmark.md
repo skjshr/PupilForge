@@ -1,10 +1,43 @@
 # What was measured
 
+## Commercial district in 0.9
+
+City10 packs 335,535 triangles. Windows 11, Ryzen 9 5900X, RX 9070 XT, ROCm 7 and CPython 3.12.9. These are local observations. A renderer on another machine, with different fonts or drivers, may give different results.
+
+| Task | Wall time |
+| --- | ---: |
+| Fresh process, from the first import to a ready HIP city engine | 15.41 s |
+| First three-frame preview in that engine | 147.64 ms |
+| Repeat those frames, median of three | 11.24 ms |
+| Rank 512 settings with prepared lighting data | 9.96 ms |
+| Optimize including preparation and validation | 1.55 s |
+| First full-resolution crop, frame 137 | 482.21 ms |
+| Pan on that same frame, median of 11 | 0.09 ms |
+| Pan and regrade without retracing, median of 11 | 49.80 ms |
+| Clear, 144 frames including encoding and verification | 41.13 s |
+| Rain and wipers, 144 frames including encoding and verification | 53.63 s |
+
+Run `pupilforge --backend hip --city boulevard benchmark --count 512` to measure previews and search. For crops follow the 0.4 method below with [the City10 settings](city.md#commercial-district--city10) and raise exposure from +0.505 to +0.605 EV. The exports use those City10 settings at 1080 × 1920, 24 fps. The wet export overlapped a CPU library build and a wheel check. The encoder receives raw frames through a pipe. The application writes no intermediate sequence. System and driver writes were not measured.
+
+### Static scene traversal
+
+The road and buildings now choose the median split axis with the smallest sum of child surface areas weighted by triangle count. On a development scene with 335,115 triangles, we compared the earlier longest-axis rule with this rule over all 15 levels. Both variants used identical triangles, lights, poses and shaders, warm GPU buffers and 16 samples per pixel. The timer covered `Motorway.render` for clear frames 19, 58 and 144 at height 1920, lens 1.159, road 1.04. Per-pair totals in ms, reversing order on even pairs:
+
+| Pair | Longest axis | Area weighted |
+| --- | ---: | ---: |
+| 1 | 1106.98 | 1008.83 |
+| 2 | 1126.93 | 1010.77 |
+| 3 | 1122.09 | 1009.52 |
+| 4 | 1109.80 | 1038.07 |
+| 5 | 1115.09 | 1187.25 |
+
+Median time for these three traces fell by 9.4%. The extra CPU build work took 590 ms. On HIP, CPU scene preparation now runs alongside shader compilation. Traversal order can change the winner at tied or nearly tied intersections. Across the three developed frames, 653 of 6,220,800 pixels changed, by at most four code values per channel. The table isolates the acceleration structure. Other scene and shader changes also affect total export time.
+
 ## Overlapping city passes in 0.8.1
 
 For wet city exports at heights of 1280 and 1920, the GPU can trace the next street view while one CPU worker prepares the current frame's atmosphere and glass inputs. HIP calls remain on the calling thread. The change keeps an additional street view in memory and requires no intermediate image files. It does not change clear glass, single frames or the 640-pixel preview.
 
-On the 0.8 machine below, a warm session traced City09 frames 1–10 at 1080 × 1920 into a SHA-256 sink without FFmpeg. The runs used the same engine and alternated the original 0.8.0 and revised `_stream_frames` functions in A/B/B/A order, in two sessions. The input was [the City09 wet preset](city.md#commercial-district--city09) with one warm-up render of frame 1 per session.
+On the 0.8 machine below, a warm session traced City09 frames 1–10 at 1080 × 1920 into a SHA-256 sink without FFmpeg. The runs used the same engine and alternated the original 0.8.0 and revised `_stream_frames` functions in A/B/B/A order, in two sessions. The input was [the City09 wet preset](https://github.com/skjshr/PupilForge/blob/v0.8.1/docs/city.md#commercial-district--city09) with one warm-up render of frame 1 per session.
 
 | Implementation | Session 1 (s) | Session 2 (s) | Median across six runs (s) |
 | --- | --- | --- | ---: |
@@ -29,7 +62,7 @@ City09 has 331,165 packed triangles. The following observations come from a Wind
 | Trace and encode 144 frames with clear glass | 54.95 s |
 | Trace and encode 144 frames with wet glass | 104.20 s |
 
-Use the [settings for City09](city.md#commercial-district--city09) for the last five rows. See the crop procedure under 0.4 below, starting the regrade at +0.455 EV. Panning reuses a rendered picture. Regrading reuses light transport. Changing the lens or geometry needs fresh traces. Both exports stream 1080 × 1920 RGB frames to FFmpeg. The clear export overlapped a native build and the wet export overlapped tests. The two releases use different geometry, optics and lighting, so their timings are not a controlled comparison. Neither disk endurance nor OS and driver cache writes were measured.
+Use the [settings for City09](https://github.com/skjshr/PupilForge/blob/v0.8.1/docs/city.md#commercial-district--city09) for the last five rows. See the crop procedure under 0.4 below, starting the regrade at +0.455 EV. Panning reuses a rendered picture. Regrading reuses light transport. Changing the lens or geometry needs fresh traces. Both exports stream 1080 × 1920 RGB frames to FFmpeg. The clear export overlapped a native build and the wet export overlapped tests. The two releases use different geometry, optics and lighting, so their timings are not a controlled comparison. Neither disk endurance nor OS and driver cache writes were measured.
 
 ### Shader iteration
 

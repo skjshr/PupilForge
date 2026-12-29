@@ -90,7 +90,9 @@ def atmos(rgb,z,cam,wet=True):
     _focus(rgb,smooth,road,k*.77,k*1.15,.39)
     del road
     haze=np.minimum(z,220)
-    haze*=-.00875
+    # Keep the background sky luminous, but preserve silhouettes in
+    # front of it. A nearby shop window only lights a short air column.
+    haze*=-.0062 if len(cam)>18 and cam[18]<0 else -.00875
     np.exp(haze,out=haze)
     np.subtract(1,haze,out=haze)
     haze*=np.clip((z-1.6)/8,0,1)
@@ -108,11 +110,11 @@ def atmos(rgb,z,cam,wet=True):
         reduced=cv.resize(rgb,(w//12,h//12),interpolation=cv.INTER_AREA)
         np.maximum(reduced,0,out=reduced)
         np.minimum(reduced,1.8,out=reduced)
-        remote=cv.GaussianBlur(reduced,(0,0),max(2.,h*.011))
+        remote=cv.GaussianBlur(reduced,(0,0),max(2.,h*.0045))
         cv.transform(remote,np.float32([[.52,.25,.13],[.13,.62,.16],[.12,.24,.39]]),dst=remote)
         np.minimum(remote,.221,out=remote)
-        cv.multiply(remote,(.354,.36,.337),dst=remote)
-        cv.add(remote,(.045,.043,.035),dst=remote)
+        cv.multiply(remote,(.284,.302,.321),dst=remote)
+        cv.add(remote,(.049,.049,.044),dst=remote)
     elev*=-.98
     elev+=.91
     np.clip(elev,.54,1.,out=elev)

@@ -1,5 +1,5 @@
 """Local 3D driving and wet windshield rendering for agents and people."""
-__version__ = "0.8.1"
+__version__ = "0.9.0"
 CITY_FRAMES = 144
 CITY_MODES = ("clear", "wet", "boulevard", "boulevard-wet")
 CLEAR_CITY_MODES = ("clear", "boulevard")

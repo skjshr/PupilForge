@@ -69,6 +69,46 @@ def _distance(t):
     return 3.62+dt*total/3.
 
 
+def rear_track(t, axle):
+    """Rear tyre centre history in road coordinates, every two metres.
+
+    Start at the actual rear axle. Walk backwards in time and resample by
+    chainage so a fixed point on the road keeps its mark as the car steers
+    and slows. Only the merging car crosses the established wheel paths.
+    """
+    from math import atan2, hypot
+
+    def contact(at, station):
+        lane, cross = _merge(at)
+        yaw = -2.27/RADIUS-cross/(_forward(at)*(1-lane/RADIUS))
+        x = lane-axle*sin(yaw)
+        y = axle*cos(yaw)
+        return station+RADIUS*atan2(-y,x-RADIUS), RADIUS+hypot(x-RADIUS,y)
+
+    station = _distance(t)
+    here, lateral = contact(t,station)
+    samples = [here,lateral,0.]
+    prev, start = here,t
+    forward = _forward(t)
+    goal = here-2
+    # Each 50 ms step covers at most 1.52 m in this shot. Two seconds
+    # covers the full 24 m even on the last frame under braking.
+    for _ in range(40):
+        last, left, end = prev,lateral,start
+        start -= .05
+        speed = _forward(start)
+        station -= (forward+4*_forward(start+.025)+speed)*(.05/6)
+        forward = speed
+        prev,lateral = contact(start,station)
+        if prev<=goal:
+            u = (last-goal)/(last-prev)
+            samples.extend((left+(lateral-left)*u,t-end+.05*u))
+            if len(samples)==27:
+                return samples
+            goal -= 2
+    raise ValueError("Wheel history outside the supported speed range")
+
+
 def indicator(t):
     age=t+1.212
     phase=age%.692

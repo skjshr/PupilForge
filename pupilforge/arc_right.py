@@ -167,13 +167,25 @@ def build(m):
                 if i in (0,4):
                     f.box(u,.784,low+1.521,w-.121,.349,2.876,dark)
                 elif i==1:
+                    # Display forms are supported by a plinth and narrow stem.
+                    # Line the recess in dark wood so the silhouettes are not
+                    # pasted onto a single uniformly lit sheet.
+                    f.box(u,.688,low+1.526,w-.141,.14,2.743,bronze)
+                    f.panel(u,.766,low+1.491,w-.362,2.566,panes[1])
                     for j in range(2):
-                        x=u+(.448 if j else -.34)
-                        f.box(x,d,low+.504,.594,.462,.632,porcelain)
-                        guest(x,d,1.884 if j else 1.68)
+                        x=u+(.569 if j else -.414)
+                        h=1.936 if j else 1.692
+                        f.box(x,d,low+.577,.677,.498,.786,porcelain)
+                        f.box(x,d,low+1.115,.072,.066,.534,steel)
+                        guest(x,d,h)
+                        f.box(x,d,low+h-.211,.476,.17,.143,steel if j else dark)
+                        f.box(x,d,low+2.698,.185,.148,.076,lamp)
                 elif i==2:
-                    f.box(u,.657,low+1.71,w*.78,.129,1.488,black)
-                    f.box(u,.758,low+1.685,w*.68,.076,1.273,cream)
+                    f.box(u,.691,low+1.571,w*.872,.129,2.479,black)
+                    f.box(u,.77,low+1.579,w*.78,.076,2.33,glass)
+                    for j in range(3):
+                        f.box(u,1.039,low+.831+j*.563,w*.726,.441,.061,steel)
+                        f.box(u,1.223,low+.888+j*.563,w*.68,.071,.038,strip)
                 else:
                     for j in range(3):
                         h=1.412-.297*j
@@ -321,8 +333,11 @@ def build(m):
     f,r=building(36.6,-12.3,21.2,24.,22.8,-.142,3,stone)
     restaurant(r,17.74,5.98)
     gallery(r,17.17,16.19,2)
-    display(r,7.82,3.,13.5,23,u=-3.6)
-    display(r,4.36,2.82,13.5,24,u=4.315)
+    # Set the light boxes proud of the spandrel, including the curvature
+    # of the road. The previous recessed mounting clipped their lettering.
+    display(r,7.82,3.,13.5,23,u=-3.6,out=1.263)
+    display(r,4.36,2.82,13.5,24,u=4.315,out=1.142)
+    old_front=r
 
     for i,(k,x,y,z,yaw,w,ratio) in enumerate(SCREENS):
         h=w/ratio
@@ -587,3 +602,94 @@ def build(m):
         west.box(-5.611,1.374,z+1.68,.112,.137,3.339,steel)
         west.box(-4.862,.797,z+2.329,.534,.138,.203,mint if floor==1 else cream)
     projecting(west,-3.552,10.31,1.074,5.479,31,.742,2.391,white)
+
+    # An older multi-tenant building on the immediate right. The original
+    # stair core and exterior risers remain visible beside newer shop fronts.
+    f=old_front
+    oxide=m.mat((.198,.122,.075),.651,.238)
+    terrazzo=m.mat((.281,.224,.173),.648,.085,kind=15)
+    soot=m.mat((.091,.086,.074),.722)
+    bottle=m.mat((.024,.078,.062),.377,.33,kind=16)
+    reed=m.mat((.362,.277,.185),.761,emit=(.057,.027,.009))
+
+    def patch(u,out,z,w,h,mat):
+        # Sheet details and recessed vents only need an outward face.
+        m.quad(f.at(u-w*.5,out,z-h*.5),f.at(u+w*.5,out,z-h*.5),
+               f.at(u+w*.5,out,z+h*.5),f.at(u-w*.5,out,z+h*.5),mat)
+
+    # Repaired tile stairwell, rain streaks and a ventilated overrun on
+    # the outer corner. All new elements stay behind the old sightline.
+    f.box(-10.374,.417,10.271,2.525,1.122,26.446,terrazzo)
+    f.box(-10.278,-1.199,24.813,2.936,4.332,3.597,dark)
+    f.box(-10.278,-1.199,26.659,3.113,4.471,.172,rim)
+    f.box(-9.533,-.32,27.912,.085,.085,2.547,black)
+    f.box(-9.533,-.32,29.226,.121,.121,.156,ruby)
+    patch(-10.368,.981,24.929,2.072,1.743,black)
+    for j in range(9):
+        patch(-10.368,.99,24.203+j*.176,2.061,.069,steel)
+    for j in range(7):
+        z=1.647+FLOOR*j
+        f.box(-10.112,1.005,z,1.533,.113,1.407,black)
+        patch(-10.112,1.068,z,1.405,1.273,office if j%3 else tinted)
+        patch(-10.36,1.076,z,.065,1.276,rim)
+        f.box(-10.112,1.122,z-.665,1.688,.329,.104,stone)
+        if j in (1,4,5):
+            patch(-10.09,1.082,z+.462,.649,.098,white if j==4 else strip)
+        for n in range(5):
+            u=-10.921+decor.random()*1.566
+            length=decor.uniform(.195,1.669)
+            width=decor.uniform(.027,.124)
+            a=z-.669
+            m.quad(f.at(u,.981,a),f.at(u+width,.981,a),
+                   f.at(u+width*.49,.981,a-length),f.at(u,.981,a-.33*length),
+                   oxide if n%2 else soot)
+    for u,radius,mat in ((-11.411,.081,oxide),(-11.131,.135,steel),(-9.267,.061,black)):
+        m.tube(f.at(u,1.145,-2.),f.at(u,1.145,23.735),radius,mat,6)
+        for j in range(6):
+            f.box(u,1.139,2.06+j*3.629,radius*2.39,radius*2.24,.083,rim)
+    projecting(f,-9.04,14.067,1.462,6.946,26,.468,1.934,ice)
+
+    # Close the open ends of the gallery and restore the depth of the
+    # original masonry returns. Service panels occupy the opposite end.
+    for s in (-1,1):
+        f.box(s*8.639,1.198,17.786,.239,1.927,3.279,terrazzo)
+        f.box(s*8.835,1.381,7.541,.19,2.117,3.254,bronze)
+        f.box(s*8.791,1.064,12.906,.168,1.621,7.039,dark)
+    f.box(9.847,.632,10.749,2.226,1.761,24.844,bottle)
+    f.box(9.847,.893,23.123,2.517,1.81,.224,steel)
+    for z in (3.868,7.383,14.413,20.789):
+        patch(9.702,1.516,z,1.492,1.896,black)
+        for j in range(8):
+            patch(9.702,1.529,z-.819+j*.225,1.505,.106,steel)
+    for x in (9.127,10.685):
+        f.box(x,1.555,11.392,.092,.091,23.122,nickel)
+    # Mounting frame, continuous maintenance rail, mixed awnings, canopy
+    # undersides and the deeper returns of the original pair of signs.
+    for u,w in ((-3.6,7.92),(4.315,4.463)):
+        f.box(u,.501,13.517,w,.659,2.837,dark)
+    f.box(-.279,1.154,11.482,15.923,1.672,.128,steel)
+    f.box(-.279,1.983,11.531,15.927,.083,.083,nickel)
+    for u in (-7.381,-4.47,-1.193,2.954,6.085):
+        m.tube(f.at(u,1.887,11.443),f.at(u,.408,10.757),.058,steel,4)
+    for n in range(11):
+        u=-7.981+1.423*n
+        unit_glass(f,u,.896,10.249,1.423,1.693,tinted if n<4 or n==8 else office)
+    # A small lit counter under a deep green fascia. The shuttered next door
+    # unit and dark service stair keep the occupied strip asymmetrical.
+    f.box(-4.757,.364,3.572,7.833,.643,3.754,ochre)
+    f.box(-4.757,1.119,5.514,8.063,2.157,.491,bottle)
+    f.box(-4.757,2.061,5.197,7.827,.083,.083,lamp)
+    f.box(-4.757,1.713,2.557,7.951,.678,1.624,fired)
+    for j in range(4):
+        u=-7.675+j*1.957
+        unit_glass(f,u,.87,4.257,1.937,1.968,showroom)
+        f.box(u-.84,1.822,4.361,.091,.131,2.037,brass)
+        f.box(u,1.826,4.963,1.774,.054,.564,reed if j<3 else velvet)
+        f.box(u,1.668,4.599,.297,.248,.304,strip)
+        if j in (1,2):
+            m.ball(f.at(u+.24,1.313,3.753),(.27,.177,.453),black,7,4)
+            m.ball(f.at(u+.177,1.32,4.176),(.115,.122,.152),black,6,4)
+    f.box(1.387,.726,3.563,3.927,.711,3.523,dark)
+    for j in range(22):
+        patch(1.376,1.093,1.983+j*.146,3.701,.119,steel)
+    f.box(1.387,1.048,5.391,4.106,.692,.424,terrazzo)

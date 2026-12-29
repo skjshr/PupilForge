@@ -33,6 +33,24 @@ class CityTests(unittest.TestCase):
         self.assertGreater(arc.indicator(shot_time(50)),.95)
         self.assertEqual(arc.indicator(shot_time(144)),0.)
 
+    def test_rear_track_follows_the_moving_axle(self):
+        from pupilforge import boulevard as arc
+        mesh=Mesh()
+        sedan.build(mesh,merging=True)
+        axle=min(x for x,_ in mesh.rotors)
+        for frame in (1,50,71,88,127,CITY_FRAMES):
+            t=shot_time(frame)
+            row=arc.rear_track(t,axle)
+            self.assertEqual(len(row),27)
+            self.assertEqual(row[2],0.)
+            self.assertTrue(np.all(np.diff(row[2::2])>0))
+            for j,(x,age) in enumerate(zip(row[1::2],row[2::2])):
+                _,_,lane,s,_,cross,_,speed,*_=next(arc.traffic(t-age))
+                heading=(s+2.27)/arc.RADIUS+np.arcsin(cross/speed)
+                actual=curve(x,row[0]-2*j,arc.RADIUS)
+                axle_pose=curve(lane,s,arc.RADIUS)+axle*np.array([np.sin(heading),np.cos(heading)])
+                np.testing.assert_allclose(actual,axle_pose,atol=.004)
+
     def test_illuminated_displays(self):
         from pupilforge.marquees import atlas
         screens=atlas()

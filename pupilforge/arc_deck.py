@@ -21,7 +21,7 @@ def build(m):
     plug = m.mat((.123,.124,.116),.69,kind=6)
     white = m.mat((.661,.647,.546),.48,emit=(.16,.158,.133))
     green = m.mat((.019,.126,.082),.57,emit=(.007,.047,.031))
-    amber = m.mat((.62,.185,.021),.258,emit=(1.36,.392,.038))
+    amber = m.mat((.62,.185,.021),.258,emit=(2.18,1.21,.085))
     clear = m.mat((.588,.588,.511),.248,emit=(.891,.934,.78))
     warm = m.mat((.69,.561,.32),.271,emit=(5.75,3.15,.965))
 
@@ -209,7 +209,7 @@ def build(m):
             drainage(s,a,b,close and i%4==(1 if s>0 else 3))
         if i%3==0 or (i<39 and i%3==1):
             marker(-1,a+.71,i%15==6 or (i<39 and i%3==1))
-        if i%4==1:
+        if i%4==1 or (-16<a<67 and i%4==3):
             marker(1,a+.32,i%16==9)
     for y,digit in zip((-40,60,160),("1256","02356","023456")):
         tablet(y,digit)

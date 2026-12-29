@@ -132,7 +132,7 @@ class Mesh:
         del self.points[start:]
         del self.indices[start:]
 
-    def pack(self):
+    def pack(self, *, spatial=False):
         p=np.asarray(self.points,dtype='f')
         edges=p[:,1:]-p[:,:1]
         face=np.cross(edges[:,0],edges[:,1])
@@ -154,16 +154,16 @@ class Mesh:
         if min(self.indices)<0 or max(self.indices)>=len(mats):
             raise ValueError("Invalid material index")
         if valid.all():
-            nodes,order=bvh(p)
+            nodes,order=bvh(p,spatial)
         else:
             keep=np.flatnonzero(valid)
-            nodes,order=bvh(p[keep])
+            nodes,order=bvh(p[keep],spatial)
             order=keep[order]
         return nodes,t[order],mats
 
 
-def bvh(points):
-    """Median-split across each cluster's longest centroid dimension, 2–4 faces/leaf."""
+def bvh(points,spatial=False):
+    """Stable median splits, optionally minimizing child area on static street meshes."""
     a,b,c=points.transpose(1,0,2)
     lo=np.minimum(np.minimum(a,b),c)
     hi=np.maximum(np.maximum(a,b),c)
@@ -184,14 +184,37 @@ def bvh(points):
         slots[pad]-=1
         ids=order[slots]
         pos=center.take(ids,axis=1)
-        span=pos.max(2)-pos.min(2)
-        key=pos[span.argmax(0),np.arange(k)]
-        key[pad]=np.inf
-        local=key.argsort(axis=1,kind='stable')
-        order=ids[np.arange(k)[:,None],local][~pad]
+        axis=(pos.max(2)-pos.min(2)).argmax(0)
+        rows=np.arange(k)
         halves=np.empty(2*k+1,dtype=offsets.dtype)
         halves[::2]=offsets
         halves[1::2]=(offsets[:-1]+offsets[1:])//2
+
+        def rank(direction):
+            key=pos[direction,rows]
+            key[pad]=np.inf
+            return ids[rows[:,None],key.argsort(axis=1,kind='stable')]
+
+        if spatial:
+            # Long thin rails and opposite facades can straddle a ray
+            # even in the longest-axis split. Test all three medians and
+            # keep the same balanced tree layout and maximum stack depth.
+            counts=np.diff(halves)
+            best=np.full(k,np.inf)
+            chosen=np.empty_like(ids)
+            for shift in range(3):
+                ranked=rank((axis+shift)%3)
+                valid=ranked[~pad]
+                extent=np.maximum.reduceat(hi[valid],halves[:-1])
+                extent-=np.minimum.reduceat(lo[valid],halves[:-1])
+                x,y,z=extent.T
+                cost=((x*y+y*z+x*z)*counts).reshape(k,2).sum(1)
+                take=cost<best
+                chosen[take]=ranked[take]
+                best[take]=cost[take]
+            order=chosen[~pad]
+        else:
+            order=rank(axis)[~pad]
         offsets=halves
         k*=2
     offsets=offsets[:-1]

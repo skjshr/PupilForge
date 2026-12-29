@@ -103,7 +103,8 @@ class Kernel:
         if type(samples) is not int or samples < 1:
             raise ValueError("Expected a positive sample count")
         cam = np.asarray(inputs[-1],dtype=np.float32)
-        if cam.ndim != 1 or cam.size < 22 or image.shape != (cam[1],cam[0],4):
+        if (cam.ndim != 1 or cam.size < 30 or (cam[25]<0 and cam.size<57)
+                or image.shape != (cam[1],cam[0],4)):
             raise ValueError("Camera dimensions must match a float4 target")
         # Upload all camera rows once. A different device pointer per dispatch
         # avoids tiny host writes and stream barriers between shutter samples.

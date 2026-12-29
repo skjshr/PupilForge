@@ -174,8 +174,30 @@ class Motorway:
         else:
             from .gpu import Kernel, Resident
         source=(ROOT/'camera.hip').read_bytes()+b'\n'+(ROOT/'metropolis.hip').read_bytes()
-        self.kernel=Kernel(source,b'metropolis')
         self.wet=True
+        kernel=None
+        try:
+            if native:
+                kernel=Kernel(source,b'metropolis')
+                arrays,atlas=self._prepare()
+            else:
+                # Build the CPU geometry while HIPRTC compiles. The worker
+                # never touches the device or GPU allocations.
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    scene=pool.submit(self._prepare)
+                    kernel=Kernel(source,b'metropolis')
+                    arrays,atlas=scene.result()
+            self.arrays=[Resident(data) for data in arrays]
+            self.signs=Resident(atlas)
+            self.kernel=kernel
+        except BaseException:
+            if kernel is not None:
+                kernel.close()
+            raise
+
+    def _prepare(self):
+        boulevard=self.boulevard
         models=[]
         self.offsets={}
         self.rotors={}
@@ -209,7 +231,7 @@ class Motorway:
                 self.billboards=list(light_boxes(mesh))
             if name in ('blocks','track'):
                 wrap_deck(mesh,self.radius)
-            models.append(mesh.pack())
+            models.append(mesh.pack(spatial=boulevard and name in ('blocks','track')))
             self.rotors[name]=list(mesh.rotors)
             if name in ('saloon','taxi','van','truck','estate') and len(mesh.rotors)!=2:
                 raise ValueError('The traffic accelerator requires two axles per vehicle')
@@ -223,14 +245,14 @@ class Motorway:
             self.offsets['gauge',speed]=tuple(sum(len(a[i]) for a in models) for i in range(3))
             models.append(mesh.pack())
         self.triangles=sum(len(arr[1]) for arr in models)
-        self.arrays=[Resident(np.concatenate(parts)) for parts in zip(*models)]
+        arrays=[np.concatenate(parts) for parts in zip(*models)]
         import hashlib
         atlas=signs.atlas()
         if boulevard:
             from .marquees import atlas as color_atlas
             atlas=np.concatenate([atlas,color_atlas()])
         self.art_hash=hashlib.sha256(atlas).digest()
-        self.signs=Resident(atlas)
+        return arrays,atlas
 
     def setup(self,frame):
         t=shot_time(frame)
@@ -366,6 +388,11 @@ class Motorway:
         exposure=.0074 if self.boulevard else .0102
         p=np.r_[cam,np.array([len(objects),len(lights),y,0,exposure,float(clay),road,self.radius,velocity,velocity/self.radius+np.dot(omega,cam[6:9]),
                                 np.dot(omega,cam[9:12]),arc.indicator(shot_time(frame)) if self.boulevard else 0.],'f')]
+        if self.boulevard:
+            # cam[30] is the rear axle station. Thirteen (lateral, age)
+            # pairs cover the previous 24 m, including the current contact.
+            rear=min(a for a,_ in self.rotors['saloon'])
+            p=np.append(p,np.asarray(arc.rear_track(shot_time(frame),rear),'f'))
         w=int(cam[0])
         samples=spp or {640:5,1280:10,1920:16}[h]
         result=self.kernel.accumulate(np.empty((h,w,4),'f'),*self.arrays,objects,

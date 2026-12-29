@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) and commercial district (City09) each run for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) and commercial district (City10) each run for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) and commercial district (City09) each run for **144 fram
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 16, 50 and 144 at `"lens": 1.159`. Watch the passing sedan and its reflection on the road during the lane change.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 16, 50 and 144 at `"lens": 1.159`. For the [City10 settings](city.md#commercial-district--city10), inspect the same lane marker at frames 48, 59 and 76. The water behind the two rear tyres should move across the lane with the car. Also check frames 130, 137 and 144 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -90,7 +90,7 @@ from pupilforge.engine import Engine
 
 with Engine("hip", city="boulevard") as engine:
     frames = [15, 50, 144]
-    values = dict(lens=1.159, ev=0.445, road=1.04, density=0.82)
+    values = dict(lens=1.159, ev=0.495, road=1.15, density=0.945)
     _, before = engine.preview(frames, values, hold=True)
     input("Save the shader edit and press Enter. ")
     if engine.reload_shader():

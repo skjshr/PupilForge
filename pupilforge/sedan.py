@@ -96,6 +96,14 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         privacy = m.mat((.004,.008,.011),.095,.074,kind=4)
         backlight = m.mat((.004,.010,.012),.093,.074,kind=4)
         belt_trim = m.mat((.143,.154,.165),.244,.65)
+        # Recessed red clusters use separate optics for the running light,
+        # the brake emitters and their dimmer, internally reflected image.
+        red_wall = m.mat((.078,.002,.001),.184,.22,(.077,.0007,.0002))
+        red_return = m.mat((.151,.007,.004),.17,.24,(.57,.006,.0015),kind=7)
+        red_core = m.mat((.381,.014,.005),.21,.16,(7.2,.061,.013),kind=7)
+        red_cell = m.mat((.529,.018,.009),.22,.09,(11.9,.195,.061),kind=7)
+        diffuser = m.mat((.031,.033,.036),.508,.096)
+        carbon = m.mat((.011,.012,.013),.625)
 
     def section(z):
         i = min(len(_SECTIONS)-2, max(0, int(_SECTIONS[:, 0].searchsorted(z))-1))
@@ -149,6 +157,8 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                     return black
                 return backlight if merging and not front else glass
             if level < .269:
+                if merging and not front:
+                    return diffuser if level>=.184 else carbon
                 return fascia if level != .213 else steel
             return coat
         grid([[end(u, z, front) for u in widths] for z in levels], paint_end)
@@ -163,6 +173,12 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                (sign*.006,1.663,1.495), (sign*.005,1.632,1.494), coat)
     m.quad((-.026,1.628,1.401),(.026,1.628,1.401),(.005,1.632,1.494),(-.005,1.632,1.494),coat)
     m.quad((-.027,1.846,1.424),(.027,1.846,1.424),(.006,1.663,1.495),(-.006,1.663,1.495),coat)
+    if merging:
+        # Low moulded skirt over the roof penetration, following the roof slope.
+        grid([[(r*.038*cos(a),1.739+r*.129*sin(a),
+                1.4205+r*.016*sin(a)+lift) for a in np.linspace(0,2*pi,17)]
+              for r,lift in ((1,-.005),(1,.004),(.89,.008),(.52,.012))],
+             lambda i,j: rubber if i==0 else coat)
 
     # Door skin and flared wheel openings, with the tyre wells recessed.
     def openings(z):
@@ -227,6 +243,29 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                     for f in knots[1:-1]],belt_trim)
             ribbon([(side_point(y,.887,.002),side_point(y,.897,.004))
                     for y in (.507,.713,1.081,1.493,2.28,3.15,3.50)],coat)
+            # Filler door on the left rear shoulder. A narrow cut line runs
+            # across the changing curvature instead of a flat black patch.
+            cap=[]
+            for j,(dy,dz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                for k in range(5):
+                    a=(j+k/4)*pi*.5
+                    cap.append((.853+.071*dy+.021*cos(a),.821+.042*dz+.021*sin(a)))
+            ribbon([(side_point(y-.018*(y-.853),z-.024*(z-.821),.002),
+                     side_point(y+.018*(y-.853),z+.024*(z-.821),.002))
+                    for y,z in cap+[cap[0]]],seam)
+            # Folded sill and return behind the mudflap. Break the flat lower
+            # door into a rocker panel with a narrow reflected shoulder.
+            grid([[side_point(y,z,d*min(1,(y-1.238)*7,(3.319-y)*7))
+                   for y in (1.244,1.301,1.41,2.01,2.789,3.164,3.251,3.315)]
+                  for z,d in ((.201,.004),(.225,.016),(.242,.022),(.251,.021),
+                              (.263,.014),(.281,.006),(.343,.001))],
+                 lambda i,j: (rubber,belt_trim,black,coat,coat,coat)[i])
+            # Carry the rear door cut down to the sill, past the wheel opening.
+            line([side_point(y,z,d) for y,z,d in (
+                (1.33,.690,.003),(1.352,.646,.003),(1.357,.606,.003),
+                (1.342,.549,.004),(1.321,.483,.004),(1.299,.366,.004),
+                (1.293,.322,.005),(1.291,.281,.006),(1.29,.251,.011))],
+                .0034,seam,5)
             for y in (1.384,2.246):
                 m.ball(side_point(y,.854,.001),(.012,.126,.036),fascia,12,4)
                 m.tube(side_point(y+.065,.858,.033),side_point(y+.065,.858,.035),
@@ -323,50 +362,93 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     for i in range(-6,7):
         x=i*.023
         light_strip((x-.009,x+.009),1.037,1.052,.746,stop)
+    if merging:
+        # The window transmission pass sees the first surface under glass.
+        # Use real inset panels with differently dyed faces and side bolsters.
+        shadow_fabric=m.mat((.012,.013,.015),.91)
+        twill=m.mat((.025,.026,.029),.79)
+        velvet=m.mat((.038,.036,.035),.84)
+        crown=m.mat((.059,.053,.047),.72)
+        welt=m.mat((.073,.069,.063),.71)
     def cushion(x,y,z,width,depth,height):
         # Sculpted cloth returns and a recessed rear insert. Separate the rear
         # and driver-side headrests in projection without widening the cabin.
         loop=np.linspace(0,2*pi,17)
         def point(t,s,a):
             u,v=cos(a),sin(a)
+            if merging:
+                # A taper at the crown and a raised centre around the stalks.
+                compressed=.015*max(0,-t)**3*(1-u*u)
+                return (x+width*s*np.sign(u)*abs(u)**.78,
+                        y+depth*s*np.sign(v)*abs(v)**.72+.028*t+.014*u*u,
+                        z+height*t+.007*(1-u*u)+compressed)
             return (x+width*s*np.sign(u)*sqrt(abs(u)),
                     y+depth*s*np.sign(v)*sqrt(abs(v))+.018*t+.013*u*u,z+height*t)
         stations=((-1,.03),(-.995,.68),(-.86,.93),(-.58,1),(.33,.97),
                   (.68,.912),(.86,.81),(.89,.79),(.96,.68),(1,.36),(1,.03))
         def cover(i,j):
+            if merging:
+                if i==6:
+                    return piping
+                if i>6:
+                    return crown if y<1.5 else velvet
+                if i<3:
+                    return shadow_fabric
+                if j in (9,14):
+                    return velvet if y<1.5 else twill
+                if j in (8,15):
+                    return piping
+                return twill if y<1.5 else shadow_fabric
             if i==6:
                 return piping
             return bolster if i>6 or j in (8,9,14,15) else seating
         grid([[point(t,s,a) for a in loop] for t,s in stations],cover)
+        if merging:
+            for a in (1.25*pi,1.75*pi):
+                line([point(t,scale,a) for t,scale in stations[2:8]],.0019,welt,4)
     for s in (-1,1):
         m.ball((s*.413,.979,.987),(.121,.078,.006),rubber,14,4)
         for x,y,height,rest in ((s*.441,1.348,1.019,1.086 if s==1 else 1.118),
                                 (s*.382,2.079,1.044,1.172 if s==1 else 1.137)):
+            if merging and s<0 and y>1.5:
+                y+=.087
+                rest-=.037
             m.ball((x,y,.816),(.271,.099,height-.816),seating,16,10)
             m.ball((x,y,height-.061),(.221,.078,.076),seating,16,8)
-            cushion(x,y-.008,rest,.123,.076,.081)
+            if merging and y<1.5:
+                # The unoccupied rear restraints are pushed down. The front
+                # pair stay taller, with asymmetric fore/aft seat adjustment.
+                rest=1.047 if s==1 else 1.059
+                cushion(x,y-.008,rest,.138,.080,.057)
+            elif merging:
+                cushion(x,y-.009,rest,.112,.083,.086)
+            else:
+                cushion(x,y-.008,rest,.123,.076,.081)
             for dx in (-.063,.063):
-                m.tube((x+dx,y,height-.02),(x+dx,y,rest-.055),.006,machined,6)
+                if not merging or y>1.5:
+                    m.tube((x+dx,y,height-.02),(x+dx,y,rest-.055),.006,
+                           steel if merging else machined,6)
         m.box((s*.712,1.99,.984),(.04,.095,.492),black)
         m.tube((s*.647,1.406,1.185),(s*.581,1.351,.929),.012,shoulder,6)
     m.ball((0,1.342,.857),(.29,.081,.128),seating,12,6)
     cushion(0,1.34,1.016,.111,.057,.052)
     # Right-hand drive. The driver's slightly forward lean exposes one ear
     # and the nape beside the headrest, keeping a natural asymmetric contour.
-    skin=m.mat((.206,.109,.069),.71)
+    skin=m.mat((.122,.070,.046) if merging else (.206,.109,.069),.71)
     hair=m.mat((.019,.014,.012),.83)
+    lean=.047 if merging else 0.
     m.ball((.352,2.261,.968),(.228,.124,.207),shoulder,14,8)
-    m.tube((.338,2.260,1.096),(.314,2.304,1.212),.068,skin,10)
-    m.ball((.311,2.335,1.220),(.089,.106,.118),skin,16,10)
+    m.tube((.338,2.260,1.096),(.314-lean,2.304,1.212),.068,skin,10)
+    m.ball((.311-lean,2.335,1.220),(.089,.106,.118),skin,16,10)
     for sign in (-1,1):
-        m.ball((.311+sign*.087,2.31,1.203),(.014,.022,.032),skin,9,6)
+        m.ball((.311-lean+sign*.087,2.31,1.203),(.014,.022,.032),skin,9,6)
         elbow=(.338+.209*sign,2.487,.896)
         m.tube((.342+.163*sign,2.29,1.062),elbow,.059,shoulder,9)
         m.tube(elbow,(.382+.132*sign,2.681,1.014),.046,shoulder,9)
     hairline=[(1.158,.056,.069),(1.209,.086,.095),(1.241,.097,.119),
               (1.284,.100,.118),(1.319,.086,.096),(1.343,.052,.069),
               (1.348,.016,.029),(1.349,.001,.001)]
-    grid([[(.305+rx*cos(a)-.128*(z-1.255),2.313+ry*sin(a)+.201*(z-1.255),
+    grid([[(.305-lean+rx*cos(a)-.128*(z-1.255),2.313+ry*sin(a)+.201*(z-1.255),
             z+.14*rx*cos(a)+max(0,1.265-z)*max(0,sin(a)))
            for a in np.linspace(0,2*pi,19)] for z,rx,ry in hairline],hair)
     m.box((0,2.907,.893),(1.40,.548,.167),rubber)
@@ -390,9 +472,9 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                 m.tube((p[0],p[1]-.009,p[2]+.016),
                        (p[0],p[1]+.019,p[2]+.007),.009,skin,5)
         # A restrained profile, with a chin, sideburn and nose bridge.
-        m.ball((.309,2.379,1.166),(.065,.049,.052),skin,10,5)
-        m.ball((.302,2.432,1.204),(.019,.023,.022),skin,8,4)
-        m.ball((.229,2.336,1.228),(.009,.024,.029),hair,8,4)
+        m.ball((.309-lean,2.379,1.166),(.065,.049,.052),skin,10,5)
+        m.ball((.302-lean,2.432,1.204),(.019,.023,.022),skin,8,4)
+        m.ball((.229-lean,2.336,1.228),(.009,.024,.029),hair,8,4)
 
     m.box((0, 2.354, .177), (1.300, 4.046, .095), seam)
     # An undertray closes the shell for the grazing reflection from the asphalt.
@@ -563,26 +645,52 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                   (.961,.832,.846),(.981,.839,.841)]
         strip([(u,a-.009,b+.008) for u,a,b in stations],black,.015)
         strip(stations,lens,.021)
-        strip([(u,a+(b-a)*.35,b-.008) for u,a,b in stations[1:-2]],signal,.024)
-        strip([(u,b-.024,b-.009) for u,a,b in stations[1:-2]],guide,.028)
-        strip([(u,b-.019,b-.012) for u,a,b in stations[1:-2]],prism,.030)
-        strip([(u,a+.005,a+.012) for u,a,b in stations[2:-2]],guide,.028)
-        strip([(u,a-.005,a+.002) for u,a,b in stations[1:-2]],ruby,.028)
+        if merging:
+            # Moulded running-light section. Its amber chamber has a separate
+            # cover below, so the brake cells stay visible over the full arc.
+            path=stations[1:-2]
+            strip([(u,a+(b-a)*.35,b-.008) for u,a,b in path],red_wall,.024)
+            grid([[end(s*u,b+dz*min(1,(b-a)/.075),False,depth)
+                   for u,a,b in path]
+                  for dz,depth in ((.003,.019),(-.002,.026),(-.007,.030),
+                                   (-.012,.034),(-.019,.034),(-.024,.031),
+                                   (-.028,.026),(-.032,.025))],
+                 lambda i,j: (red_wall,ruby,red_return,red_core,prism,red_return,lens)[i])
+            # Individual fine serrations on the return face, with tapered ends.
+            for u in np.linspace(.388,.884,37):
+                z=np.interp(u,[p[0] for p in path],[p[2] for p in path])
+                strip([(u-.002,z-.023,z-.019),(u+.002,z-.025,z-.021)],ruby,.035)
+            grid([[end(s*u,a+dz,False,d) for u,a,b in stations[2:-2]]
+                  for dz,d in ((-.005,.020),(.001,.026),(.005,.031),
+                               (.010,.031),(.014,.028),(.017,.023))],
+                 lambda i,j:(red_wall,red_return,guide,prism,red_wall)[i])
+        else:
+            strip([(u,a+(b-a)*.35,b-.008) for u,a,b in stations[1:-2]],signal,.024)
+            strip([(u,b-.024,b-.009) for u,a,b in stations[1:-2]],guide,.028)
+            strip([(u,b-.019,b-.012) for u,a,b in stations[1:-2]],prism,.030)
+            strip([(u,a+.005,a+.012) for u,a,b in stations[2:-2]],guide,.028)
+            strip([(u,a-.005,a+.002) for u,a,b in stations[1:-2]],ruby,.028)
         for z,width,mat in ((.802,.005,steel),(.809,.005,black),(.818,.004,alloy)):
             strip([(u,z,z+width) for u in (.375,.425,.470,.498,.513)],mat,.035)
-        for u in np.linspace(.552,.842,12):
-            if merging and u>.65:
-                continue
-            if abs(u-.648)>.015:
-                z=.802+.018*(u-.55)
-                strip([(t,z-.017,z+.017) for t in (u-.010,u+.010)],ruby,.032)
-                strip([(t,z-.011,z+.011) for t in (u-.007,u+.007)],led,.034)
-        # The side return has separate little retroreflector facets.
-        for u in np.linspace(.848,.904,7):
-            if merging:
-                continue
-            z=.804+.32*(u-.848)
-            strip([(t,z-.009,z+.011) for t in (u-.0028,u+.0028)],prism,.030)
+        if merging:
+            # Chamfered light cups with discrete cores, tucked into the boot lid.
+            for u in np.linspace(.532,.628,5):
+                z=.804+.023*(u-.55)
+                grid([[end(s*(u+w),z+t,False,d) for w,d in
+                       ((-.011,.032),(-.008,.037),(-.005,.038),
+                        (.005,.038),(.008,.037),(.011,.032))]
+                      for t in (-.013,-.009,.008,.012)],
+                     lambda i,j: red_cell if i==1 and j==2 else
+                     prism if j in (1,2,3) else red_wall)
+        else:
+            for u in np.linspace(.552,.842,12):
+                if abs(u-.648)>.015:
+                    z=.802+.018*(u-.55)
+                    strip([(t,z-.017,z+.017) for t in (u-.010,u+.010)],ruby,.032)
+                    strip([(t,z-.011,z+.011) for t in (u-.007,u+.007)],led,.034)
+            for u in np.linspace(.848,.904,7):
+                z=.804+.32*(u-.848)
+                strip([(t,z-.009,z+.011) for t in (u-.0028,u+.0028)],prism,.030)
         if merging:
             # Both clusters have the same optics. Only the left one signals.
             # Separate amber chamber between the two continuous red guides.
@@ -614,16 +722,52 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             b=(px+s*u*.009,py-.009,pz)
             m.tube(a,b,.011,fascia,10)
             m.tube(b,(b[0],b[1]-.001,pz),.008,coat,10)
-        strip([(u,.345+.045*(u-.69),.361+.063*(u-.69)) for u in half if .62<=u<=.934],signal,.011)
-        # Chrome-trimmed trapezoidal exhausts in the valance.
-        outline=[(.496,.264),(.701,.259),(.722,.245),(.696,.197),(.518,.194),(.496,.210)]
-        edge=[(s*x,.092+.20*(x-.49),z) for x,z in outline]
-        line(edge+[edge[0]],.0042,sooted)
-        line([(x,y-.002,z+.003) for x,y,z in edge[:3]],.0018,steel)
-        for a,b in zip(edge,edge[1:]+edge[:1]):
-            m.tri(a,b,(s*.60,.124,.226),seam)
-        for x in (.18,.37):
-            m.box((s*x,.190,.188),(.012,.185,.05),rubber)
+        if merging:
+            # Passive corner reflectors share a rubber lip with the valance.
+            profile=[(.604,.346,.001),(.625,.349,.008),(.788,.358,.011),
+                     (.856,.365,.011),(.906,.373,.008),(.933,.381,.002)]
+            for margin,d,mat in ((.009,.008,rubber),(.003,.012,lens),(0.,.015,ruby)):
+                strip([(u,z-h-margin,z+h+margin) for u,z,h in profile],mat,d)
+            for u in np.linspace(.638,.895,23):
+                z=np.interp(u,[p[0] for p in profile],[p[1] for p in profile])
+                strip([(u-.003,z-.006,z+.006),(u+.003,z-.006,z+.006)],signal,.016)
+            # Rolled double-wall exhaust surround. Rounded corners, a recessed
+            # throat and a sooty inner edge pick up distinct grazing reflections.
+            outline=[(.493,.252),(.494,.260),(.499,.265),(.512,.267),
+                     (.692,.261),(.710,.257),(.718,.250),(.719,.241),
+                     (.695,.201),(.688,.195),(.673,.193),(.514,.193),
+                     (.500,.197),(.494,.205)]
+            def tip(fx,fz,offset):
+                return [(s*(.604+(x-.604)*fx),.082+.22*(x-.49)+offset,
+                         .23+(z-.23)*fz) for x,z in outline+[outline[0]]]
+            prior=tip(1.17,1.57,.033)
+            for a,b,d,mat in ((1.08,1.34,.009,carbon),(1.02,1.14,.005,diffuser),
+                              (1,1,.000,steel),(.975,.89,-.001,belt_trim),
+                              (.94,.777,.002,sooted),(.90,.74,.022,carbon)):
+                rim=tip(a,b,d)
+                ribbon(list(zip(prior,rim)),mat)
+                prior=rim
+            for a,b in zip(prior,prior[1:]):
+                m.tri(a,b,(s*.60,.133,.226),seam)
+            for x in (.165,.349):
+                p=[(s*x,y,z) for y,z in ((.077,.198),(.119,.164),(.221,.144),
+                                         (.247,.21),(.106,.248))]
+                q=[(x+s*.012,y,z) for x,y,z in p]
+                ribbon(list(zip(p+[p[0]],q+[q[0]])),carbon)
+                for i in range(1,len(p)-1):
+                    m.tri(p[0],p[i],p[i+1],diffuser)
+                    m.tri(q[0],q[i],q[i+1],diffuser)
+        else:
+            strip([(u,.345+.045*(u-.69),.361+.063*(u-.69)) for u in half if .62<=u<=.934],signal,.011)
+            # Chrome-trimmed trapezoidal exhausts in the valance.
+            outline=[(.496,.264),(.701,.259),(.722,.245),(.696,.197),(.518,.194),(.496,.210)]
+            edge=[(s*x,.092+.20*(x-.49),z) for x,z in outline]
+            line(edge+[edge[0]],.0042,sooted)
+            line([(x,y-.002,z+.003) for x,y,z in edge[:3]],.0018,steel)
+            for a,b in zip(edge,edge[1:]+edge[:1]):
+                m.tri(a,b,(s*.60,.124,.226),seam)
+            for x in (.18,.37):
+                m.box((s*x,.190,.188),(.012,.185,.05),rubber)
         strip([(u,.286,.294) for u in half if u<.54],smoked,.003)
         # Headlight cluster and grille slats.
         strip([(u,.65,.767) for u in half if u<.5],black,.012,True)
