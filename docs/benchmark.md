@@ -1,5 +1,26 @@
 # What was measured
 
+## Commercial district in 0.10
+
+City11 packs 409,895 triangles. The first 48 frames follow the driver's gaze into the right mirror and back. At 24 fps, the commercial district now spans 8 seconds. The 6-second expressway is unchanged in length. Timings are from one Windows PC with a Ryzen 9 5900X, Radeon RX 9070 XT, ROCm 7 and CPython 3.12.9.
+
+| Task | Wall time |
+| --- | ---: |
+| Fresh process, first import to ready HIP city engine | 22.73 s |
+| First preview of frames 24, 99 and 182 at 360 × 640 | 172.93 ms |
+| Repeat the same frames with cached lighting, median of three | 13.18 ms |
+| Rank 512 settings with prepared lighting | 11.11 ms |
+| Optimize including preparation and validation | 1.65 s |
+| First full-resolution crop, frame 185 | 509.89 ms |
+| Pan over the same frame, median of 11 | 0.09 ms |
+| Pan and regrade that frame, median of 11 | 51.86 ms |
+| Clear glass, 192 frames including encoding and verification | 57.19 s |
+| Wet glass with wipers, 192 frames including encoding and verification | 69.22 s |
+
+Use `pupilforge --backend hip --city boulevard benchmark --count 512` for preview and search. For exports, use the [City11 commands](city.md#commercial-district--city11). The clear export overlapped a native build and a wheel test. The wet export overlapped the HIP tests. The two exports sent frames to FFmpeg through a pipe. Neither required an image sequence. Driver and operating system writes were not measured.
+
+For the crop timing, use a 610 × 396 rectangle starting at (210, 903) at the release settings. Move one pixel left and one down on each iteration. Repeat with +0.01 EV per iteration. Pan-only crops and the final regraded crop matched the corresponding full renders byte for byte. The cached numbers only apply to the same pose and geometry. A change to the lens or the scene requires tracing new rays.
+
 ## Commercial district in 0.9
 
 City10 packs 335,535 triangles. Windows 11, Ryzen 9 5900X, RX 9070 XT, ROCm 7 and CPython 3.12.9. These are local observations. A renderer on another machine, with different fonts or drivers, may give different results.
@@ -17,7 +38,7 @@ City10 packs 335,535 triangles. Windows 11, Ryzen 9 5900X, RX 9070 XT, ROCm 7 an
 | Clear, 144 frames including encoding and verification | 41.13 s |
 | Rain and wipers, 144 frames including encoding and verification | 53.63 s |
 
-Run `pupilforge --backend hip --city boulevard benchmark --count 512` to measure previews and search. For crops follow the 0.4 method below with [the City10 settings](city.md#commercial-district--city10) and raise exposure from +0.505 to +0.605 EV. The exports use those City10 settings at 1080 × 1920, 24 fps. The wet export overlapped a CPU library build and a wheel check. The encoder receives raw frames through a pipe. The application writes no intermediate sequence. System and driver writes were not measured.
+Run `pupilforge --backend hip --city boulevard benchmark --count 512` to measure previews and search. For crops follow the 0.4 method below with [the City10 settings](https://github.com/skjshr/PupilForge/blob/v0.9.0/docs/city.md) and raise exposure from +0.505 to +0.605 EV. The exports use those City10 settings at 1080 × 1920, 24 fps. The wet export overlapped a CPU library build and a wheel check. The encoder receives raw frames through a pipe. The application writes no intermediate sequence. System and driver writes were not measured.
 
 ### Static scene traversal
 

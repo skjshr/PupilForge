@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from pupilforge import CITY_FRAMES, cabin, city, commuter, estate, highway, railway, sedan, taxi, truck, van
+from pupilforge import BOULEVARD_FRAMES, BOULEVARD_INTRO, CITY_FRAMES
+from pupilforge import cabin, city, commuter, estate, highway, railway, sedan, taxi, truck, van
 from pupilforge.engine import Engine, controls
 from pupilforge.geometry import Mesh
 from pupilforge.metropolis import RADIUS, curve, ego, shot_time, stop_distance, wrap_deck
@@ -19,8 +20,8 @@ class CityTests(unittest.TestCase):
         # A changing lateral offset must not make the wheels slide along the
         # outer lane. Confirm travel against the curved path, in metres.
         poses=[]
-        for frame in range(1,CITY_FRAMES+1):
-            t=shot_time(frame)
+        for frame in range(1,BOULEVARD_FRAMES+1):
+            t=shot_time(frame,boulevard=True)
             _,_,lane,s,_,_,travel,speed,_,braking=next(arc.traffic(t))
             poses.append((*curve(lane,s,arc.RADIUS),travel,speed,s-ego(t)[0],braking))
         poses=np.array(poses)
@@ -30,16 +31,18 @@ class CityTests(unittest.TestCase):
         self.assertGreater(poses[:,4].max(),10.)
         self.assertTrue(2.4<poses[-1,4]<3.)
         self.assertGreater(poses[-1,5],.99)
-        self.assertGreater(arc.indicator(shot_time(50)),.95)
-        self.assertEqual(arc.indicator(shot_time(144)),0.)
+        self.assertAlmostEqual(shot_time(1,boulevard=True),shot_time(1)-2.)
+        self.assertEqual(shot_time(BOULEVARD_FRAMES,boulevard=True),shot_time(CITY_FRAMES))
+        self.assertGreater(arc.indicator(shot_time(50+BOULEVARD_INTRO,boulevard=True)),.95)
+        self.assertEqual(arc.indicator(shot_time(BOULEVARD_FRAMES,boulevard=True)),0.)
 
     def test_rear_track_follows_the_moving_axle(self):
         from pupilforge import boulevard as arc
         mesh=Mesh()
         sedan.build(mesh,merging=True)
         axle=min(x for x,_ in mesh.rotors)
-        for frame in (1,50,71,88,127,CITY_FRAMES):
-            t=shot_time(frame)
+        for frame in (1,49,98,119,136,175,BOULEVARD_FRAMES):
+            t=shot_time(frame,boulevard=True)
             row=arc.rear_track(t,axle)
             self.assertEqual(len(row),27)
             self.assertEqual(row[2],0.)
@@ -150,10 +153,23 @@ class CityTests(unittest.TestCase):
             for mode in ("clear","wet","boulevard","boulevard-wet"):
                 e=Engine("hip",city=mode)
                 self.assertIsNone(e.source)
-                a,b=(e.render(n,{}) for n in (9,CITY_FRAMES))
+                a,b=(e.render(n,{}) for n in (9,e.max_frame))
                 self.assertEqual(a.shape,(640,360,3))
                 self.assertGreater(np.abs(a.astype(float)-b).mean(),5)
                 self.assertGreater(a.std(),10)
+                if mode=="boulevard":
+                    # Both headlamps must be visible in the reflected view.
+                    # Check scene radiance before bloom, grading and lens distortion.
+                    rgb,_,cam=e.world.render(24,640,spp=8,lens=1.159)
+                    center=np.array([.817,.531,1.018])-cam[3:6]
+                    scale=cam[15]/np.dot(cam[12:15],center)
+                    u=int(cam[0]/2+scale*np.dot(cam[6:9],center))
+                    v=int(cam[1]/2-scale*np.dot(cam[9:12],center))
+                    self.assertLess(abs(u-180),44)
+                    self.assertLess(abs(v-320),70)
+                    patch_rgb=rgb[v-20:v+22,u-40:u+40]
+                    self.assertGreater(patch_rgb[:,:39,2].max(),2.)
+                    self.assertGreater(patch_rgb[:,41:,2].max(),2.)
                 # Check the final, ordered pixel stream without writing frames.
                 settings=controls({"road":.76,"ev":.06,"density":1.14})
                 serial=hashlib.sha256()
@@ -165,5 +181,5 @@ class CityTests(unittest.TestCase):
                 _stream_frames(e,Sink(),settings,3,1280)
                 self.assertEqual(parallel.digest(),serial.digest())
                 with self.assertRaises(ValueError):
-                    e.render(CITY_FRAMES+1,{})
+                    e.render(e.max_frame+1,{})
                 e.close()

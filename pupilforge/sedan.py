@@ -104,6 +104,13 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         red_cell = m.mat((.529,.018,.009),.22,.09,(11.9,.195,.061),kind=7)
         diffuser = m.mat((.031,.033,.036),.508,.096)
         carbon = m.mat((.011,.012,.013),.625)
+        # The forward optics are also directly sampled by mirror rays. Their
+        # radiance therefore belongs to the projector faces, behind no proxy.
+        low_beam = m.mat((.47,.55,.63),.097,.19,(83.2,98.7,112.8))
+        cutoff = m.mat((.18,.225,.295),.126,.26,(3.14,3.94,5.46))
+        running = m.mat((.433,.510,.591),.169,.12,(2.65,3.09,3.44))
+        unlit = m.mat((.022,.042,.068),.074,.47,(.037,.054,.095))
+        intake = m.mat((.005,.006,.009),.49,.15)
 
     def section(z):
         i = min(len(_SECTIONS)-2, max(0, int(_SECTIONS[:, 0].searchsorted(z))-1))
@@ -157,7 +164,7 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                     return black
                 return backlight if merging and not front else glass
             if level < .269:
-                if merging and not front:
+                if merging:
                     return diffuser if level>=.184 else carbon
                 return fascia if level != .213 else steel
             return coat
@@ -769,12 +776,110 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             for x in (.18,.37):
                 m.box((s*x,.190,.188),(.012,.185,.05),rubber)
         strip([(u,.286,.294) for u in half if u<.54],smoked,.003)
-        # Headlight cluster and grille slats.
-        strip([(u,.65,.767) for u in half if u<.5],black,.012,True)
-        for z in (.434,.479,.524,.569,.614,.659,.704):
-            strip([(u,z,z+.011) for u in half if u<.5],steel,.019,True)
-        strip([(u,.652,.758) for u in half if .47<=u<=.934],black,.024,True)
-        strip([(u,.695,.752) for u in half if .54<=u<=.898],white,.029,True)
+        if merging:
+            # The dark recess, lower intake and grille follow the nose loft.
+            # Separate angled fins let the passing street lights rake across it.
+            us=(0,.115,.205,.282,.365,.422,.463)
+            grid([[end(s*u,z+u*u*rise,True,.011) for u in us]
+                  for z,rise in ((.274,.113),(.369,.115),(.417,.017),
+                                 (.45,.017),(.483,.016),(.507,.016),
+                                 (.549,.02),(.570,.025),(.646,.112),
+                                 (.711,.106))],intake)
+            for z in (.303,.351,.404,.449,.496,.542,.590,.633,.674):
+                row=us[2:] if .4<=z<.55 else us
+                strip([(u,z+.076*u*u,z+.010+.076*u*u) for u in row],
+                      belt_trim if z>.54 else diffuser,.016,True)
+            strip([(u,.705+u*u*.106,.718+u*u*.106) for u in us],alloy,.021,True)
+            ribbon([(end(s*(u-.011),z,True,.020),end(s*u,z,True,.020))
+                    for u,z in ((.402,.30),(.462,.344),(.470,.448),(.477,.513),
+                                (.484,.627),(.453,.726))],belt_trim)
+            # A low outboard duct set below the lamp.
+            duct=((.596,.318,.389),(.677,.300,.477),(.759,.3,.503),
+                  (.82,.327,.524),(.866,.408,.493))
+            strip(duct,carbon,.013,True)
+            for z in (.368,.416,.459):
+                strip([(u,z+.053*(u-.7),z+.009+.053*(u-.7))
+                       for u in (.673,.755,.816)],smoked,.022,True)
+            # Moulded lamp runs into the fender. Keep the continuous cool
+            # position strip separate from the much brighter low-beam core.
+            lamp=((.438,.704,.73),(.48,.645,.732),(.540,.625,.742),
+                  (.62,.627,.748),(.719,.632,.757),(.815,.647,.765),
+                  (.891,.686,.773),(.938,.725,.778),(.972,.764,.774))
+            strip([(u,a-.005,b+.006) for u,a,b in lamp],rubber,.015,True)
+            grid([[end(s*u,a+(b-a)*f,True,d) for u,a,b in lamp]
+                  for f,d in ((0,.023),(.079,.029),(.149,.026),(.806,.020),
+                              (.914,.026),(1,.017))],
+                 lambda i,j:(smoked,steel,black,sooted,belt_trim)[i])
+            strip([(u,b-min(.019,(b-a)*.52),b-.006) for u,a,b in lamp[1:-1]],
+                  running,.033,True)
+            strip([(.788,.734,.751),(.811,.717,.738),(.834,.697,.719),
+                   (.858,.701,.71)],running,.036,True)
+            strip([(.845,.714,.719),(.89,.715,.734),(.943,.741,.759)],
+                  amber_pipe if s<0 else inactive,.031,True)
+
+            def projector(center,radius,lit):
+                # A chamfered barrel, dark pupil stop, ground edge and convex
+                # luminous face. The inner high-beam module stays unlit.
+                z=.694+.021*(center-.719)
+                angles=np.linspace(0,2*pi,17 if lit else 13)
+                def ring(r,d):
+                    return [end(s*(center+radius*r*cos(a)/.939),
+                                z+radius*r*min(sin(a),.79),True,d) for a in angles]
+                last=ring(1.06,.019)
+                for r,d,material in ((1.,.038,steel),(.90,.044,alloy),
+                                     (.77,.038,black),(.666,.050,cutoff if lit else smoked)):
+                    arc=ring(r,d)
+                    ribbon(list(zip(last,arc)),material)
+                    last=arc
+                pole=end(s*center,z,True,.057)
+                for a,b in zip(last,last[1:]):
+                    m.tri(a,b,pole,low_beam if lit else unlit)
+            projector(.719,.041,True)
+            projector(.572,.035,False)
+        else:
+            # Headlight cluster and grille slats.
+            strip([(u,.65,.767) for u in half if u<.5],black,.012,True)
+            for z in (.434,.479,.524,.569,.614,.659,.704):
+                strip([(u,z,z+.011) for u in half if u<.5],steel,.019,True)
+            strip([(u,.652,.758) for u in half if .47<=u<=.934],black,.024,True)
+            strip([(u,.695,.752) for u in half if .54<=u<=.898],white,.029,True)
+    if merging:
+        # Reflection in the door mirror reads the same bay number as the rear.
+        # Flat ink at this distance saves the extra extrusion triangles.
+        m.box((0,4.726,.462),(.349,.010,.176),black)
+        m.box((0,4.733,.462),(.330,.004,.165),pearl)
+        def print_front(path,width):
+            for (u,z),(v,h) in zip(path,path[1:]):
+                scale=width/sqrt((v-u)**2+(h-z)**2)
+                dx,dz=(h-z)*scale,(u-v)*scale
+                m.quad((u-dx,4.736,z-dz),(v-dx,4.736,h-dz),
+                       (v+dx,4.736,h+dz),(u+dx,4.736,z+dz),ink)
+        for x,digit in zip((.081,.028,-.067,-.120),'9875'):
+            print_front([(x-.036*a,.437+.036*b) for a,b in glyphs[digit]],.0042)
+        print_front([(-.030,.437),(-.009,.437)],.003)
+        for x,digit in zip((-.019,-.042,-.065),'300'):
+            print_front([(x-.013*a,.514+.013*b) for a,b in glyphs[digit]],.0016)
+        for x,z in ((.036,.521),(.044,.506),(.028,.506)):
+            print_front([(x-.006,z-.005),(x-.006,z+.005),(x+.006,z+.005),
+                         (x+.006,z-.005),(x-.006,z-.005)],.0016)
+        for x in (.012,.003,-.005):
+            print_front([(x,.527),(x,.500)],.0016)
+        print_front([(.127,.458),(.135,.440),(.138,.426)],.002)
+        print_front([(.139,.451),(.119,.453)],.002)
+        print_front([(.119,.441),(.122,.426),(.127,.423),(.131,.425),
+                     (.129,.431),(.123,.432),(.113,.425)],.002)
+        for x in (-.11,.11):
+            m.box((x,4.736,.52),(.011,.002,.011),alloy)
+        # Matching split-fin marque centered on the upper grille.
+        def badge(w,h,d):
+            return [end(w*cos(a),.661+h*sin(a),True,d) for a in np.linspace(0,2*pi,25)]
+        inner=badge(.055,.029,.037)
+        ribbon(list(zip(badge(.068,.037,.031),inner)),alloy)
+        for a,b in zip(inner,inner[1:]):
+            m.tri(a,b,end(0,.661,True,.037),black)
+        for s in (-1,1):
+            m.quad(*(end(s*u,z,True,.040) for u,z in
+                     ((.004,.642),(.045,.673),(.020,.676),(.004,.658))),chrome)
     # Small dimensional marque, model and trim castings.
     if merging:
         # Smoked enamel inset into a die-cast oval. The three bevels reflect

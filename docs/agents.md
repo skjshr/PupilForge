@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) and commercial district (City10) each run for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district (City11) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,9 +42,9 @@ The expressway (City07) and commercial district (City10) each run for **144 fram
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 16, 50 and 144 at `"lens": 1.159`. For the [City10 settings](city.md#commercial-district--city10), inspect the same lane marker at frames 48, 59 and 76. The water behind the two rear tyres should move across the lane with the car. Also check frames 130, 137 and 144 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.159`. For the [City11 settings](city.md#commercial-district--city11), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
-Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
+Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
 To separate problems with shape from problems with light, call `preview` twice in one session. The top row in the second JPEG shows the untextured scene, the lower row shows the lit view. Both share the same frames, focal length and camera positions. The geometry stays in memory. A crop works too if both requests specify the same rectangle.
 
@@ -70,12 +70,12 @@ Set the client timeout above 300 seconds for the city, for example `tool_timeout
 
 ### Give the agent a review task
 
-> Call preview with frames [12, 51, 134] in the city or [1, 12, 21] on the short track and hold true. Inspect the JPEG. Can you distinguish the vehicle silhouette from the road reflections? Call optimize with count 512, focus road and the preview revision. Compare the lower row with the upper row for lost reflections and clipped lights. Call preview again with compare true, the original frames, the returned options as values and the same revision. Keep the better settings and tell me which frame drove your choice. If export is enabled and requested, try 3 frames at height 640 first.
+> Call preview with frames [24, 99, 182] on the boulevard, [12, 51, 134] on the expressway or [1, 12, 21] on the short track and hold true. Inspect the JPEG. Can you distinguish the vehicle silhouette from the road reflections? Call optimize with count 512, focus road and the preview revision. Compare the lower row with the upper row for lost reflections and clipped lights. Call preview again with compare true, the original frames, the returned options as values and the same revision. Keep the better settings and tell me which frame drove your choice. If export is enabled and requested, try 3 frames at height 640 first.
 
-- `preview` accepts 1–6 frames numbered 1–144 in the city or 1–24 elsewhere. Quality defaults to `fast`. A crop [x,y,width,height] selects `full` quality at 1080 × 1920. One baseline is held. Match the frame order, quality and crop for `compare`.
+- `preview` accepts 1–6 frames numbered 1–192 on the boulevard, 1–144 on the expressway or 1–24 elsewhere. Quality defaults to `fast`. A crop [x,y,width,height] selects `full` quality at 1080 × 1920. One baseline is held. Match the frame order, quality and crop for `compare`.
 - For repeated detail checks, request a single frame such as `{"frames":[137],"crop":[300,500,480,480]}`. With `--city clear` or `--city boulevard`, the worker keeps its last full preview in RAM (about 53.4 MiB). Change the crop to reuse the image or adjust `ev` and `density` to reuse the traced light. Another full frame or a change to `road` or `lens` requires a new trace. A new CLI process starts cold. Export renders independently.
 - `optimize` accepts count 64–4096 and focus `glass`, `road` or `balanced`. The city search uses frames 12, 50 and 108, checks 65–67 and 136–138, then tests a proposed change at full resolution on frame 137. Read `columns` for the comparison order. Inspect `status`, `checks` and `full`. With `scout: true` you only get an unverified proposal. CLI export rejects scout reports.
-- `export` requires the reviewed `revision` and `values`. Pass the chosen `options` as `values`. The `frames` argument is a count starting at frame 1. Omitting it exports the full silent take, 144 frames in the city and 24 elsewhere. Height defaults to 640 and also accepts 1280 or 1920. Export needs FFmpeg with libx264 on PATH.
+- `export` requires the reviewed `revision` and `values`. Pass the chosen `options` as `values`. The `frames` argument is a count starting at frame 1. Omitting it exports the full silent take, 192 frames on the boulevard, 144 on the expressway and 24 elsewhere. Height defaults to 640 and also accepts 1280 or 1920. Export needs FFmpeg with libx264 on PATH.
 - `values` accepts film, sparkle, reflection, density and road (0–3, default 1) and ev (−2 to 3, default 0). The city scenes also accept `lens` from 0.92 to 1.23 (default 1). Lower values give a wider view. Both road and lens stay fixed during optimization. Clear mode ignores film, sparkle and reflection.
 - The revision covers renderer sources, backend, decoded input and city sign artwork where applicable. Restart the server after changing code, fonts, native library or footage. Preview again to get the current revision.
 
@@ -89,7 +89,7 @@ In a trusted checkout on HIP, keep one Python session open. Save a change to the
 from pupilforge.engine import Engine
 
 with Engine("hip", city="boulevard") as engine:
-    frames = [15, 50, 144]
+    frames = [24, 98, 192]
     values = dict(lens=1.159, ev=0.495, road=1.15, density=0.945)
     _, before = engine.preview(frames, values, hold=True)
     input("Save the shader edit and press Enter. ")

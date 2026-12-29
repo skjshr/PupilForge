@@ -39,6 +39,15 @@ D float fresnel(float c,float ior){
     float k=sqrtf(t);
     return .5f*(sq((c-ior*k)/(c+ior*k))+sq((ior*c-k)/(ior*c+k)));
 }
+// The right door glass leans inward above the sill. Compare intersections
+// with the two panes before testing the bead grid or tracing cabin glints.
+D V doorPoint(){return {.634f,.426f,.92f};}
+D V doorNormal(){return unit({1,0,.148f});}
+D bool doorFirst(V eye,V ray,float wind){
+    V side=doorNormal();
+    float c=dot(ray,side);
+    return c>.01f && (wind<=0 || dot(doorPoint()-eye,side)<wind*c);
+}
 struct View{
     const float* a;
     int w,h;
@@ -111,18 +120,26 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
     View scene{a,w,h,rt,up,look,p[15]};
     V src=load(a+4*i),sum={0,0,0};
     V ray=unit(look*scene.f+rt*(x+.5f-w*.5f)+up*(h*.5f-y-.5f));
-    const V N=unit({0,.75f,.47f}),T={0,-N.z,N.y},base={0,1.12f,.729f};
+    V N=unit({0,.75f,.47f}),T={0,-N.z,N.y},base={0,1.12f,.729f};
     float c=dot(ray,N),d=dot(base-origin,N)/c;
+    bool side=p[18]<-1.f && doorFirst(origin,ray,d);
+    if(side){
+        N=doorNormal();
+        T={-N.z,0,N.x};
+        base=doorPoint();
+        c=dot(ray,N);
+        d=dot(base-origin,N)/c;
+    }
     V hit=origin+ray*d;
-    float u=hit.x,v=dot(hit-base,T),z=a[4*i+3];
+    float u=side?base.y-hit.y:hit.x,v=dot(hit-base,T),z=a[4*i+3];
     V result=src;
     V df={},ds={},dr={};
     bool bake=p[22]==2;
-    if(v>.001f && v<(p[18]<0?1.248f:1.14f) && fabsf(u)<.912f-.0995f*v && z>d-.006f){
+    if(d>0 && v>.001f && v<(side?.78f:p[18]<0?1.248f:1.14f) && fabsf(u)<.912f-.0995f*v && z>d-.006f){
         float R=fresnel(c,1.516f);
         V ref=ray-N*(2*c);
         V dash=hit+ref*((.835f-hit.z)/fminf(-.01f,ref.z));
-        V bounce=scene.sample(unit(dash-origin));
+        V bounce=side?V{}:scene.sample(unit(dash-origin));
         float mask=sat((dash.y-.16f)*9)*sat((1.02f-dash.y)*12)*sat((.855f-fabsf(dash.x))*14);
         bounce=V{fminf(.11f,bounce.x),fminf(.11f,bounce.y),fminf(.11f,bounce.z)}*mask;
         V glass=through(ray,N,1/1.516f);
@@ -150,7 +167,7 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
         float pivot=p[18]<0?.55f:.662f;
         float age=fminf(passage(u,v,p[2],pivot,reach),passage(u,v,p[2],-.080f,reach));
         float radial=sqrtf(sq(u-(u>-.08f?pivot:-.08f))+sq(v-.007f));
-        float film=expf(-age*5.f)*(.48f+.28f*noise(radial*990.f,3.f)+.17f*noise(radial*167.f,9.f));
+        float film=side?0.f:expf(-age*5.f)*(.48f+.28f*noise(radial*990.f,3.f)+.17f*noise(radial*167.f,9.f));
         V shiftFilm=(pool*.046f-direct*.038f)*film*((1-R*R))*V{.976f,.995f,.990f};
         film*=controls[0];
         direct=direct*(1-.038f*film)+pool*(film*.046f);
@@ -165,7 +182,7 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
             V delta=rt*(r*cosf(ph))+up*(r*sinf(ph));
             V eye=origin+delta,view=unit(ray-delta*.10f);
             V h0=eye+view*(dot(base-eye,N)/dot(view,N))+shift;
-            float U=h0.x,H=dot(h0-base,T);
+            float U=side?base.y-h0.y:h0.x,H=dot(h0-base,T);
             int cell=(int)floorf((U+1)*125)+(int)floorf(H*125)*256;
             float best=-1;
             V normal=N;
@@ -180,11 +197,14 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
                     if(s<=0)continue;
                     float t=p[2]+(.404f/24.f)*(wrap(seed+j*.618034f)-.5f);
                     float age=fminf(passage(b[0],b[1],t,pivot,reach),passage(b[0],b[1],t,-.080f,reach));
-                    float growth=sat((age-b[6])*40);
+                    // No wiper crosses the side glass. Only sheltered
+                    // droplets survive the slipstream along the door.
+                    float growth=side?(b[6]<.48f?.74f:0.f):sat((age-b[6])*40);
                     if(s<1-growth||s<best)continue;
                     best=s;
                     float gx=X*(2*b[7]),gy=Y*(2*b[7]*b[2]/b[3]);
-                    normal=unit(N+V{gx*b[5]+gy*b[4],0,0}+T*(gy*b[5]-gx*b[4]));
+                    float along=gx*b[5]+gy*b[4];
+                    normal=unit(N+(side?V{0,-along,0}:V{along,0,0})+T*(gy*b[5]-gx*b[4]));
                 }
             }
             V sample=dry;

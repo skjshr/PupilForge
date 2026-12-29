@@ -9,7 +9,7 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from . import CITY_FRAMES, CLEAR_CITY_MODES, optics, scene, rain, sensor, scene_mode
+from . import CITY_FRAMES, CLEAR_CITY_MODES, city_frames, optics, scene, rain, sensor, scene_mode
 
 HERE=Path(__file__).parent
 DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
@@ -80,7 +80,8 @@ class Engine:
             self.world.wet=city not in CLEAR_CITY_MODES
             self.scene='city-'+city
         self.source=None if self.world or plate=="procedural" else scene.plate(plate)
-        self.max_frame=CITY_FRAMES if self.world else 24
+        self.max_frame=city_frames(city)
+        self.intro_frames=self.max_frame-CITY_FRAMES if city else 0
         self.grid=rain.cells(city=self.world is not None)
         if self.world:
             beads=self.grid[1]
@@ -230,7 +231,9 @@ class Engine:
         p=np.r_[cam[:18],np.array([v['road'],v['film'],v['sparkle'],v['reflection'],
                               2 if bake else int(h==640),2**v['ev'],v['density']],'f'),self.lut]
         if self.world:
-            p[18]=-1.
+            # Negative values bypass the flat road effect. -2 additionally
+            # enables droplets on the side window of the boulevard model.
+            p[18]=-2. if len(cam)>18 and cam[18]<0 else -1.
             if not bake:
                 p[22]=0
         if h>640:
@@ -304,7 +307,8 @@ class Engine:
     def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None,clay=False):
         start=perf_counter()
         if frames is None:
-            frames=[12,51,134] if self.world else [1,12,21]
+            # Sample the opening, then keep the same two moments in traffic.
+            frames=[24 if self.intro_frames else 12,51+self.intro_frames,134+self.intro_frames] if self.world else [1,12,21]
         if not isinstance(frames,list) or not 1<=len(frames)<=6:
             raise ValueError('Choose one to six frames')
         if any(type(n) is not int or not 1<=n<=self.max_frame for n in frames):

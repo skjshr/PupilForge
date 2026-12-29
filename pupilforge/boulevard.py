@@ -32,6 +32,14 @@ def camera_pose(t):
     eye = (.067+.021*sin(t*2.6)+.047*up+.029*look-.041*lean-.052*brace,
            .018+.031*up+.015*look+.064*lean+.088*brace,
            1.365-.05*scan+.042*brace+.0049*sin(7.6*t)+.0016*sin(34.6*t)+.009*bounce-.021*lean-.053*brace)
+    # The eyes lead the shoulder toward the right door mirror, then settle
+    # back onto the road before the overtaking car draws level.
+    glance = _ease(t,-3.52,-2.91)-_ease(t,-2.49,-1.73)
+    shift = _ease(t,-3.41,-2.68)-_ease(t,-2.34,-1.63)
+    yaw += .912*glance+.035*shift
+    pitch -= .378*glance+.022*shift
+    roll -= .102*shift+.038*(glance-shift)
+    eye = (eye[0]+.078*shift,eye[1]+.009*shift,eye[2]-.017*shift)
     return eye, yaw, pitch, roll
 
 
@@ -140,9 +148,10 @@ def traffic(t):
 
 
 def buildings(mesh):
-    from . import arc_left,arc_right
+    from . import arc_left,arc_right,arc_approach
     arc_left.build(mesh)
     arc_right.build(mesh)
+    arc_approach.build(mesh)
 
 
 def luminaires(m):
@@ -150,9 +159,9 @@ def luminaires(m):
     dark=m.mat((.091,.103,.11),.35,.57)
     back=m.mat((.18,.173,.152),.39,.62)
     galvanized=m.mat((.244,.21,.191),.3,.61)
-    for i,y in enumerate((-58.,-34.,-7.,21.,47.,70.,96.,126.,151.,178.,205.,231.)):
-        side=1 if i in (0,3,4,7,9,11) else -1
-        tint=(.76,.93,1.12) if i in (0,2,5,8,10) else (1.17,.86,.51)
+    for i,y in enumerate((-58.,-34.,-7.,21.,47.,70.,96.,126.,151.,178.,205.,231.,-81.,-107.,-131.,-155.)):
+        side=1 if i in (0,3,4,7,9,11,13,15) else -1
+        tint=(.76,.93,1.12) if i in (0,2,5,8,10,12,15) else (1.17,.86,.51)
         power=1.+.24*sin(23.41*i)
         emit=m.mat((.55,.54,.52),.4,emit=tuple(67*power*k for k in tint))
         x=5.89*side

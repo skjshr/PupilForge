@@ -128,8 +128,11 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     search=Search(p,**fixed)
     seed=np.array([opt[k] for k in KEYS])
     rng=np.random.default_rng(302)
-    fit=(12,50,108) if p.world else FIT
-    check=(65,66,67,136,137,138) if p.world else CHECK
+    fit,check=FIT,CHECK
+    if p.world:
+        shift=p.intro_frames
+        fit=(24 if shift else 12,50+shift,108+shift)
+        check=tuple(n+shift for n in (65,66,67,136,137,138))
     full_frame=check[4 if p.world else 1]
     for n in fit:
         search.basis(n)

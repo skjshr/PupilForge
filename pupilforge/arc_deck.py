@@ -198,10 +198,12 @@ def build(m):
         for dz in (-.081,.081):
             m.box((-5.443,y+.128,z+dz),(.192,.049,.025),steel)
 
-    for i in range(109):
+    # Append upstream spans to keep the original casting variations stable.
+    from itertools import chain
+    for i in chain(range(109),range(-38,0)):
         a=-63+i*2.8
         b=a+2.8
-        close=-45<a<123
+        close=-100<a<123
         expansion=(i%8==1)
         wall(a,b,expansion,close)
         guard(a,b,expansion,close)

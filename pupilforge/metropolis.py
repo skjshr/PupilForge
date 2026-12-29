@@ -6,16 +6,16 @@ import numpy as np
 
 from . import boulevard as arc, cabin, city, highway, sedan, truck, taxi, signs, van, estate, railway, commuter
 from .geometry import Mesh
-from . import CITY_FRAMES
+from . import CITY_FRAMES, BOULEVARD_INTRO
 
 
 ROOT=Path(__file__).parent
 
 
-def shot_time(frame):
+def shot_time(frame,boulevard=False):
     # Keep the origin of the surveyed road and the train clock independent
     # of the opening, which starts 41 frames back inside a noise canopy.
-    return (frame-42)/24
+    return (frame-42-(BOULEVARD_INTRO if boulevard else 0))/24
 
 
 def lamps(m):
@@ -120,7 +120,7 @@ def light_boxes(mesh):
 
 
 def camera(frame,h,boulevard=False):
-    t=shot_time(frame)
+    t=shot_time(frame,boulevard)
     if boulevard:
         eye,yaw,pitch,roll=arc.camera_pose(t)
     else:
@@ -212,10 +212,12 @@ class Motorway:
                 ('taxi',taxi.build),('van',van.build),('estate',estate.build)]:
             mesh=Mesh()
             if name=='inside':
-                builder(mesh,moving=True)
+                builder(mesh,moving=True,boulevard=boulevard)
                 if boulevard:
                     from .arc_trim import surround
+                    from .mirrors import wing
                     surround(mesh)
+                    wing(mesh)
             elif name=='track':
                 local=builder(mesh)
                 if boulevard:
@@ -241,7 +243,7 @@ class Motorway:
         # Build only the pointer and LCD variants used by the shot.
         for speed in sorted({kmh(shot_time(i+1)) for i in range(CITY_FRAMES)}):
             mesh=Mesh()
-            cabin.gauge(mesh,speed)
+            cabin.gauge(mesh,speed,boulevard=boulevard)
             self.offsets['gauge',speed]=tuple(sum(len(a[i]) for a in models) for i in range(3))
             models.append(mesh.pack())
         self.triangles=sum(len(arr[1]) for arr in models)
@@ -255,7 +257,7 @@ class Motorway:
         return arrays,atlas
 
     def setup(self,frame):
-        t=shot_time(frame)
+        t=shot_time(frame,self.boulevard)
         distance,velocity=ego(t)
         radius=self.radius
         objects=[]
@@ -297,7 +299,7 @@ class Motorway:
                 spin=-wheel_speed/wheel_radius
                 objects.append((*self.offsets[model,(axle,wheel_radius)],x-axle*sin(yaw),y+axle*cos(yaw),wheel_radius,
                                 -travel/wheel_radius,spin,yaw,vy,vx,-2))
-            if 0<y<55:
+            if 0<y<55 or (self.boulevard and index==0 and -20<y<=0):
                 dx,z=dict(truck=(.756,.756),taxi=(.717,1.128),saloon=(.635,.82),van=(.694,1.056),estate=(.701,.935))[model]
                 for sign in (-1,1):
                     lights.append((x+sign*dx*cos(yaw),y-.025+sign*dx*sin(yaw),z+lift,
@@ -383,16 +385,17 @@ class Motorway:
             cam[0]=width
         cam[15]*=lens
         objects,lights,y=self.setup(frame)
-        velocity=ego(shot_time(frame))[1]
+        t=shot_time(frame,self.boulevard)
+        velocity=ego(t)[1]
         omega=(camera(frame+.02,h,self.boulevard)[12:15]-camera(frame-.02,h,self.boulevard)[12:15])*600
         exposure=.0074 if self.boulevard else .0102
         p=np.r_[cam,np.array([len(objects),len(lights),y,0,exposure,float(clay),road,self.radius,velocity,velocity/self.radius+np.dot(omega,cam[6:9]),
-                                np.dot(omega,cam[9:12]),arc.indicator(shot_time(frame)) if self.boulevard else 0.],'f')]
+                                np.dot(omega,cam[9:12]),arc.indicator(t) if self.boulevard else 0.],'f')]
         if self.boulevard:
             # cam[30] is the rear axle station. Thirteen (lateral, age)
             # pairs cover the previous 24 m, including the current contact.
             rear=min(a for a,_ in self.rotors['saloon'])
-            p=np.append(p,np.asarray(arc.rear_track(shot_time(frame),rear),'f'))
+            p=np.append(p,np.asarray(arc.rear_track(t,rear),'f'))
         w=int(cam[0])
         samples=spp or {640:5,1280:10,1920:16}[h]
         result=self.kernel.accumulate(np.empty((h,w,4),'f'),*self.arrays,objects,

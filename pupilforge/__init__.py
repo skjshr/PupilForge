@@ -1,11 +1,20 @@
 """Local 3D driving and wet windshield rendering for agents and people."""
-__version__ = "0.9.0"
+__version__ = "0.10.0"
 CITY_FRAMES = 144
+BOULEVARD_INTRO = 48
+BOULEVARD_FRAMES = CITY_FRAMES + BOULEVARD_INTRO
 CITY_MODES = ("clear", "wet", "boulevard", "boulevard-wet")
 CLEAR_CITY_MODES = ("clear", "boulevard")
 
 import os
 os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS","24000000")
+
+
+def city_frames(city):
+    """Return the length of a resolved scene, including the 24-frame plate demo."""
+    if city is None:
+        return 24
+    return BOULEVARD_FRAMES if city in ("boulevard", "boulevard-wet") else CITY_FRAMES
 
 
 def scene_mode(backend, plate, city):

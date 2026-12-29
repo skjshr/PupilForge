@@ -65,14 +65,25 @@ def build(m):
     lantern = m.mat((.51,.29,.21),emit=(1.65,.762,.216))
     tungsten = m.mat((.61,.49,.33),emit=(2.51,1.56,.714))
     beacon = m.mat((.15,.008,.002),emit=(6.49,.08,.015))
-    fin_back=m.mat((.046,.053,.052),.33,.36)
-    fin_cap=m.mat((.34,.358,.368),.128,.71)
-    bevel=m.mat((.51,.505,.468),.079,.82)
+    fin_back=m.mat((.022,.024,.023),.39,.29)
+    fin_cap=m.mat((.343,.329,.296),.112,.68)
+    bevel=m.mat((.58,.561,.519),.064,.83)
+    pewter=m.mat((.405,.402,.375),.163,.59)
+    nickel=m.mat((.566,.546,.505),.097,.71)
+    rubber=m.mat((.012,.013,.013),.71)
+    # Mixed lighting on the acquired floors of the two towers. Floors
+    # which share an occupier also share the same lamp colour.
+    drafting=m.mat((.031,.044,.061),.21,.19,(.271,.359,.413),11)
+    reading=m.mat((.047,.043,.037),.23,.17,(.36,.285,.166),13)
+    stacks=m.mat((.033,.048,.046),.19,.22,(.136,.227,.168),12)
+    operations=m.mat((.052,.055,.057),.24,.18,(.419,.437,.387),10)
     # Pocket interiors and secondary trim are added after the primary glass
     # banks so their panel IDs (and existing room lights) remain stable.
     pockets=[]
     blades=[]
     garden=[]
+    landings=[]
+    neighbours=[]
 
     def glass(f, half, w, bottom, h, material):
         start = len(m.points)
@@ -122,8 +133,23 @@ def build(m):
                     glass_type=studio if j==3 else night
                 elif not half and rng.random()<(.17 if main else .4):
                     glass_type=rng.choice((night,night,studio,amber))
-                if not main and half and j==3 and k%4 in (0,1):
-                    glass_type=smoke
+                if main:
+                    if j==3 and half and k<16:
+                        glass_type=reading if k in (6,7) else mirror if k>10 else night
+                    if 16<=k<=21:
+                        if j in (5,6) and k in (16,17,20):
+                            glass_type=drafting if k<20 else reading
+                        if j in (9,10) and k>=18:
+                            glass_type=stacks if k==18 else operations
+                        if j==3 and k%2:
+                            glass_type=mirror
+                else:
+                    if j==3 and half:
+                        glass_type=smoke if k%4 in (0,1) else drafting
+                    if 4<=k<=13 and j in (1,5,6,9,11,12):
+                        glass_type=(night,reading,stacks,smoke,operations)[(k//3+j)%5]
+                    if 9<=k<=13 and j in (2,5,8):
+                        landings.append((f,width,k,j))
                 pocket=main and ((7<=k<=11 and j in (0,2))
                                  or (k,j) in ((4,1),(5,1),(12,4),(13,4),
                                                (16,1),(17,0),(19,2),(20,4)))
@@ -135,9 +161,11 @@ def build(m):
                     pockets.append((f,width,depth,k,j))
                 else:
                     glass(f,half,width,z,FLOOR,glass_type)
-                f.panel(0,.022,z+.025,width,.17 if main else .38,cladding)
+                f.panel(0,.022,z+.025,width,.094 if main else .38,
+                        fin_back if main else cladding)
                 if j in (0,4,10,floors-1):
-                    f.box(0,.05,z,width+.054,.219,.253 if main else .489,zinc)
+                    f.box(0,.05,z,width+.054,.166 if main else .219,
+                          .131 if main else .489,fin_back if main else zinc)
                 if j==4 and not half:
                     f.box(0,.088,z-.28,width,.23,.316,recess)
                     if not main or k%3==1:
@@ -147,18 +175,18 @@ def build(m):
                 # A dark extrusion, satin leading cap and the shadow line
                 # left between them. A few wide fins mark structural columns.
                 major=(i==0 and not half)
-                size=.188 if major else (.088 if main else .14)
+                size=(.142 if main else .188) if major else (.073 if main else .14)
                 # At the inside tangent, deep blades on every pane would
                 # obscure all of the glass. Use deep primary fins and thin
                 # secondary snap caps between them, as on a curtain wall.
                 if f.yaw==pi/2:
-                    extent=.278 if major else (.118 if i%3==0 else .066)
+                    extent=.241 if major else (.103 if i%3==0 else .052)
                 elif half:
-                    extent=.223 if main else .178
+                    extent=.154 if main else .178
                 else:
                     extent=.381 if major else .237
                 f.box(u,.5*extent-.017,(top-6.6)/2,size,extent,top+6.77,
-                      fin_back if main else chalk)
+                      fin_back if main else chalk if major else cladding)
                 f.box(u,extent-.005,(top-6.6)/2,size*.65,.048,top+6.83,
                       fin_cap if main else bronze)
                 if main and f.yaw<pi:
@@ -291,6 +319,8 @@ def build(m):
         inset=2.56 if seed==8 else 0
         if inset:
             fitout.append((f,w,n,inset))
+        if s>140:
+            neighbours.append((f,side,w,d,n,seed))
         f.box(0,-(d+inset)/2,(top-7)/2,w,d-inset,top+7,wall)
         for face,span in ((side,d),(f,w)):
             offset=inset if face is f else 0
@@ -486,11 +516,11 @@ def build(m):
             m.quad(f.at(x,extent+.020,-6.6),f.at(outer,extent-.011,-6.6),
                    f.at(outer,extent-.011,top),f.at(x,extent+.020,top),bevel)
         if f.yaw<pi/2 or i%2==1:
-            # A finer pressure plate under the main extrusion. Keep a clear
-            # gap between fins near the tangent of the curve.
-            x=u+pitch*.5
-            f.box(x,.032,(top-6.6)/2,.058,.073,top+6.6,fin_back)
-            f.box(x,.075,(top-6.6)/2,.019,.023,top+6.6,fin_cap)
+            # Shift the snap cap off centre on the tight front radius.
+            # Its companion sits behind, so neither masks the reflected signs.
+            x=u+pitch*(.33 if f.yaw<pi/2 else .5)
+            f.box(x,.022,(top-6.6)/2,.043,.057,top+6.6,fin_back)
+            f.box(x,.048,(top-6.6)/2,.016,.017,top+6.6,fin_cap)
         for j in (1,3,6):
             if (i+j)%4==0:
                 f.box(u,extent+.013,j*FLOOR+.12,size*.87,.061,.192,zinc)
@@ -595,3 +625,125 @@ def build(m):
             f.panel(0,.879,z+2.21,w-.34,1.231,hotel_name)
             for a in (-.34,.34):
                 f.box(w*a,.37,z+2.22,.128,.692,1.41,bronze)
+
+    def fold(f,a,b,low,high,material):
+        m.quad(f.at(*a,low),f.at(*b,low),f.at(*b,high),f.at(*a,high),material)
+
+    # A folded nose presents two grazing angles to the overcast sky and
+    # street. The reveal behind the second fin is a charcoal gasket. Project
+    # it less on the long tangent so the wall still reflects across the bend.
+    for i,(f,u,depth,size,pitch,top) in enumerate(blades):
+        ridge=(u+size*.06,depth+.038)
+        fold(f,(u-size*.32,depth+.02),ridge,-4,top,nickel)
+        fold(f,ridge,(u+size*.32,depth+.02),-4,top,pewter)
+        front=f.yaw<pi/2
+        if front or i%2==0:
+            x=u+pitch*(.667 if front else .5)
+            lip=.076 if front else .039
+            f.box(x,.013,(top-4)/2,.043,.041,top+4,rubber)
+            fold(f,(x-.022,.03),(x-.015,lip),-4,top,fin_back)
+            fold(f,(x-.015,lip),(x+.013,lip+.008),-4,top,pewter)
+            fold(f,(x+.013,lip+.008),(x+.018,.032),-4,top,fin_cap)
+        # Slender splice covers interrupt the long highlights. They are
+        # staggered across neighbouring panels, as on a unitised facade.
+        if i%3:
+            for z in (3.38,13.28,23.18):
+                f.panel(u,depth+.041,z+.087*(i%3),size*.673,.074,rubber)
+
+    # The second tower turns an illuminated circulation gallery around
+    # its north corner. Light behind the slats is deliberately local.
+    for f,w,k,j in landings:
+        z=j*FLOOR
+        if w<1:
+            f.box(0,.216,z+.892,w+.04,.228,1.03,cladding)
+            f.box(0,.246,z+1.49,w+.09,.26,.11,nickel)
+            if j==5:
+                f.panel(0,.104,z+2.34,w-.02,1.11,linen if k==9 else curtain)
+            continue
+        f.box(0,.413,z+.07,w+.063,.896,.25,slate)
+        f.box(0,.439,z+3.14,w+.061,.95,.283,zinc)
+        f.box(0,.63,z+2.979,w-.07,.474,.062,plaster if j==2 else grey)
+        f.box(0,.819,z+.71,w,.072,.987,smoke if j!=8 else cladding)
+        f.box(0,.84,z+1.31,w+.012,.084,.079,nickel)
+        for t in (-.43,-.12,.24,.48):
+            f.box(w*t,.81,z+.71,.069,.093,1.18,pewter)
+        if (j+k)%3!=2:
+            x=w*(.21 if k%2 else -.29)
+            f.box(x,.58,z+2.846,1.29,.168,.105,lantern if j==2 else service)
+        if j==5 and k in (10,11):
+            f.box(0,.31,z+.996,w-.31,.45,.69,bronze)
+            for i in range(9):
+                h=.56+.28*sin(k+i*2.84)
+                f.box(w*(i-4)*.099,.381,z+1.32+h*.5,.39,.27,h,foliage)
+        elif j==2:
+            for t in (-.37,.31):
+                f.box(w*t,.413,z+1.62,.177,.43,2.96,bronze)
+                f.box(w*t,.652,z+2.34,.142,.142,.421,linen)
+
+    # The narrow shops beyond the overpass have different setbacks, roof
+    # services and floor uses. The bookshop keeps its occupied rooms below
+    # a partially screened sixth-floor terrace.
+    for f,side,w,d,n,seed in neighbours:
+        top=n*FLOOR
+        if seed==8:
+            z=top-FLOOR*2
+            u=w/2-3.24
+            f.box(u,.74,z+.135,6.69,1.72,.29,zinc)
+            f.box(u,.698,z+3.17,6.86,1.65,.254,slate)
+            f.box(u,.82,z+3.013,6.38,1.12,.073,curtain)
+            f.box(u,1.54,z+.567,6.57,.12,.652,slate)
+            f.box(u,1.55,z+1.219,6.58,.082,.088,nickel)
+            for i in range(8):
+                x=u+(i-3.5)*.914
+                f.box(x,1.49,z+.712,.058,.078,1.13,pewter)
+                if i<4:
+                    f.box(x,1.06,z+.59,.836,.62,.532,bronze)
+                    for j in range(3):
+                        h=.98+.31*cos(i*2.46+j*.76)
+                        f.box(x+.243*(j-1),1.01,z+.741+h*.5,.288,.473,h,foliage)
+            for x in (u-3.18,u+.08,u+3.18):
+                f.box(x,1.36,z+1.6,.138,.116,3.1,zinc)
+            f.box(u+2.09,1.11,z+2.894,.84,.234,.115,linen)
+            for i in range(9):
+                x=u-3+.267*i
+                f.box(x,.54,top-1.57,.127,.361,2.78,pewter)
+            # Separate drain and insulated refrigerant runs leading back
+            # from the existing condenser brackets at the corner.
+            for j,rad in enumerate((.066,.039,.044)):
+                x=w/2-.53-j*.169
+                m.tube(f.at(x,.376,-1),f.at(x,.376,z-.35),rad,
+                       zinc if j==0 else rubber,6)
+                for i in range(1,5):
+                    f.box(x,.316,FLOOR*i+.15,.184,.283,.073,zinc)
+            for i in (1,3,5):
+                h=FLOOR*i
+                side.box(-d*.5+1.45,.707,h+.15,2.92,1.48,.23,cladding)
+                side.box(-d*.5+1.38,.957,h-.015,.58,.26,.106,service)
+            for i in range(9):
+                f.box(4.01+.469*i,-.39,top+.69,.066,.059,1.14,pewter)
+            f.box(5.899,-.39,top+1.254,3.91,.089,.083,fin_cap)
+        else:
+            # Distinct glazing groups across the rear silhouettes. The lift
+            # stack and cooling enclosure rise independently above the parapet.
+            h=(seed%4+1)*FLOOR
+            f.box(w*.24,-d*.73,top+h/2,5.32,d*.32,h,slate)
+            f.panel(w*.24,-d*.57+.04,top+h/2,4.89,h,stacks if seed==9 else night)
+            f.box(w*.24,-d*.73,top+h,5.83,d*.35,.43,pewter)
+            for i in range(4):
+                f.box(w*.24,-d*.57+.19,top+h-.31-.193*i,5.3,.31,.083,fin_back)
+            f.box(w*.33,-d*.63,top+h+1.24,.12,.145,2.21,zinc)
+            f.box(w*.33,-d*.63,top+h+2.44,.212,.217,.261,beacon)
+            for face,span in ((f,w),(side,d)):
+                for j in (n-2,n//2,2):
+                    z=j*FLOOR
+                    shift=(.131 if (seed+j)%3 else -.16)*span
+                    face.panel(shift,.373,z+1.63,span*.59,FLOOR,
+                               (reading,operations,night,stacks)[(seed+j)%4])
+                    face.box(shift,.456,z+.104,span*.62,.856,.391,
+                             bronze if seed==11 else cladding)
+                    face.box(shift,.42,z+3.112,span*.64,.781,.364,zinc)
+                    for x in (-.269,0,.269):
+                        face.box(shift+span*x,.513,z+1.66,.134,.35,3.07,pewter)
+                if seed==11:
+                    for t in (-.28,-.17,.17,.28):
+                        face.box(t*span,.71,top*.52,.348,.611,top*.96,bronze)

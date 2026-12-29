@@ -12,7 +12,7 @@ from unittest.mock import patch
 import cv2 as cv
 import numpy as np
 
-from pupilforge import CITY_FRAMES
+from pupilforge import BOULEVARD_FRAMES, CITY_FRAMES
 from pupilforge.engine import Engine
 from pupilforge.server import Session, response
 from pupilforge.tasks import action, available
@@ -168,6 +168,15 @@ class RenderTests(unittest.TestCase):
                 self.assertIn(137,report["columns"])
                 stamps=[n+80 if n==137 else n for n in report["columns"]]
                 np.testing.assert_array_equal(sheet[::640,::360,0],[stamps,stamps])
+            with Engine("native",city="boulevard") as e, patch.object(e,"render",return_value=first[:,:360]):
+                info,_=e.preview()
+                self.assertEqual(info["frames"],[24,99,182])
+                with patch("pupilforge.search.Search") as search:
+                    search.return_value.evaluate.side_effect=lambda n,b,s:np.zeros((len(b),4,4))
+                    report,_=action(e,"optimize",dict(count=64))
+                self.assertEqual(report["fit_frames"],(24,98,156))
+                self.assertEqual(report["validation_frames"],(113,114,115,184,185,186))
+                self.assertIn(185,report["columns"])
 
     def test_lens_change_retraces_the_same_frame(self):
         from pupilforge.metropolis import camera
@@ -231,11 +240,11 @@ class RenderTests(unittest.TestCase):
         args=dict(revision=self.e.revision,values={})
         # Exercise the full city mux path without a GPU in CI.
         image=self.e.render(1,{})
-        with tempfile.TemporaryDirectory() as folder, patch.object(self.e,"max_frame",CITY_FRAMES), \
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.e,"max_frame",BOULEVARD_FRAMES), \
                 patch.object(self.e,"render",return_value=image), patch("pupilforge.tasks.uuid.uuid4") as uid:
             uid.return_value.hex="same"
             report,_=action(self.e,"export",args,folder)
-            self.assertEqual(report["frames"],CITY_FRAMES)
+            self.assertEqual(report["frames"],BOULEVARD_FRAMES)
             dest=Path(folder)/report["file"]
             content=dest.read_bytes()
             self.assertEqual(hashlib.sha256(content).hexdigest(),report["sha256"])

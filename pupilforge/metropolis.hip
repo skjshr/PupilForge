@@ -512,7 +512,7 @@ struct Stage {
                 float footprint=l[7]==2?5.5f:0.f;
                 V power=load(l+3)*(beam/(d2+l[6]*l[6]+footprint));
                 if(l[7]==2&&s.k==6){
-                    power=power*(cam[25]<0?V{2.86f,3.13f,2.66f}:V{2.55f,4.71f,5.21f});
+                    power=power*(cam[25]<0?V{2.21f,2.49f,2.22f}:V{2.55f,4.71f,5.21f});
                 }
                 // A short throw only illuminates small patches on the paint.
                 // Soften the near-field overlap of the two lamp cones and
@@ -581,7 +581,7 @@ struct Stage {
         // Retain a small sharp component on the film without counting it twice.
         float direct=(p.z<.0015f&&(other.k==7||other.k==8))?.105f:1.f;
         V distant=other.e*direct+other.c*V{.12f,.13f,.145f};
-        if(cam[25]<0&&p.z<.0015f&&other.k>=34){
+        if(cam[25]<0&&p.z<.0015f&&other.k>=34&&other.k<=37){
             // Resolve emissive LED modules only within the water film's
             // specular footprint. Light from the rest of the panel scatters.
             float y=dot(distant,V{.239f,.646f,.115f});
@@ -662,7 +662,7 @@ struct Stage {
             // Nearby puddles break up the reflected letterforms. At a
             // grazing angle their long, shallow slopes remain coherent.
             float nearFilm=sat((-ray.z-.086f)*7.6f);
-            rough+=.034f*ridge+.017f*wake+nearFilm*(.0066f+.0032f*apron);
+            rough+=.034f*ridge+.017f*wake+nearFilm*(.0034f+.0025f*apron);
         }
         float a=noise(x*21,y*6)+gravel*.48f,b=noise(x*30,y*14)+.47f*gravel;
         float ripple=noise(x*5.5f,y*8.4f)*.0021f;
@@ -675,7 +675,7 @@ struct Stage {
             float pool=puddle*sat(1.f-.49f*tracks);
             float wave=noise(x*11.f+.11f*coarse,y*28.f-3.2f*cam[2]);
             n=unit(V{n.x*(1-.72f*pool)+.0012f*channel,
-                     n.y*(1-.52f*pool)+(.00169f+.0077f*sat(-ray.z*4.f))*pool*wave,1});
+                     n.y*(1-.52f*pool)+(.00129f+.0042f*sat(-ray.z*4.f))*pool*wave,1});
         }
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
@@ -742,7 +742,7 @@ struct Stage {
                 float u=L.x*ray.y-L.y*ray.x;
                 float v=L.z+ray.z;
                 float angular=l[6]*rsqrtf(d2+.01f);
-                float across=angular+.013f+.6f*rough;
+                float across=angular+.0092f+.45f*rough;
                 float along=angular+.095f+rough*2.86f;
                 float energy=1.f/(1.f+sq(u/across)+sq(v/along));
                 float integral=fres*sq(energy)/(.001f+across*along);
@@ -783,15 +783,15 @@ struct Stage {
             lambert=lambert*V{1.04f,1.058f,.927f};
             glitter=glitter*V{1.f,1.042f,.891f};
             float farFilm=sat((distance-8.1f)*.091f);
-            fill*=(1.04f+.37f*puddle+.26f*gutter+.138f*channel+.45f*farFilm)*(1-.73f*wake);
+            fill*=(.97f+.39f*puddle+.26f*gutter+.138f*channel+.22f*farFilm)*(1-.73f*wake);
             glitter=glitter*((1.27f+.18f*puddle+.47f*ridge)*(1-.71f*wake));
-            diffuse=diffuse*(.73f-.28f*wake);
+            diffuse=diffuse*(.61f-.22f*wake);
             // The fine texture of submerged aggregate has little effect
             // on a shallow ray compared with the wave slopes above it.
             texture+=sat(puddle+.34f*farFilm)*(.95f-texture)*.61f;
             float film=sat(1.38f-.92f*tracks)*sat(.22f+head);
-            glitter=glitter*(1.f+1.52f*farFilm*film);
-            mirror=mirror*V{1.013f,1.055f,.935f}*(1.f+.49f*farFilm*film);
+            glitter=glitter*(1.f+.77f*farFilm*film);
+            mirror=mirror*V{1.013f,1.055f,.935f}*(1.f+.28f*farFilm*film);
         }
         V value=diffuse*lambert*(1-.65f*fres)+mirror*(fill*fres)+glitter*((.18f+.79f*wet)*(1-.51f*white)*texture*drainage);
         value=value+V{.019f,.020f,.024f}*(backwash*texture);
@@ -875,10 +875,16 @@ struct Stage {
     D V pane(V rgb,V eye,V dir,Hit h,float rx,float ry)const{
         // The reflected ray through a clear laminated windscreen is clipped
         // to the dashboard assembly. The first surface is inclined by 32 degrees.
-        if((h.inst==0||h.inst==1)&&h.t<1.18f)return rgb;
+        bool interior=(h.inst==0||h.inst==1)&&h.t<1.18f;
+        if(interior && (cam[25]>=0 || dir.x<.25f))return rgb;
         V normal=unit(V{.047f*dir.x,.847f,.531f+.017f*dir.z});
         float nv=dot(normal,dir);
         float d=(1.342f-dot(normal,eye-V{0,time*cam[26],0}))/fmaxf(.13f,nv);
+        if(cam[25]<0 && doorFirst(eye,dir,d)){
+            normal=doorNormal();
+            nv=dot(normal,dir);
+            d=dot(doorPoint()-eye,normal)/nv;
+        }else if(interior)return rgb;
         if(d>=h.t||d<=0)return rgb;
         V point=eye+dir*d;
         V reflected=unit(refl(dir,normal)+V{rx,.55f*ry,ry}*.009f);
@@ -1079,8 +1085,27 @@ extern "C" __global__ void metropolis(float *out,const float *nodes,const float 
     // Yaw and head velocity integrated within a rolling shutter.
     ray=unit(ray+load(cam+6)*(cam[27]*dt)+load(cam+9)*(cam[28]*dt));
     Hit hit=stage.intersect(eye,ray,270.f);
-    V radiance=stage.spray(stage.shade(hit,eye,ray,rx,ry),eye,ray,hit.t,ry);
+    // Reflect before the ordinary shading pass. Both branches share the same
+    // time, geometry, wet road BRDF, car clearcoat and visible lamp sources.
+    V start=eye,incident=ray;
+    Hit target=hit;
+    bool wing=hit.inst==0&&materials[9*((int)objects[2]+(int)faces[24*hit.tri+18])+8]==38;
+    if(wing){
+        V n=stage.normal(hit,ray);
+        start=eye+ray*hit.t+n*.0006f;
+        incident=unit(refl(ray,n)+V{rx,0,ry}*.00046f);
+        target=stage.intersect(start,incident,180.f);
+    }
+    V radiance=stage.shade(target,start,incident,rx,ry);
+    if(wing){
+        // Distance to the virtual image, clipped to the focal range of the
+        // lens. Apply attenuation before the shared sensor and glare pass.
+        radiance=blend(stage.sky(incident),radiance,expf(-.0062f*target.t))*V{.62f,.72f,.76f};
+    }else{
+        radiance=stage.spray(radiance,eye,ray,hit.t,ry);
+    }
     radiance=stage.pane(radiance,eye,ray,hit,rx,ry);
+    if(wing)hit.t=1.37f;
     float *p=out+4*ix;
     if(!sample){p[0]=radiance.x;p[1]=radiance.y;p[2]=radiance.z;p[3]=hit.t;}
     else{p[0]+=radiance.x;p[1]+=radiance.y;p[2]+=radiance.z;p[3]+=hit.t;}

@@ -1,6 +1,8 @@
 """Right-hand drive interior. All dimensions are metres relative to the eye."""
 from math import cos, hypot, pi, radians, sin, sqrt
 
+import numpy as np
+
 
 # Single-line instrument type. The fine strokes are actual raised dial furniture.
 _STROKES = {
@@ -59,20 +61,25 @@ def _cluster(m):
     return panel, rectangle, strip, label
 
 
-def gauge(m, kmh):
+def gauge(m, kmh, *, boulevard=False):
     """Only the speed display and moving pointers. Keep the same gear under braking."""
     _, _, strip, label = _cluster(m)
-    lcd = m.mat((.24, .26, .26), .47, emit=(.36, .417, .45))
+    lcd = m.mat((.24, .26, .26), .47, emit=(.286,.325,.343) if boulevard else (.36, .417, .45))
     warning = m.mat((.31, .021, .014), .4, emit=(.51, .033, .015))
     hot = m.mat((.4, .04, .018), .23, emit=(1.1, .071, .02))
     speed = min(180, max(0, round(kmh)))
-    label(str(speed), -.001, .029, .021, .0024, .0008, lcd)
+    height, weight = (.0186,.00202) if boulevard else (.021,.0024)
+    label(str(speed), -.001, .029, height, weight, .0008, lcd)
     for x, fraction in ((-.114, 2.27/8*speed/90), (.114, speed/180)):
         a = radians(219-258*fraction)
         def tip(r):
             return x+r*cos(a), r*sin(a)
-        strip(tip(-.019), tip(.063), .004, .006, warning, .00145)
-        strip(tip(.008), tip(.064), .0044, .0028, hot, .00074)
+        if boulevard:
+            strip(tip(-.013),tip(.058),.004,.0042,warning,.00110)
+            strip(tip(.009),tip(.059),.0044,.0019,hot,.00063)
+        else:
+            strip(tip(-.019), tip(.063), .004, .006, warning, .00145)
+            strip(tip(.008), tip(.064), .0044, .0028, hot, .00074)
 
 
 def _cover(m, panel, graphite, black, rubber):
@@ -134,7 +141,78 @@ def _cover(m, panel, graphite, black, rubber):
         previous = section
 
 
-def build(m, moving=False):
+def _upholstery(m, paths, finishes):
+    """Sweep a moulded surface with continuous normals and sharp material boundaries."""
+    p = np.asarray(list(paths))
+    def unit(a):
+        return a/np.maximum(1.e-12,np.linalg.norm(a,axis=-1,keepdims=True))
+    # The long, gently curved top and small rolled front edge have very
+    # different section spacing. Give either tangent equal weight at the roll.
+    dx = unit(np.gradient(p,axis=0))
+    dy = unit(np.diff(p,axis=1))
+    tangent = np.concatenate((dy[:,:1],dy[:,1:]+dy[:,:-1],dy[:,-1:]),axis=1)
+    n = unit(np.cross(dx,tangent))
+    for i in range(len(p)-1):
+        for j,finish in enumerate(finishes):
+            m.quad(p[i,j],p[i+1,j],p[i+1,j+1],p[i,j+1],finish,
+                   normals=(n[i,j],n[i+1,j],n[i+1,j+1],n[i,j+1]))
+
+
+def _upper_pad(m, pad, hide, padded, graphite, blackout):
+    """A rolled crash pad, windscreen demister and outboard quarter-glass vent."""
+    edge = m.mat((.032,.034,.035),.37,.08)
+    louvre = m.mat((.014,.017,.019),.41,.14)
+    # More stations only at the transition into the instrument binnacle.
+    profile = ((.58,.7),(.60,.82),(.616,.862),(.63,.872),(.66,.883),
+               (.684,.888),(.71,.891),(.736,.894),(.76,.895),(.782,.896),
+               (.807,.898),(.821,.898),(.831,.896),(.834,.894),(.836,.891),
+               (.84,.884),(.866,.884),(.869,.896),(.874,.897),(.881,.896),
+               (.895,.892),(.912,.887),(.941,.868),(.956,.860),
+               (.967,.843),(.994,.807),(1.057,.754),(1.108,.719))
+    finishes = [hide]*13+[edge,graphite,blackout,louvre,edge]+[hide]*9
+    xs = sorted({i*.0125 for i in range(-90,49)} |
+                {_CENTER+s*(.194+i*.004) for s in (-1,1) for i in range(22)})
+    _upholstery(m,([pad(x,y,z) for y,z in profile] for x in xs),finishes)
+
+    # Thin vanes turning up toward the windscreen. The bottom of the slot
+    # remains visible between the vanes even in the low driver's perspective.
+    for i in range(-87,48):
+        x=i*.0117
+        m.quad(pad(x,.836,.893),pad(x+.002,.836,.893),
+               pad(x+.006,.868,.895),pad(x+.004,.868,.895),louvre)
+    for x0,x1 in ((-.995,-.274),(-.244,.546)):
+        steps=round((x1-x0)/.018)
+        for i in range(steps):
+            a=x0+(x1-x0)*i/steps
+            b=x0+(x1-x0)*(i+1)/steps
+            m.quad(pad(a,.851,.894),pad(b,.851,.894),
+                   pad(b,.853,.895),pad(a,.853,.895),edge)
+
+    # The side outlet is moulded into the same crown, so its frame and
+    # blades follow the pad without intersecting the neighbouring A pillar.
+    def vent(u,v,h):
+        x=.395+u+.34*v
+        y=.751+v+.21*u
+        z=.895+.057*(y-.76)-.39*(y-.76)**2
+        return pad(x,y,z+h)
+    def border(w,h,lift):
+        return [vent(u,v,lift) for u,v in ((-w+.007,-h),(w-.007,-h),
+                (w,-h+.007),(w,h-.007),(w-.007,h),(-w+.007,h),
+                (-w,h-.007),(-w,-h+.007))]
+    rings = [border(.061,.027,-.003),border(.058,.024,.0036),
+             border(.053,.020,.004),border(.052,.019,.0011)]
+    for outer,inner,finish in zip(rings,rings[1:],(padded,edge,louvre)):
+        for j in range(8):
+            m.quad(outer[j-1],outer[j],inner[j],inner[j-1],finish)
+    for j in range(8):
+        m.tri(rings[-1][j-1],rings[-1][j],vent(0,0,.0018),blackout)
+    for j in range(-4,5):
+        u=.0103*j
+        m.quad(vent(u-.003,-.018,.0041),vent(u,-.018,.0045),
+               vent(u+.004,.018,.0047),vent(u+.001,.018,.0043),graphite)
+
+
+def build(m, moving=False, *, boulevard=False):
     hide = m.mat((.026, .027, .029), .67, kind=5)
     padded = m.mat((.014, .016, .019), .56, kind=5)
     rim = m.mat((.021, .022, .024), .42, kind=5)
@@ -144,8 +222,8 @@ def build(m, moving=False):
     piano = m.mat((.011, .013, .016), .1, kind=4)
     satin = m.mat((.23, .245, .261), .33, .77)
     nickel = m.mat((.39, .403, .41), .18, .92)
-    led = m.mat((.36, .36, .36), .45, emit=(.27, .341, .385))
-    dim = m.mat((.13, .14, .15), .55, emit=(.066, .095, .124))
+    led = m.mat((.36, .36, .36), .45, emit=(.203,.25,.274) if boulevard else (.27, .341, .385))
+    dim = m.mat((.13, .14, .15), .55, emit=(.047,.065,.08) if boulevard else (.066, .095, .124))
     warning = m.mat((.31, .021, .014), .4, emit=(.51, .033, .015))
     amber = m.mat((.36, .11, .04), .4, emit=(.58, .158, .04))
     screen = m.mat((.008, .011, .014), .23, emit=(.0011, .0025, .0046))
@@ -168,6 +246,16 @@ def build(m, moving=False):
         shoulder = max(0.,1-((x-.075)/.328)**2)**2
         base = .005*cos(x*9) - .025*(x+.35)**2
         crest=max(0.,1-((y-.909)/.127)**2)**2
+        if boulevard:
+            # Roll the pad underneath the hood. A linear notch cut into the
+            # coarse shoulder produced alternating triangular facets here.
+            r = max(0.,min(1.,(.253-abs(x-_CENTER))/.065))
+            t = max(0.,min(1.,(.826-y)/.135))
+            sink = .097*r*r*(3-2*r)*t*t*(3-2*t)
+            rise = max(0.,1-((x-.354)/.169)**2)**2
+            swell = .009*rise*max(0.,1-((y-.72)/.157)**2)**2
+            return (x,y+(.033*back-.030)*forward+.023*crest,
+                    z+base-sink+.009*shoulder*forward+.019*crest+swell)
         return (x,y+(.033*back-.030)*forward+.023*crest,
                 z+base-.116*recess*max(0.,min(1.,(.853-y)/.115))+.009*shoulder*forward+.019*crest)
 
@@ -176,13 +264,19 @@ def build(m, moving=False):
                (.890,.895),(.899,.891),(.902,.886),(.903,.874),
                (.938,.853),(.944,.864),(.948,.866),(.956,.860),
                (.967,.843),(.994,.807),(1.057,.754),(1.108,.719))
-    sweep(([pad(i*.0125,y,z) for y,z in profile] for i in range(-90,49)),
-          [hide]*10+[graphite,blackout,blackout,graphite]+[hide]*5)
-    for i in range(-83,43):
-        x=i*.0125
-        m.quad(pad(x,.903,.883),pad(x+.003,.903,.883),
-               pad(x+.003,.942,.861),pad(x,.942,.861),graphite)
-        m.tube(pad(x,.895,.894),pad(x+.0125,.895,.894),.0017,padded,5)
+    if boulevard:
+        _upper_pad(m,pad,hide,padded,graphite,blackout)
+        # Close the footwell behind the two registers without intersecting
+        # the instrument cluster or the contact surfaces of the wheel.
+        m.box((-.195,.729,.714),(1.405,.036,.217),blackout)
+    else:
+        sweep(([pad(i*.0125,y,z) for y,z in profile] for i in range(-90,49)),
+              [hide]*10+[graphite,blackout,blackout,graphite]+[hide]*5)
+        for i in range(-83,43):
+            x=i*.0125
+            m.quad(pad(x,.903,.883),pad(x+.003,.903,.883),
+                   pad(x+.003,.942,.861),pad(x,.942,.861),graphite)
+            m.tube(pad(x,.895,.894),pad(x+.0125,.895,.894),.0017,padded,5)
 
     # Vented scuttle and an off-centre bonnet, looking from the right-hand seat.
     coat=m.mat((.015,.022,.028),.115,.51,kind=3)
@@ -232,9 +326,12 @@ def build(m, moving=False):
                (a, b-.0035, c-.007), (a, b-.001, c-.003)]
         return lip + [hood(x, j/12) for j in range(13)]
 
-    sweep((hood_section(i/36) for i in range(-36, 37)),
-          [blackout, graphite, piano, satin, piano, padded, padded, padded,
-           padded, padded]+[padded]*12)
+    brow = [blackout,graphite,piano,satin,piano]+[padded]*17
+    if boulevard:
+        brow[3] = graphite
+        _upholstery(m,(hood_section(i/54) for i in range(-54,55)),brow)
+    else:
+        sweep((hood_section(i/36) for i in range(-36,37)),brow)
 
     # Parallel rows of recessed stitches follow the curved face of the hood.
     for row in (.009, .013):
@@ -269,7 +366,7 @@ def build(m, moving=False):
         m.quad(inner[j],inner[j+1],lip[j+1],lip[j],graphite)
         m.quad(lip[j],lip[j+1],outer[j+1],outer[j],piano)
     if not moving:
-        gauge(m, 90)
+        gauge(m, 90, boulevard=boulevard)
     label("km/h",.013,.009,.0047,.00064,.0008,dim)
     label("D",-.017,.008,.007,.0009,.0008,led)
     rectangle(0,-.001,.048,.00072,.0008,dim)
@@ -323,14 +420,35 @@ def build(m, moving=False):
     for side in (-1,1):
         x=side*(.287 if side<0 else .273)
         width=.113 if side<0 else .089
-        for y,w,h,mat in ((.625,width+.014,.112,piano),(.619,width+.004,.099,satin),
-                          (.616,width,.094,graphite),(.615,width-.006,.088,blackout)):
-            m.box((x,y,.849),(w,.006,h),mat)
+        if boulevard:
+            # A single rolled recess, with a thin metal inlay catching the
+            # light along the shoulder. The vanes sit behind the bezel.
+            def bezel(y,w,h,r,centre=.849):
+                for i,(sx,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                    for j in range(5):
+                        a=(i+j*.25)*pi*.5
+                        yield (x+sx*(w*.5-r)+r*cos(a),y,
+                               centre+sz*(h*.5-r)+r*sin(a))
+            rings=[list(bezel(*params)) for params in
+                   ((.698,width+.024,.114,.018,.811),(.657,width+.021,.116,.016,.834),
+                    (.621,width+.019,.117,.014,.845),(.596,width+.016,.115,.013),
+                    (.589,width+.012,.108,.012),(.587,width+.009,.104,.011),
+                    (.587,width+.006,.101,.009),(.588,width,.094,.008),
+                    (.599,width-.005,.089,.006))]
+            sweep(([row[i%20] for row in rings] for i in range(21)),
+                  (padded,padded,padded,padded,piano,satin,graphite,blackout))
+            for i in range(20):
+                m.tri(rings[-1][i-1],rings[-1][i],(x,.599,.849),blackout)
+        else:
+            for y,w,h,mat in ((.625,width+.014,.112,piano),(.619,width+.004,.099,satin),
+                              (.616,width,.094,graphite),(.615,width-.006,.088,blackout)):
+                m.box((x,y,.849),(w,.006,h),mat)
+        inset=-.010 if boulevard else 0
         for j in range(8):
-            m.box((x,.607,.81+j*.011),(width-.011,.015,.003),graphite)
-            m.box((x,.599,.811+j*.011),(width-.012,.001,.0008),satin)
-        m.box((x,.595,.856),(.038,.012,.011),piano)
-        m.box((x,.588,.856),(.035,.002,.002),nickel)
+            m.box((x,.607+inset,.81+j*.011),(width-.011,.015,.003),graphite)
+            m.box((x,.599+inset,.811+j*.011),(width-.012,.001,.0008),satin)
+        m.box((x,.595+inset,.856),(.038,.012,.011),piano)
+        m.box((x,.588+inset,.856),(.035,.002,.002),nickel)
 
     # Cast steering wheel core, a tapered leather crown and fine seams.
     def wheel(a, b, radius=.0188):

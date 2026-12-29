@@ -41,11 +41,17 @@ def build(m):
         x,y,_=face.at(u,out,0)
         return Face(m,x,y,face.yaw+yaw)
 
-    def display(f,w,h,z,kind,u=0.,out=.53):
+    def display(f,w,h,z,kind,u=0.,out=.53,roof_at=None):
         f.box(u,out-.232,z,w+.24,.434,h+.29,dark)
         f.panel(u,out,z,w,h,signs[kind])
         f.box(u,out-.044,z+h*.5+.104,w+.38,.57,.091,steel)
         f.box(u,out-.014,z-h*.5-.116,w+.32,.46,.107,rim)
+        if roof_at is not None:
+            # Smaller skyline signs have their own rear props and concrete shoes.
+            for x in (u-w*.38,u,u+w*.38):
+                f.box(x,-.408,roof_at+.116,.418,1.403,.243,stone)
+                f.box(x,-.016,(z+roof_at)*.5,.171,.304,z-roof_at,steel)
+                m.tube(f.at(x,.112,z+h*.22),f.at(x,-1.026,roof_at+.139),.068,steel,4)
         if kind<34:
             return
         # Grating walk, service rail and floodlight housings sit below the image.
@@ -378,12 +384,12 @@ def build(m):
     display(r,6.873,2.78,12.17,24,u=2.25,out=.869)
     blade(f,12.9,8.201,10.73,26)
     f,r=building(29.72,84.62,13.3,11.4,8.19,-.085,2,stone)
-    display(f,9.7,3.73,10.962,21)
+    display(f,9.7,3.73,10.962,21,roof_at=8.19)
     restaurant(f,11.382,4.89)
     blade(f,13.3,4.3,5.83,28)
     f,r=building(21.1,152.3,19.,19.9,27.33,-.082,0,dark)
     restaurant(r,15.18,7.53)
-    display(f,13.92,4.21,29.991,20)
+    display(f,13.92,4.21,29.991,20,roof_at=27.33)
     blade(f,19.,13.452,12.83,30)
     # Break the silhouette down the curve. Keep towers stepped back from
     # the first roof signs, leaving atmospheric negative space at the crest.
@@ -399,7 +405,7 @@ def build(m):
         f,r=building(x,y,w,d,z,rng.uniform(-.117,.04),j%4,
                      (porcelain,dark,stone,fired)[j%4],j<3)
         if j in (0,3,4,8,10):
-            display(f,9.9,3.69,z+2.576,(22,23,25,20,21)[j%5])
+            display(f,9.9,3.69,z+2.576,(22,23,25,20,21)[j%5],roof_at=z)
 
     # The corner department store catches the last light between the two
     # rooftop advertisements. Its upper floors step in from the retail base.
@@ -693,3 +699,230 @@ def build(m):
     for j in range(22):
         patch(1.376,1.093,1.983+j*.146,3.701,.119,steel)
     f.box(1.387,1.048,5.391,4.106,.692,.424,terrazzo)
+
+    # Maintenance steelwork is built in the sign's own frame. The angle
+    # irons have a narrow return catching specular light at grazing angles.
+    zinc=m.mat((.279,.29,.283),.41,.67)
+    mill=m.mat((.081,.086,.078),.389,.62)
+    cable=m.mat((.015,.014,.012),.791)
+    runoff=m.mat((.098,.069,.04),.763)
+    plaster=m.mat((.283,.25,.191),.684,.064,kind=15)
+
+    def angle(f,a,b,width,mat):
+        du,dv,dz=(v-u for u,v in zip(a,b))
+        length=(du*du+dv*dv+dz*dz)**.5
+        if abs(du)+abs(dz)>abs(dv):
+            scale=width/(du*du+dz*dz)**.5
+            x,y,z=-scale*dz,0.,scale*du
+        else:
+            x,y,z=width,0.,0.
+        # Cross the beam direction with the flange for its second leg.
+        return_leg=((dv*z-dz*y)/length,(dz*x-du*z)/length,(du*y-dv*x)/length)
+        for v in ((x,y,z),return_leg):
+            aa=tuple(u+t for u,t in zip(a,v))
+            bb=tuple(u+t for u,t in zip(b,v))
+            m.quad(f.at(*a),f.at(*b),f.at(*bb),f.at(*aa),mat)
+
+    def service_loop(f,a,b,slack,width=.031):
+        last=a
+        for j in range(1,9):
+            t=j/8
+            x,d,z=(u+(v-u)*t for u,v in zip(a,b))
+            nxt=(x,d+.054*sin(pi*t),z-4*t*(1-t)*slack)
+            angle(f,last,nxt,width,cable)
+            last=nxt
+
+    for k,x,y,z,yaw,w,ratio in SCREENS:
+        f=Face(m,x,y,yaw)
+        width=w*.5
+        top=z+width/ratio
+        sill=z-width/ratio
+        deck=sill-.94
+        # Hot-dip galvanized maintenance deck behind the upper coping.
+        extension=.828 if k in (34,37) else .361
+        f.box(0,-.34,top+.083,w+.54,1.183,.092,mill)
+        for j in range(8):
+            u=(j-3.5)*w/7
+            angle(f,(u,-.818,top),(u,-.818,top+extension),.048,zinc)
+            angle(f,(u,-.85,top+.027),(u,.148,top-.536),.086,mill)
+        for dz in ((.421,extension) if k in (34,37) else (extension,)):
+            angle(f,(-width,-.814,top+dz),(width,-.814,top+dz),.041,zinc)
+        for s in (-1,1):
+            # The bar's west post bolts to the rear of the shallow cabinet.
+            edge=s*(width-.114 if k==37 and s<0 else width+.229)
+            # Triangular outer frame with gussets at the purlins.
+            f.box(edge,-.126,z-.328,.156,.216,top-deck-.116,steel)
+            f.box(edge,-1.604,deck+.127,.219,3.386,.247,mill)
+            angle(f,(edge,-3.245,deck+.118),(edge,-.103,top-.253),.139,zinc)
+            for i in range(4):
+                high=deck+.209+(top-deck-.497)*(i+1)/4
+                low=deck+.209+(top-deck-.497)*i/4
+                back=-3.228+.778*i
+                angle(f,(edge,back,low),(edge,.096,low),.088,mill)
+                angle(f,(edge,back,low),(edge,-.041,high),.073,zinc)
+                f.box(edge,.068,low,.27,.297,.233,mill)
+        # Access ladder is always outboard of the advertising artwork.
+        side=-1 if k==34 else 1
+        center=side*(width+.612)
+        ladder_top=top+(1.13 if k!=36 else .773)
+        for u in (center-.247,center+.247):
+            f.box(u,-.101,(ladder_top+deck)*.5,.064,.091,ladder_top-deck,zinc)
+            angle(f,(u,-.101,ladder_top),(u,-.617,ladder_top),.057,mill)
+            angle(f,(u,-.617,ladder_top),(u,-.617,top+.066),.057,mill)
+        for j in range(int((top-deck)/.32)):
+            h=deck+.262+.32*j
+            angle(f,(center-.24,-.108,h),(center+.24,-.108,h),.041,zinc)
+        for h in (deck+.322,z-.374,top-.238,top+.091):
+            f.box(side*(width+.463),-.383,h,.876,.687,.097,steel)
+        # Power boxes, conduit drops and short slack runs below the board.
+        port=side*(width-.41)
+        f.box(port,.028,deck+.419,.754,.62,.613,steel)
+        angle(f,(port,.335,deck+.46),(port,.456,deck-.253),.068,mill)
+        service_loop(f,(port,.329,deck+.19),(port*.475,.096,deck+.391),.431)
+        if k in (34,37):
+            f.box(-side*(width-.648),-.44,top+1.026,.081,.092,2.071,mill)
+            f.box(-side*(width-.648),-.44,top+2.117,.127,.134,.142,ruby)
+            service_loop(f,(side*width,-.812,top+extension),
+                         (side*(width-w*2/7),-.812,top+extension),.334,.022)
+        # Bolt-on grating and the repaired steel beds under the floodlights.
+        for i in range(7):
+            u=(i-3)*w/7.26
+            angle(f,(u-.423,1.02,sill-.495),(u+.267,.162,deck+.117),.067,zinc)
+            angle(f,(u-.386,.192,deck+.062),(u+.381,.192,sill-.147),.088,mill)
+
+    def stained_return(f,u,out,z,w,h):
+        # Patchy runoff follows the drip edge and the anchor holes; keep the
+        # streaks on the facing sheet instead of drawing through the railings.
+        f.box(u,out-.423,z,w,.846,h,plaster)
+        for j in range(16):
+            x=u+w*decor.uniform(-.48,.45)
+            start=z+h*.5
+            length=h*decor.uniform(.044,.77)
+            width=decor.uniform(.018,.105)
+            layer=out+.004+j*.0004
+            m.quad(f.at(x,layer,start),f.at(x+width,layer,start),
+                   f.at(x+width*.48,layer,start-.811*length),
+                   f.at(x+width*.34,layer,start-length),
+                   decor.choice((runoff,oxide,terrazzo,terrazzo)))
+        f.box(u,out+.039,z+h*.5,w+.064,.238,.104,zinc)
+        f.box(u,out+.092,z-h*.5,w+.107,.24,.127,mill)
+
+    def shade(f,x,z,w,d,mat,count):
+        # Thin cantilever, dark soffit, recessed pin spots and knee brackets.
+        f.box(x,d*.5,z,w,d,.193,mat)
+        f.box(x,d*.676,z-.107,w-.12,d*.623,.074,black)
+        f.box(x,d,z-.043,w+.098,.09,.227,steel)
+        for j in range(count):
+            u=x+w*((j+.5)/count-.5)
+            angle(f,(u,.268,z-.763),(u,d-.058,z-.076),.052,mill)
+            if j%4!=1:
+                f.box(u,d-.361,z-.156,.248,.231,.041,lamp)
+        f.box(x,d-.107,z-.099,w,.053,.042,nickel)
+
+    # VOLTERRA: repair the over-simplified headframe and put a recessed
+    # service riser between the glass atrium and the entrance.
+    for u in (1.34,4.98):
+        watch.box(u,-.023,25.184,.183,.517,.224,steel)
+        angle(watch,(u,.082,25.436),(u,-.81,23.816),.092,steel)
+    riser=-6.499
+    for z,h in ((2.572,5.291),(7.048,3.66),(10.758,3.731)):
+        stained_return(watch,riser,1.079,z,1.182,h)
+    for u,r,mat in ((-6.933,.076,oxide),(-6.686,.101,zinc),(-6.046,.052,cable)):
+        m.tube(watch.at(u,1.194,-.263),watch.at(u,1.194,12.929),r,mat,6)
+        for z in (2.993,6.141,9.164,12.331):
+            watch.box(u,1.138,z,r*2.52,.41,.063,steel)
+    watch.box(-6.502,.579,12.86,1.09,1.326,.241,mill)
+    for i in range(3):
+        z=4.126+i*3.26
+        watch.box(-6.34,1.229,z,.459,.347,.813,steel)
+        for j in range(5):
+            angle(watch,(-6.527,1.407,z+.231-j*.063),(-6.157,1.407,z+.231-j*.063),.034,black)
+        angle(watch,(-6.34,1.407,z-.183),(-6.176,1.407,z-.183),.063,cream)
+    shade(watch,-.583,9.614,10.587,2.192,bottle,6)
+    shade(watch,3.211,12.497,7.79,1.46,mill,5)
+    # Flexible cable tails between the lighting trough and the corner raceway.
+    service_loop(watch,(-6.902,1.176,12.791),(-3.334,1.421,12.453),.453,.036)
+    service_loop(watch,(-6.902,1.176,12.678),(-3.334,1.421,12.453),.297,.024)
+    watch.box(-3.349,1.308,12.451,.424,.521,.253,steel)
+    # Narrow outer corner fins sit over, never through, the display recess.
+    for x in (-5.767,-3.116,-1.902,2.108,4.637):
+        watch.box(x,1.749,7.695,.094,.289,3.694,brass)
+        watch.box(x,1.902,7.746,.034,.032,3.571,rim)
+    for i in range(10):
+        u=2.792+i*.206
+        watch.box(u,1.784,7.693,.049,.084,3.32,brass)
+    for u in (.31,1.071):
+        angle(watch,(u,.227,12.936),(u,1.465,12.524),.047,zinc)
+    # On the next frontage the projecting lamp troughs are sunk into a
+    # stained lintel. Two conduits follow the top of the existing tiled pier.
+    shade(hotel,-.497,11.969,10.894,2.426,bronze,5)
+    stained_return(hotel,-5.734,1.124,13.864,.856,2.771)
+    for n in range(2):
+        u=-5.877+n*.203
+        angle(hotel,(u,1.171,12.427),(u,1.171,15.232),.083,oxide)
+        angle(hotel,(u,1.171,15.232),(u,.043,15.748),.089,mill)
+    for j in range(8):
+        u=-5.074+1.414*j
+        hotel.box(u,2.346,10.296,.086,.234,3.069,bronze)
+    service_loop(hotel,(-5.672,1.181,15.261),(-3.428,.738,15.338),.366)
+
+    # The bottle bar in the final approach has a much older service end:
+    # a patched masonry blade, polished elevator doors and an air intake.
+    bar=Face(m,19.4,129.,-.219)
+    flank=offset(bar,-7.056,-7.4,-pi/2)
+    for z,h in ((3.173,6.388),(8.151,3.461),(11.802,3.83)):
+        stained_return(bar,-6.427,1.238,z,1.227,h)
+    for u,r,mat in ((-6.852,.088,zinc),(-6.591,.076,cable)):
+        m.tube(bar.at(u,1.388,-.268),bar.at(u,1.388,13.704),r,mat,6)
+        for z in (1.772,3.834,8.518,11.158,13.61):
+            bar.box(u,1.321,z,.211,.351,.104,mill)
+    bar.box(-6.482,.683,13.723,1.179,1.677,.124,zinc)
+    for i in range(3):
+        z=4.341+i*3.33
+        bar.box(-6.189,1.381,z,.492,.317,.817,black)
+        bar.box(-6.189,1.548,z,.329,.084,.636,cream if i!=1 else strip)
+        angle(bar,(-6.276,1.408,z+.318),(-6.621,1.408,z+.51),.047,cable)
+    shade(bar,-.052,10.37,12.008,1.921,mill,5)
+    shade(bar,.431,6.891,11.778,2.112,bottle,7)
+    # Facing the road: ventilator fins and entrance mullions, then the
+    # striped canvas return of the last unit. No additional luminous signs.
+    for i in range(8):
+        u=-5.231+1.464*i
+        unit_glass(bar,u,.846,5.524,1.451,2.601,office if i in (3,4,6) else tinted)
+        bar.box(u,1.084,4.522,1.462,.536,.322,steel)
+        if i in (0,1,2,5):
+            for j in range(6):
+                y=5.093+j*.25
+                angle(bar,(u-.69,.941,y),(u+.69,.941,y),.131,zinc)
+    bar.box(1.74,1.116,4.214,9.981,.251,.09,brass)
+    bar.box(-.061,1.681,7.582,11.409,.249,.204,bronze)
+    for u in (-5.451,-2.601,-.932,1.842,4.853):
+        bar.box(u,1.641,8.955,.116,.269,2.728,copper)
+        bar.box(u,1.783,8.966,.061,.035,2.627,rim)
+    for u in (-3.456,.575,3.901):
+        service_loop(bar,(u-1.044,1.678,7.526),(u+.986,1.678,7.517),.172,.023)
+    for j in range(6):
+        u=-4.398+j*1.624
+        unit_glass(flank,u,.692,11.979,1.61,2.897,tinted if j%3 else office)
+    flank.box(-.382,.853,10.415,11.476,.383,.287,mill)
+    flank.box(-.382,.98,10.319,11.359,.173,.091,strip)
+    # The west wall of the office across the service street catches the
+    # final few frames. The overhung plant stack breaks its blank corner.
+    rear=Face(m,21.1,152.3,-.082)
+    stained_return(rear,-8.034,1.128,13.068,1.913,25.923)
+    for j in range(6):
+        z=3.141+j*3.297
+        rear.box(-8.041,1.337,z,1.412,.539,1.992,black)
+        for n in range(8):
+            zz=z-.834+n*.219
+            angle(rear,(-8.721,1.683,zz),(-7.367,1.683,zz),.143,zinc)
+        rear.box(-8.041,1.504,z-1.079,1.927,.923,.136,steel)
+        if j in (1,4):
+            rear.box(-8.041,1.753,z-1.167,.716,.193,.101,cream)
+    for u in (-8.929,-7.071):
+        angle(rear,(u,1.314,.138),(u,1.314,26.082),.116,mill)
+        for j in range(7):
+            z=1.987+j*3.297
+            rear.box(u,1.182,z,.169,.427,.098,zinc)
+    rear.box(-8.024,.711,26.364,2.099,1.802,.523,dark)
+    angle(rear,(-8.289,.346,26.513),(-8.289,.166,27.645),.189,steel)
