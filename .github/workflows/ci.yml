@@ -41,5 +41,5 @@ jobs:
           python -m pupilforge.native build --out "$RUNNER_TEMP/scene.so"
           PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --frames 84 --values '{"lens":1.1}' --out city.jpg
           PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --clay --frames 84 --values '{"lens":1.1}' --out clay.jpg
-          PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city boulevard preview --frames 16 50 144 --values '{"lens":1.127}' --out boulevard.jpg
+          PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city boulevard preview --frames 16 50 144 --values '{"lens":1.159}' --out boulevard.jpg
           python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v

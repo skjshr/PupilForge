@@ -363,7 +363,8 @@ class Motorway:
         objects,lights,y=self.setup(frame)
         velocity=ego(shot_time(frame))[1]
         omega=(camera(frame+.02,h,self.boulevard)[12:15]-camera(frame-.02,h,self.boulevard)[12:15])*600
-        p=np.r_[cam,np.array([len(objects),len(lights),y,0,.0102,float(clay),road,self.radius,velocity,velocity/self.radius+np.dot(omega,cam[6:9]),
+        exposure=.0074 if self.boulevard else .0102
+        p=np.r_[cam,np.array([len(objects),len(lights),y,0,exposure,float(clay),road,self.radius,velocity,velocity/self.radius+np.dot(omega,cam[6:9]),
                                 np.dot(omega,cam[9:12]),arc.indicator(shot_time(frame)) if self.boulevard else 0.],'f')]
         w=int(cam[0])
         samples=spp or {640:5,1280:10,1920:16}[h]

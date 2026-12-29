@@ -1,16 +1,16 @@
 # Render the 3D city on CPU
 
-Use `--backend native --city clear` to render the [night expressway](city.md) on CPU. Use `--backend native --city boulevard` for the [commercial district](city.md#commercial-district--city08). Each shot spans 144 frames at 24 fps (6 seconds). The native backend uses the same geometry, camera path and material shader as HIP. Floating-point results can differ. The clay diagnostic runs on CPU too. Droplets and wipers require HIP. The separate `--backend cpu` mode runs the short test track or a plate.
+Use `--backend native --city clear` to render the [night expressway](city.md) on CPU. Use `--backend native --city boulevard` for the [commercial district](city.md#commercial-district--city09). Each shot spans 144 frames at 24 fps (6 seconds). The native backend uses the same geometry, camera path and material shader as HIP. Floating-point results can differ. The clay diagnostic runs on CPU too. Droplets and wipers require HIP. The separate `--backend cpu` mode runs the short test track or a plate.
 
 ## Build the city library
 
 Start at the root of a trusted checkout with Python 3.10 or later, NumPy, OpenCV and a trusted C++14-capable `g++` on PATH. The PowerShell example targets Windows x64. Use the same Python environment and checkout to build, verify and render.
 
-Choose a private, writable location and an unused filename. **When upgrading to 0.7, build a fresh library for both scenes.** Keep the old file for any earlier checkout that still uses it.
+Choose a private, writable location and an unused filename. **When upgrading to 0.8, build a fresh library for both scenes.** Keep the old file for any earlier checkout that still uses it.
 
 ```powershell
 New-Item -ItemType Directory -Force -Path out | Out-Null
-$lib = Join-Path (Get-Location).Path 'out/pupilforge-city08-01.dll'
+$lib = Join-Path (Get-Location).Path 'out/pupilforge-city09-01.dll'
 python -B -m pupilforge.native build --out $lib
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 $env:PUPILFORGE_NATIVE = $lib
@@ -40,4 +40,4 @@ In a new shell, set `PUPILFORGE_NATIVE` to the absolute path of your existing bu
 
 The backend compares a fingerprint of the generated C++ program with the value embedded in the library. This catches changes to the shared helpers from `camera.hip`, the shader from `metropolis.hip` and the CPU adapter in `native.py`. It cannot authenticate a binary. Python-only changes to the camera path or meshes can use the existing build if the generated program and buffer layout are unchanged.
 
-If you see `Native shader mismatch`, repeat the build block with a fresh filename such as `pupilforge-city08-02.dll`. Pass the updated `PUPILFORGE_NATIVE` to the process that launches the MCP server, then restart the server. A running worker keeps its original library loaded. Preview the updated shot before reusing settings from an earlier revision.
+If you see `Native shader mismatch`, repeat the build block with a fresh filename such as `pupilforge-city09-02.dll`. Pass the updated `PUPILFORGE_NATIVE` to the process that launches the MCP server, then restart the server. A running worker keeps its original library loaded. Preview the updated shot before reusing settings from an earlier revision.

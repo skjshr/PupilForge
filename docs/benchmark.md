@@ -1,5 +1,27 @@
 # What was measured
 
+## Commercial district in 0.8
+
+City09 has 331,165 packed triangles. The following observations come from a Windows 11 machine with a Ryzen 9 5900X, RX 9070 XT, ROCm 7 and CPython 3.12.9. Run `pupilforge --backend hip --city boulevard benchmark --count 512` to repeat the first four rows. Startup and program compilation are outside that timer.
+
+| Task | Wall time |
+| --- | ---: |
+| First three-frame preview, after scene construction | 186.30 ms |
+| Repeat those frames, median of three | 12.41 ms |
+| Rank 512 settings on prepared data | 9.44 ms |
+| Optimize including preparation and checks | 1.79 s |
+| First full-resolution crop on frame 137 | 534.26 ms |
+| Move that crop, median of 11 calls | 0.10 ms |
+| Move the crop and adjust exposure, median of 11 | 56.53 ms |
+| Trace and encode 144 frames with clear glass | 54.95 s |
+| Trace and encode 144 frames with wet glass | 104.20 s |
+
+Use the [settings for City09](city.md#commercial-district--city09) for the last five rows. See the crop procedure under 0.4 below, starting the regrade at +0.455 EV. Panning reuses a rendered picture. Regrading reuses light transport. Changing the lens or geometry needs fresh traces. Both exports stream 1080 × 1920 RGB frames to FFmpeg. The clear export overlapped a native build and the wet export overlapped tests. The two releases use different geometry, optics and lighting, so their timings are not a controlled comparison. Neither disk endurance nor OS and driver cache writes were measured.
+
+### Shader iteration
+
+On this device, a [Python shader swap](agents.md#edit-a-city-shader-in-python) that changed the road highlights took 13.13 s to compile and validate. A proof comparing frames 15 and 50 against their original images took 95.7 ms. Going back to the original shader while it was still cached took 22.5 ms including validation. Meshes and the sign atlas stayed resident. This experiment used a development build during City09 tuning. A failed compile retained the previous revision and gave an identical comparison. The HIP compiler cache in PupilForge holds up to three programs in the process. Returning to a program that has been evicted incurs a recompile.
+
 ## Commercial district in 0.7
 
 City08 packs 306,637 triangles, including shared meshes and the speedometer variants. Observed on Windows 11 with a Ryzen 9 5900X, RX 9070 XT, ROCm 7 and CPython 3.12.9. Run `pupilforge --backend hip --city boulevard benchmark --count 512` after setup for the first four rows. The timer starts with the scene resident, after device startup, geometry construction and shader compilation.
@@ -16,7 +38,7 @@ City08 packs 306,637 triangles, including shared meshes and the speedometer vari
 | Clear, trace and encode all 144 frames | 45.30 s |
 | Rain and wipers, trace and encode all 144 frames | 79.72 s |
 
-Part of the wet export overlapped a test run. The single-frame checks use the [release parameters](city.md#commercial-district--city08) and the crop procedure described under 0.4, increasing exposure from +0.08 to +0.18 EV. Panning only slices an existing image. Regrading reuses linear light. Neither figure measures a new scene or a change to the camera. Both silent 1080 × 1920 exports render fresh frames into an FFmpeg pipe. No intermediate sequence is saved. Driver and system writes were not measured.
+Part of the wet export overlapped a test run. The single-frame checks use the [release parameters](https://github.com/skjshr/PupilForge/blob/v0.7.0/docs/city.md#commercial-district--city08) and the crop procedure described under 0.4, increasing exposure from +0.08 to +0.18 EV. Panning only slices an existing image. Regrading reuses linear light. Neither figure measures a new scene or a change to the camera. Both silent 1080 × 1920 exports render fresh frames into an FFmpeg pipe. No intermediate sequence is saved. Driver and system writes were not measured.
 
 ## 3D expressway in 0.6
 

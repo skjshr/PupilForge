@@ -65,6 +65,14 @@ def build(m):
     lantern = m.mat((.51,.29,.21),emit=(1.65,.762,.216))
     tungsten = m.mat((.61,.49,.33),emit=(2.51,1.56,.714))
     beacon = m.mat((.15,.008,.002),emit=(6.49,.08,.015))
+    fin_back=m.mat((.046,.053,.052),.33,.36)
+    fin_cap=m.mat((.34,.358,.368),.128,.71)
+    bevel=m.mat((.51,.505,.468),.079,.82)
+    # Pocket interiors and secondary trim are added after the primary glass
+    # banks so their panel IDs (and existing room lights) remain stable.
+    pockets=[]
+    blades=[]
+    garden=[]
 
     def glass(f, half, w, bottom, h, material):
         start = len(m.points)
@@ -116,7 +124,17 @@ def build(m):
                     glass_type=rng.choice((night,night,studio,amber))
                 if not main and half and j==3 and k%4 in (0,1):
                     glass_type=smoke
-                glass(f,half,width,z,FLOOR,glass_type)
+                pocket=main and ((7<=k<=11 and j in (0,2))
+                                 or (k,j) in ((4,1),(5,1),(12,4),(13,4),
+                                               (16,1),(17,0),(19,2),(20,4)))
+                if pocket:
+                    depth=.91 if half else 1.12
+                    px,py,_=f.at(0,-depth,0)
+                    rear=Face(m,px,py,f.yaw)
+                    glass(rear,0,width,z,FLOOR,plaster if j==0 else recess)
+                    pockets.append((f,width,depth,k,j))
+                else:
+                    glass(f,half,width,z,FLOOR,glass_type)
                 f.panel(0,.022,z+.025,width,.17 if main else .38,cladding)
                 if j in (0,4,10,floors-1):
                     f.box(0,.05,z,width+.054,.219,.253 if main else .489,zinc)
@@ -140,9 +158,11 @@ def build(m):
                 else:
                     extent=.381 if major else .237
                 f.box(u,.5*extent-.017,(top-6.6)/2,size,extent,top+6.77,
-                      zinc if main else chalk)
+                      fin_back if main else chalk)
                 f.box(u,extent-.005,(top-6.6)/2,size*.65,.048,top+6.83,
-                      satin if main else bronze)
+                      fin_cap if main else bronze)
+                if main and f.yaw<pi:
+                    blades.append((f,u,extent,size,width/count,top))
             f.box(0,.025,top,width+.135,.46,.68,cladding)
             f.panel(0,.267,top-.29,width,.072,service if not main else zinc)
         root=Face(m,x-w/2,s,0)
@@ -211,6 +231,8 @@ def build(m):
                         if half and not busy and j in (0,cut+1):
                             mat=smoke
                         glass(f,half,span,z,FLOOR,mat)
+                    if f.yaw<pi and j>=0:
+                        garden.append((f,span,half,j,cut,stories,idx))
                     f.box(0,.14,z,span+.081,.482,.527,bronze if busy else biscuit)
                     if busy:
                         f.box(0,.357,z+2.995,span+.193,.82,.345,bronze)
@@ -454,3 +476,122 @@ def build(m):
             m.ball(f.at(u+lean,out,z),(.123,.146,.166),shadow,segments=9,rings=6)
             m.tube(f.at(u-.16,out,z-.32),f.at(u-.27+lean,out+.1,z-.57),.074,shadow,6)
             m.tube(f.at(u-.27+lean,out+.1,z-.57),f.at(u+lean,out+.29,z-.53),.061,shadow,6)
+
+    # Aluminium returns are almost black from the road. Narrow rolled edges
+    # have a different normal on each side and catch the signs as the eye moves.
+    for i,(f,u,extent,size,pitch,top) in enumerate(blades):
+        for side in (-1,1):
+            x=u+side*size*.325
+            outer=x+side*size*.173
+            m.quad(f.at(x,extent+.020,-6.6),f.at(outer,extent-.011,-6.6),
+                   f.at(outer,extent-.011,top),f.at(x,extent+.020,top),bevel)
+        if f.yaw<pi/2 or i%2==1:
+            # A finer pressure plate under the main extrusion. Keep a clear
+            # gap between fins near the tangent of the curve.
+            x=u+pitch*.5
+            f.box(x,.032,(top-6.6)/2,.058,.073,top+6.6,fin_back)
+            f.box(x,.075,(top-6.6)/2,.019,.023,top+6.6,fin_cap)
+        for j in (1,3,6):
+            if (i+j)%4==0:
+                f.box(u,extent+.013,j*FLOOR+.12,size*.87,.061,.192,zinc)
+
+    # Fitted-out reception and waiting areas behind the first tower's fins.
+    # The opening has a real sill, head, back and returns, with a clear view
+    # through the edges of the vertical blades.
+    opal=m.mat((.287,.349,.377),.32,emit=(.186,.263,.284))
+    mint=m.mat((.09,.22,.196),.23,emit=(.211,1.28,.88))
+    wrap_sign=m.mat((.021,.116,.126),.36,emit=(1.87,2.25,2.15),kind=22)
+    directory=m.mat((.011,.021,.031),.34,emit=(.79,1.18,1.47),kind=21)
+    for f,w,depth,k,j in pockets:
+        z=j*FLOOR
+        f.box(0,-depth*.49,z+.122,w+.066,depth+.06,.246,cladding)
+        f.box(0,-depth*.49,z+3.14,w+.057,depth+.06,.31,zinc)
+        f.box(0,-depth*.52,z+2.95,w-.035,depth*.82,.081,
+              linen if j==0 else opal if k%3==0 else curtain)
+        if k in (7,11) or w>1:
+            for side in (-1,1):
+                if w<1 and ((k==7 and side>0) or (k==11 and side<0)):
+                    continue
+                f.box(side*(w/2-.036),-depth/2,z+1.63,.084,depth,3.23,slate)
+        if w<1:
+            if j==0:
+                f.box(0,-.54,z+.77,w+.043,.52,1.14,oak)
+                f.box(0,-.54,z+1.39,w+.045,.62,.13,chalk)
+                if k in (7,9,10):
+                    f.box(0,-.51,z+2.69,.027,.025,.56,recess)
+                    f.box(0,-.51,z+2.34,.257,.243,.306,lantern)
+                if k==8:
+                    m.ball(f.at(.11,-.564,z+1.65),(.21,.151,.312),shadow,8,5)
+                    m.ball(f.at(.045,-.52,z+2.022),(.128,.143,.158),shadow,8,5)
+            elif j==2:
+                f.box(0,-.56,z+.86,w+.047,.56,.97,slate)
+                f.panel(0,-.27,z+1.33,w-.091,.067,service)
+                if k==9:
+                    # One recessed tenant board spans five curved sheets.
+                    f.box(0,-.56,z+2.102,2.86,.106,1.16,fin_back)
+                    f.panel(0,-.49,z+2.102,2.72,1.04,wrap_sign)
+            else:
+                f.panel(0,-.74,z+1.68,w-.08,2.28,grey if j==4 else oak)
+                f.box(0,-.48,z+2.82,w*.88,.18,.094,cool if j==4 else mint)
+                f.box(0,-.33,z+.99,w,.34,1.05,cladding)
+            continue
+        f.panel(0,-depth+.03,z+1.84,w-.3,2.23,
+                grey if k==16 else plaster if k==17 else night)
+        f.box(0,-.63,z+.74,w-.21,.46,.91,slate)
+        f.box(0,-.63,z+1.24,w-.14,.59,.138,bronze)
+        for a in (-.33,-.058,.30):
+            u=w*a
+            f.box(u,-.43,z+2.87,.81,.28,.089,cool if k%2==0 else linen)
+            if k in (17,19):
+                f.box(u,-.58,z+1.48,.27,.28,.37,bronze)
+                for i in range(4):
+                    h=.29+.22*cos(i*2.5+k)
+                    f.box(u+sin(i*4.72)*.14,-.58,z+1.63+h/2,.114,.163,h,foliage)
+        if k==16:
+            f.box(-.9,-.527,z+1.95,2.68,.193,.89,fin_back)
+            f.panel(-.9,-.42,z+1.95,2.54,.805,directory)
+            f.box(1.04,-.72,z+1.78,.62,.16,.38,recess)
+            f.panel(1.04,-.628,z+1.78,.55,.30,screen)
+
+    # Different schedules for the banquet floor and the upper guest rooms.
+    # A few turned-down beds and lamps are visible between the dining floors.
+    hotel_name=m.mat((.46,.364,.259),.41,emit=(.012,.036,.058),kind=25)
+    for f,w,half,j,cut,n,k in garden:
+        z=j*FLOOR
+        if half:
+            if j==cut-1:
+                # A lantern-lit stair wraps the corner at the banquet lobby.
+                f.panel(0,.036,z+1.64,w+.006,2.01,plaster if k%4 else oak)
+                f.panel(0,.066,z+.83,w+.02,.39,bronze)
+                if k%3==1:
+                    f.box(0,.184,z+1.995,.28,.263,.69,bronze)
+                    f.panel(0,.322,z+2.035,.229,.46,tungsten)
+            elif j==n-1 and k%4==1:
+                f.box(0,.171,z+1.32,.17,.136,1.62,zinc)
+                f.box(0,.226,z+2.19,.196,.171,.22,lantern)
+            elif j==0 and k%3==0:
+                f.panel(0,.177,z+1.1,w*.78,.86,service)
+            continue
+        if j==cut-1:
+            f.box(0,.25,z+1.12,w,.44,.61,bronze)
+            f.box(0,.47,z+1.509,w,.13,.08,linen)
+            for a in (-.38,-.12,.11,.36):
+                u=w*a
+                f.box(u,.519,z+1.73,.112,.117,.45,zinc)
+                f.box(u,.51,z+1.99,.24,.24,.264,lantern if a<0 else tungsten)
+        if cut<=j<n-1 and (k*3+j)%5 in (1,2):
+            # One lit reading corner behind the projecting window bay.
+            u=.132*w*(-1 if j%2 else 1)
+            f.panel(u,.094,z+1.565,1.74,2.456,plaster)
+            f.box(u,.292,z+.76,1.76,.47,.76,oak)
+            f.box(u+.25,.368,z+1.37,.078,.095,.5,bronze)
+            f.box(u+.25,.368,z+1.69,.507,.368,.315,linen)
+            f.box(u+.25,.368,z+1.512,.399,.318,.06,lantern)
+            for i in range(4):
+                f.box(u-.75+i*.124,.227,z+1.58,.112,.07+.022*(i%2),2.51,
+                      curtain if i%2 else grey)
+        if j==cut and f.yaw==pi/2 and n==6 and f.y<96:
+            f.box(0,.751,z+2.21,w-.208,.237,1.372,cladding)
+            f.panel(0,.879,z+2.21,w-.34,1.231,hotel_name)
+            for a in (-.34,.34):
+                f.box(w*a,.37,z+2.22,.128,.692,1.41,bronze)

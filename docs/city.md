@@ -2,14 +2,14 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
-## Commercial district · City08
+## Commercial district · City09
 
 The driver follows a left bend of radius 248 m. A sedan approaches on the right, indicates left and cuts in. The traffic ahead brakes. The sedan starts braking at 2.80 s and the driver responds at 4.05 s. At frame 144 the modeled hood is about half a metre from the sedan. Playback ends before contact.
 
-Use the checkout commands below on the supported HIP device. These are the settings for the [0.7 release](https://github.com/skjshr/PupilForge/releases/tag/v0.7.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
+Use the checkout commands below on the supported HIP device. These are the settings for the [0.8 release](https://github.com/skjshr/PupilForge/releases/tag/v0.8.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
 
 ```sh
-settings='{"lens":1.127,"density":1.12,"ev":0.07,"road":0.926}'
+settings='{"lens":1.159,"density":0.82,"ev":0.445,"road":1.04}'
 python run.py --backend hip --city boulevard preview --frames 50 --quality full --clay --values "$settings" --out clay50.png
 python run.py --backend hip --city boulevard preview --frames 50 --quality full --values "$settings" --out clear50.png
 python run.py --backend hip --city boulevard export --height 1920 --frames 144 --values "$settings" --output-dir out
@@ -19,6 +19,8 @@ python run.py --backend hip --city boulevard-wet export --height 1920 --frames 1
 - **Frame 16** shows the curved glass tower and the commercial displays. `arc_left.py`, `arc_right.py` and `arc_deck.py` build these blocks and the roadway. `marquees.py` draws four fictional displays in memory. The LED materials are attached to meshes. Reflections sample the scene in 3D.
 - **Frame 50** shows the indicator, its reflection on the road and the passing car. `boulevard.py` integrates forward motion from the lateral trajectory and vehicle speed. The two axles drive wheel rotation and contact shading. A separate soft shadow covers the raised floorpan.
 - **Frames 103–144** show the light change under the flyover, followed by the reflection of brake lamps in the hood. Some shop and office interiors use modeled furniture and people. Distant rooms use a parallax shader. Paint, spray, wet asphalt, local light spill and glass are approximations. The moving objects follow scripted trajectories.
+
+The [previous version](https://github.com/skjshr/PupilForge/blob/v0.7.0/docs/city.md) uses a different driver position, exposure interval and lighting model. City09 samples a 7.4 ms shutter interval with a rolling readout. Road reflections combine a ray traced through the local water normal with a broad lobe from the sign emitters. The amount of reflected light depends on wheel tracks and drainage. The haze colour uses a reduced view of nearby bright surfaces, so objects just outside the frame have a limited effect on it.
 
 To inspect a wider field of view, the following low-level example traces a landscape frame on HIP. The portrait crop is not stretched. It omits the windshield water pass. This returns an RGB byte array in memory.
 
@@ -30,7 +32,7 @@ from pupilforge.metropolis import Motorway
 scene = Motorway(boulevard=True)
 try:
     scene.wet = False
-    values = controls(dict(ev=0.07, density=1.12, lens=1.127, road=0.926))
+    values = controls(dict(ev=0.445, density=0.82, lens=1.159, road=1.04))
     raw = scene.render(15, 972, width=1460, spp=24, road=values["road"], lens=values["lens"])
     rgb, lights = sensor.atmos(*raw, wet=False)
     image = sensor.develop(rgb, lights, 15, values)

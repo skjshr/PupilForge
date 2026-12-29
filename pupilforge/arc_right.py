@@ -385,3 +385,205 @@ def build(m):
                      (porcelain,dark,stone,fired)[j%4],j<3)
         if j in (0,3,4,8,10):
             display(f,9.9,3.69,z+2.576,(22,23,25,20,21)[j%5])
+
+    # The corner department store catches the last light between the two
+    # rooftop advertisements. Its upper floors step in from the retail base.
+    decor=Random(521481)
+    nickel=m.mat((.343,.373,.376),.227,.74)
+    velvet=m.mat((.171,.014,.019),.718)
+    brass=m.mat((.417,.237,.092),.227,.673)
+    tea=m.mat((.074,.125,.043),.783)
+    leaf=m.mat((.035,.068,.017),.731)
+    gold=m.mat((.426,.284,.116),emit=(1.74,.841,.201))
+    ice=m.mat((.217,.462,.491),emit=(.31,1.21,1.51))
+    scarlet=m.mat((.347,.033,.011),emit=(1.84,.142,.021))
+    ochre=m.mat((.179,.133,.092),.352,.471,emit=(.097,.048,.012),kind=16)
+    tinted=m.mat((.016,.029,.039),.093,.271,kind=18)
+    showroom=m.mat((.062,.047,.029),.171,.182,(.721,.483,.211),11)
+    office=m.mat((.026,.049,.054),.159,.191,(.336,.388,.34),10)
+
+    def projecting(f,u,z,width,height,kind,yaw,bracket,edge):
+        # Two return flanges remain visible as the camera passes the front.
+        sign=offset(f,u,bracket,yaw)
+        for dz in (-height*.39,height*.39):
+            f.box(u,bracket*.5,z+dz,.173,bracket,.113,steel)
+            f.box(u,.431,z+dz,.37,.061,.294,black)
+        sign.box(0,-.087,z,width+.23,.263,height+.213,dark)
+        display(sign,width,height,z,kind,out=.43)
+        for side in (-1,1):
+            sign.box(side*(width*.5+.117),.073,z,.067,.453,height+.14,nickel)
+            sign.box(side*(width*.5+.161),.286,z,.045,.058,height-.107,edge)
+
+    def unit_glass(f,u,out,z,w,h,mat):
+        # Different mounting angles on adjoining units split the reflection
+        # of the opposite street. Keep each pane and its cap in one plane.
+        face=offset(f,u,out,decor.uniform(-.029,.029))
+        face.panel(0,.004,z,w-.039,h,mat)
+        face.box(-w*.5,.031,z,.061,.144,h+.019,nickel)
+        face.box(0,.019,z+h*.5,w,.076,.044,steel)
+
+    def cornice(f,w,out,z,finish,line):
+        f.box(0,out*.49,z,w+.126,out+.068,.332,finish)
+        f.box(0,out,z+.133,w+.14,.145,.074,nickel)
+        f.box(0,out-.117,z-.176,w,.092,.061,line)
+
+    def boxes(f,u,out,z,w):
+        f.box(u,out,z,w,.437,.356,stone)
+        f.box(u,out,z+.193,w+.044,.456,.053,rim)
+        for i in range(round(w*3.5)):
+            x=u-w*.5+.126+i*.279
+            m.ball(f.at(x,out+decor.uniform(-.144,.143),z+decor.uniform(.284,.443)),
+                   (.239,.196,decor.uniform(.167,.413)),decor.choice((leaf,tea)),5,3)
+
+    tower=Face(m,23.3,62.5,-.146)
+    western=offset(tower,-6.45,-7.35,-pi/2)
+    back=offset(tower,.37,-.19,0)
+    # Stack three executive floors on the old roof. Breathing space is left
+    # above the brass dining pavilion and below the set-back glass plant room.
+    back.box(0,-7.01,25.426,12.11,13.75,9.836,dark)
+    back.box(1.147,-7.091,31.588,7.64,8.05,2.828,stone)
+    back.box(1.147,-7.091,33.026,7.962,8.328,.216,steel)
+    for face,w in ((tower,12.936),(western,14.739)):
+        for j in range(3):
+            z=20.46+FLOOR*j
+            face.box(0,.381,z+1.645,w,.839,3.254,bronze)
+            face.panel(0,.829,z+1.581,w-1.21,2.888,showroom if j!=1 else office)
+            for i in range(8):
+                face.box((i-3.5)*(w-1.17)/7,.917,z+1.635,.109,.236,3.256,brass)
+            cornice(face,w,1.325,z,ochre,strip if j==1 else gold)
+            face.box(0,.963,z+.391,w,.267,.335,tinted)
+            if j!=1:
+                for i in range(6):
+                    face.box((i-2.5)*w/6,1.051,z+2.754,.566,.151,.084,lamp)
+        cornice(face,w,1.466,30.327,bronze,cream)
+        face.box(0,.34,30.76,w,.723,.582,dark)
+        face.box(0,.692,30.983,w+.218,.171,.077,rim)
+        for i in range(9):
+            face.box((i-4.)*w*.121,.239,31.383,.053,.058,.846,steel)
+        face.box(0,.239,31.785,w,.062,.06,nickel)
+
+    # Chamfered corner with transparent upper shopfronts and copper spandrels.
+    # The busier upper storeys follow the same radius as the existing street.
+    for idx in range(5):
+        theta=-(idx+.5)*pi/10
+        corner=offset(tower,-5.97+2.319*sin(theta),-.38+2.319*cos(theta),theta)
+        span=2*2.319*sin(pi/20)/cos(pi/20)
+        corner.box(0,-.849,24.044,span,1.723,13.044,black)
+        corner.panel(0,.039,23.966,span,12.965,showroom)
+        corner.box(-span/2,.093,24.04,.037,.081,13.108,brass)
+        for j in range(5):
+            z=17.16+FLOOR*j
+            corner.box(0,.059,z,span+.085,.286,.289,ochre)
+            corner.box(0,.152,z-.164,span+.077,.092,.042,gold)
+            corner.box(0,.125,z+.363,span+.059,.069,.368,tinted)
+    # A penthouse restaurant above the service deck. The sign is offset
+    # towards the bend to clear the nearer white board in the first shot.
+    crown=offset(tower,-.846,.287,0)
+    crown.box(0,-5.142,32.76,10.92,10.442,4.069,dark)
+    crown.panel(0,.157,32.833,10.754,3.366,showroom)
+    end=offset(crown,-5.461,-5.14,-pi/2)
+    end.panel(0,.156,32.833,10.272,3.366,showroom)
+    for face,w in ((crown,10.907),(end,10.484)):
+        for j in range(8):
+            face.box(w*(j-3.5)/7,.215,32.83,.115,.231,3.388,brass)
+        cornice(face,w,.687,34.568,bronze,gold)
+    crown.box(0,-5.132,34.85,11.253,10.886,.247,steel)
+    display(crown,7.281,1.857,36.48,24,u=-2.01,out=.699)
+    for u in (-5.183,.871):
+        crown.box(u,.287,35.591,.137,.169,1.78,steel)
+    crown.box(-5.261,-1.012,35.121,.085,.096,1.029,steel)
+    crown.box(-5.261,-1.012,35.73,.152,.143,.183,ruby)
+    projecting(tower,-6.101,14.92,2.079,6.16,27,-.324,2.749,gold)
+    # A metallic rain screen on the return; fragments alternate with glass.
+    for j in range(6):
+        u=(j-2.5)*1.581-1.
+        unit_glass(western,u,.752,8.51,1.581,9.73,office if j%3 else tinted)
+        for n in range(3):
+            western.box(u,.841,4.166+3.28*n,1.571,.249,.379,bronze)
+    boxes(western,-3.83,1.234,7.439,3.939)
+
+    # Luxury retail wing beneath the watch. Narrow, staggered glass fins
+    # reflect passing headlamps, with deeper niches around the street doors.
+    watch=Face(m,25.7,21.4,-.347)
+    returning=offset(watch,-7.656,-7.05,-pi/2)
+    projecting(watch,6.663,8.391,1.374,5.509,27,-.48,2.34,ice)
+    for i in range(5):
+        u=-5.684+i*1.103
+        unit_glass(watch,u,.852,11.079,1.103,2.604,tinted if i in (0,2) else showroom)
+        watch.box(u,.922,10.066,1.076,.069,.252,brass)
+    watch.box(-3.494,1.102,12.478,5.721,.973,.146,nickel)
+    watch.box(-3.494,1.473,12.371,5.616,.069,.083,ice)
+    # A stepped salon entry with an up-lit suspended canopy.
+    for j in range(7):
+        u=(j-3)*.779-1.172
+        unit_glass(watch,u,1.736,2.637,.779,4.114,showroom if j in (0,5) else tinted)
+        if j in (2,4):
+            watch.box(u,1.832,2.402,.045,.054,1.121,brass)
+    for level in (4.823,5.061):
+        watch.box(-1.173,2.102,level,5.927,2.019,.145,dark)
+        watch.box(-1.173,3.115,level,5.976,.057,.052,brass)
+    watch.box(-1.173,2.927,4.716,5.813,.057,.038,gold)
+    for side in (-1,1):
+        u=-1.173+side*2.571
+        m.tube(watch.at(u,2.934,5.109),watch.at(u,.672,6.041),.028,steel,6)
+        for i in range(4):
+            watch.box(u+side*(.27+i*.169),1.971,2.641,.065,.305,4.186,brass)
+        boxes(watch,u+side*.579,2.09,1.239,1.937)
+    for j in (0,1):
+        watch.box(3.571,1.064,5.417+.276*j,4.457,.283,.183,glass)
+        watch.box(3.571,1.232,5.376+.276*j,4.459,.067,.042,ice if j else nickel)
+    display(watch,3.422,1.181,4.095,22,u=4.072,out=2.047)
+    watch.box(4.094,1.157,4.114,3.361,1.012,.996,steel)
+    # Late glimpse along the side as the roadway curves away.
+    for i in range(6):
+        u=-5.091+i*1.643
+        unit_glass(returning,u,.732,6.864,1.643,5.57,office if i%4 else tinted)
+        returning.box(u,.846,6.213,1.656,.239,.273,dark)
+        returning.box(u,.903,6.364,1.648,.154,.037,ice)
+    projecting(returning,-3.289,7.356,1.241,4.987,31,1.021,1.979,white)
+
+    # The pale department store has a different window rhythm: offset
+    # horizontal panels above a row of narrow fabric awnings.
+    hotel=Face(m,20.6,43.,-.196)
+    west=offset(hotel,-6.356,-6.91,-pi/2)
+    projecting(hotel,5.79,9.956,1.142,5.673,30,-.183,2.933,scarlet)
+    for j in range(8):
+        u=-5.309+j*1.509
+        unit_glass(hotel,u,.832,6.934,1.509,2.654,
+                   showroom if j in (0,1,4,5,6) else tinted)
+        hotel.box(u,.989,5.801,1.512,.381,.294,ochre)
+        hotel.box(u,1.163,7.98,1.508,.267,.086,strip)
+        if j<3:
+            unit_glass(hotel,u,.872,14.039,1.509,2.383,office)
+            for t in range(4):
+                hotel.box(u-.56+t*.365,.972,14.039,.057,.211,2.448,brass)
+    cornice(hotel,12.743,1.288,8.289,bronze,gold)
+    display(hotel,3.491,1.142,6.555,24,u=-3.453,out=1.441)
+    hotel.box(-3.452,.983,6.556,3.52,.298,1.152,dark)
+    for i in range(3):
+        x=1.738*i+.627
+        left,right=x-.859,x+.859
+        mat=velvet if i!=1 else bronze
+        m.quad(hotel.at(left,1.044,5.107),hotel.at(right,1.044,5.107),
+               hotel.at(right,2.626,4.56),hotel.at(left,2.626,4.56),mat)
+        hotel.box(x,2.621,4.465,1.725,.062,.232,mat)
+        hotel.box(x,2.627,4.355,1.724,.073,.021,cream)
+        hotel.box(x,1.944,4.551,.412,.16,.058,lamp)
+    boxes(hotel,-1.381,1.588,5.912,2.944)
+    boxes(hotel,3.044,1.588,5.912,3.853)
+    for u in (-5.591,-4.061,-2.531,-1.001,.529,2.059,3.589,5.119):
+        unit_glass(west,u,.697,13.897,1.53,2.956,
+                   tinted if u<.5 else showroom)
+        west.box(u,.827,12.612,1.533,.249,.165,copper)
+    west.box(.491,.989,12.733,11.38,.088,.059,strip)
+    # Hotel service stairs, skylit landings and a little vertical wayfinding.
+    for floor in range(3):
+        z=2.09+floor*3.302
+        west.box(-4.762,1.165,z,2.436,1.471,.187,stone)
+        for bar in range(3):
+            west.box(-4.762,1.897,z+.37+bar*.313,2.473,.042,.039,steel)
+        for p in (-.978,0,.978):
+            west.box(-4.762+p,1.902,z+.585,.061,.041,1.173,nickel)
+        west.box(-5.611,1.374,z+1.68,.112,.137,3.339,steel)
+        west.box(-4.862,.797,z+2.329,.534,.138,.203,mint if floor==1 else cream)
+    projecting(west,-3.552,10.31,1.074,5.479,31,.742,2.391,white)

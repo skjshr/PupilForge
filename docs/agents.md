@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) and commercial district (City08) each run for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) and commercial district (City09) each run for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) and commercial district (City08) each run for **144 fram
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 16, 50 and 144 at `"lens": 1.127`. Watch the passing sedan and its reflection on the road during the lane change.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 16, 50 and 144 at `"lens": 1.159`. Watch the passing sedan and its reflection on the road during the lane change.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -80,6 +80,27 @@ Set the client timeout above 300 seconds for the city, for example `tool_timeout
 - The revision covers renderer sources, backend, decoded input and city sign artwork where applicable. Restart the server after changing code, fonts, native library or footage. Preview again to get the current revision.
 
 For a CLI review, use `optimize --out comparison.jpg --report checked.json`, then `export --from-report checked.json --output-dir out` with the same global flags. Choose unused filenames for both the image and JSON. Repeating the command with shell redirection can erase an earlier report before the renderer starts.
+
+### Edit a city shader in Python
+
+In a trusted checkout on HIP, keep one Python session open. Save a change to the body of `pupilforge/metropolis.hip` between calls. Keep the kernel signature, memory layout, sample indexing and units compatible. An incompatible GPU program can still crash the process. This developer API runs local code and is intentionally absent from the MCP tools.
+
+```python
+from pupilforge.engine import Engine
+
+with Engine("hip", city="boulevard") as engine:
+    frames = [15, 50, 144]
+    values = dict(lens=1.159, ev=0.445, road=1.04, density=0.82)
+    _, before = engine.preview(frames, values, hold=True)
+    input("Save the shader edit and press Enter. ")
+    if engine.reload_shader():
+        report, comparison = engine.preview(frames, values, compare=True)
+        print(report["baseline_revision"], report["revision"])
+```
+
+The comparison is an RGB array with the original above the new rendering. The geometry and sign atlas stay on the GPU. Unchanged code returns `False`. A new program is compiled and tested with a 72 × 128 single-sample render before the swap. Compilation or validation errors raise an exception while the working program remains available. A successful swap clears the light, image and search caches. Inspect the new view before exporting with its revision.
+
+Call only between draws on the same thread. Restart Python after editing other source files, changing any buffer layout or changing installed fonts. Rebuild the library for native CPU changes. The worker stores no compiled files itself. System tools and GPU drivers may cache data independently.
 
 ### Boundaries
 

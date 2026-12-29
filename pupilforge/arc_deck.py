@@ -207,8 +207,8 @@ def build(m):
         guard(a,b,expansion,close)
         for s in (-1,1):
             drainage(s,a,b,close and i%4==(1 if s>0 else 3))
-        if i%3==0:
-            marker(-1,a+.71,i%15==6)
+        if i%3==0 or (i<39 and i%3==1):
+            marker(-1,a+.71,i%15==6 or (i<39 and i%3==1))
         if i%4==1:
             marker(1,a+.32,i%16==9)
     for y,digit in zip((-40,60,160),("1256","02356","023456")):
@@ -281,6 +281,18 @@ def _overpass(m,concrete,graphite,steel,shadow):
         for u,z,r,mat in ((-2.763,7.045,.081,steel),(-2.519,7.054,.041,copper),
                           (-2.385,7.049,.035,graphite),(.012,6.704,.061,graphite)):
             m.tube(deck(a,u,z),deck(b,u,z),r,mat,7)
+        # Exposed cable conduit on the underside of the inside flange and
+        # two-bay splice plates. The pipe follows the skew of the bridge.
+        for u,r,mat in ((-1.811,.035,steel),(-1.717,.024,flashing),(.676,.031,graphite)):
+            m.tube(deck(a,u,6.103),deck(b,u,6.103),r,mat,7)
+        for side in (-1,1):
+            m.box(deck(a,side*1.714,6.102),(.057,.435,.108),flange)
+            if i%3==0:
+                m.box(deck(a,side*1.234,6.143),(.34,1.333,.038),paint)
+                for x in (a-.127,a+.127):
+                    for k in range(7):
+                        u=side*(.645+.19*k)
+                        m.tube(deck(x,u,6.123),deck(x,u,6.085),.026,flange,6)
         if i%2==0:
             m.box(deck(a,-2.592,7.042),(.068,.611,.246),flange)
             m.box(deck(a,0,6.731),(.112,1.364,.128),flange)
@@ -341,8 +353,15 @@ def _overpass(m,concrete,graphite,steel,shadow):
         for j,u in enumerate((-1.184,1.319)):
             m.box(deck(x,u,6.116),(.643,1.252,.148),graphite)
             m.box(deck(x,u,6.038),(.603,1.216,.043),flashing)
-            m.box(deck(x,u,6.005),(.492,1.092,.048),lens[(i+j)%3])
-            for off in (-.498,.498):
-                m.box(deck(x,u+off,5.981),(.524,.031,.018),steel)
-            lamps.append((*deck(x,u,5.937),27.,23. if j else 21.,17. if j else 14.,.511,1))
+            m.box(deck(x,u,6.005),(.502,1.096,.048),flange)
+            cx,cy,cz=deck(x,u,5.974)
+            for dx in (-.114,.114):
+                for offset in (-.248,.248):
+                    m.box((cx+dx,cy+offset,cz),(.182,.465,.025),lens[(i+j)%3])
+            for off in (-.502,0,.502):
+                m.box(deck(x,u+off,5.949),(.524,.031,.056),steel)
+            m.box(deck(x,u,5.941),(.038,1.088,.055),graphite)
+            for dx in (-.277,.277):
+                m.box((cx+dx,cy,cz-.005),(.039,1.147,.116),steel)
+            lamps.append((*deck(x,u,5.883),21.,18. if j else 16.,13. if j else 11.,.511,1))
     return lamps

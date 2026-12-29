@@ -20,15 +20,18 @@ def camera_pose(t):
     lean = _ease(t,2.02,2.98)
     brace = _ease(t,3.11,4.17)
     bounce = joint(s)
+    scan = 1.-_ease(t,-.55,.12)
     yaw = -.012+.170*up+.154*look-.077*_ease(t,.1,.69)+.243*follow
     yaw += .039*notice-.014*brace+.013*sin(3.8*t-.21)+.008*sin(8.2*t)
     yaw += .0011*sin(27.1*t)+.00053*sin(63.6*t)
     pitch = .063+.066*up-.049*look-.034*_ease(t,.05,.67)-.023*notice-.019*lean-.065*brace
+    pitch += .072*scan
     pitch += .012*sin(3.1*t+.43)+.004*sin(9.8*t)+.004*bounce+.001*sin(43.5*t)
     roll = .032+.022*up-.035*look-.048*_ease(t,.02,.81)+.015*follow+.012*sin(2.98*t)-.037*brace+.003*sin(13*t)
+    roll += .026*scan
     eye = (.067+.021*sin(t*2.6)+.047*up+.029*look-.041*lean-.052*brace,
            .018+.031*up+.015*look+.064*lean+.088*brace,
-           1.418+.0049*sin(7.6*t)+.0016*sin(34.6*t)+.009*bounce-.021*lean-.053*brace)
+           1.365-.05*scan+.042*brace+.0049*sin(7.6*t)+.0016*sin(34.6*t)+.009*bounce-.021*lean-.053*brace)
     return eye, yaw, pitch, roll
 
 

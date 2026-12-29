@@ -101,6 +101,18 @@ def atmos(rgb,z,cam,wet=True):
     radius=cam[18] if len(cam)>18 else RADIUS
     az=x+cam[12]+ego(float(cam[2])+.46)[0]/radius
     bank=np.exp(-np.square((az+.063)*3.66))
+    if radius<0:
+        # The lower sky is lit by the shops. Use a coarse gather of incident
+        # radiance as the colour of the local airlight. Limit intense direct
+        # hits before filtering so point LEDs cannot fog the entire street.
+        reduced=cv.resize(rgb,(w//12,h//12),interpolation=cv.INTER_AREA)
+        np.maximum(reduced,0,out=reduced)
+        np.minimum(reduced,1.8,out=reduced)
+        remote=cv.GaussianBlur(reduced,(0,0),max(2.,h*.011))
+        cv.transform(remote,np.float32([[.52,.25,.13],[.13,.62,.16],[.12,.24,.39]]),dst=remote)
+        np.minimum(remote,.221,out=remote)
+        cv.multiply(remote,(.354,.36,.337),dst=remote)
+        cv.add(remote,(.045,.043,.035),dst=remote)
     elev*=-.98
     elev+=.91
     np.clip(elev,.54,1.,out=elev)
@@ -109,7 +121,11 @@ def atmos(rgb,z,cam,wet=True):
     np.subtract(1,haze,out=haze)
     cv.cvtColor(haze,cv.COLOR_GRAY2RGB,dst=smooth)
     cv.multiply(rgb,smooth,dst=rgb)
-    cv.transform(elev,np.float32([[.056],[.051],[.042]]),dst=smooth)
+    if radius<0:
+        cv.resize(remote,(w,h),dst=smooth)
+        cv.multiply(smooth,cv.cvtColor(elev,cv.COLOR_GRAY2RGB),dst=smooth)
+    else:
+        cv.transform(elev,np.float32([[.056],[.051],[.042]]),dst=smooth)
     cv.add(rgb,smooth,dst=rgb)
     del elev,haze
     # Near cabin details fall out of focus when accommodating to the cars outside.

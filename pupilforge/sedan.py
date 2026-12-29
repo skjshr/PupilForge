@@ -92,7 +92,9 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         amber = m.mat((.39,.137,.017),.19,.14,(29.,5.45,.20),kind=19)
         amber_pipe = m.mat((.206,.092,.021),.22,.18,(5.9,1.06,.037),kind=19)
         clear = m.mat((.025,.031,.032),.067,.016,kind=4)
+        inactive = m.mat((.21,.074,.011),.22,.16)
         privacy = m.mat((.004,.008,.011),.095,.074,kind=4)
+        backlight = m.mat((.004,.010,.012),.093,.074,kind=4)
         belt_trim = m.mat((.143,.154,.165),.244,.65)
 
     def section(z):
@@ -143,7 +145,9 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         def paint_end(i, j):
             level, u = levels[i], abs((widths[j]+widths[j+1])*.5)
             if .986 <= level < 1.397 and u < .855:
-                return black if level < 1.018 or level >= 1.364 or u > .817 else glass
+                if level < 1.018 or level >= 1.364 or u > .817:
+                    return black
+                return backlight if merging and not front else glass
             if level < .269:
                 return fascia if level != .213 else steel
             return coat
@@ -275,6 +279,28 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     print_line(1.339,glass_widths[3:-1],.00021)
     ribbon([(trace(.783,z),trace(.785,z))
             for z in (1.319,1.339)],heater)
+    if merging:
+        # Thin ceramic border and bus bars disappear under the window gasket.
+        for s in (-1, 1):
+            ribbon([(end(s*.804,z,False,.002),end(s*.843,z,False,.002)) for z
+                    in (1.018,1.098,1.185,1.259,1.318,1.364)],black)
+        line([end(u,1.003,False,.0028) for u in glass_widths],.004,rubber,5)
+        # Two small oval environmental decals following the raked glass. Keep
+        # their ink matte so they still pick up the headlamps at close range.
+        border=m.mat((.449,.459,.406),.77)
+        blue=m.mat((.031,.122,.189),.69)
+        green=m.mat((.054,.197,.115),.69)
+        for u,z,colour in ((.714,1.046,blue),(.711,1.071,green)):
+            def decal(x,h,lift):
+                return end(u+x,z+h,False,lift)
+            for a,b in zip(np.arange(20)*pi/10,np.arange(1,21)*pi/10):
+                def edge(angle,r):
+                    return decal(.056*r*cos(angle),.0113*r*sin(angle),.005)
+                m.quad(edge(a,1.),edge(b,1.),edge(b,.865),edge(a,.865),border)
+                m.tri(decal(0,0,.005),edge(a,.865),edge(b,.865),colour)
+            for sz,h in ((.030,-.003),(.019,.002)):
+                ribbon([(decal(x,h,.006),decal(x,h+.0014,.006))
+                        for x in (-sz,0.,sz)],border)
 
     # A parcel shelf and seat backs provide real occlusion for the rays that
     # pass through the tinted rear pane. Leave the centre aisle and upper
@@ -400,21 +426,69 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             m.spin(start,axle,.336)
 
     # Recessed registration plate with stamped strokes and two overhead lamps.
-    m.box((0,.106,.629),(.37,.020,.179),black)
-    m.box((0,.091,.629),(.337,.018,.169),machined)
-    m.box((0,.081,.629),(.33,.004,.165),pearl)
-    for x in (-.161,.161):
-        m.box((x,.078,.629),(.002,.002,.157),machined)
-    for z in (.551,.707):
-        m.box((0,.078,z),(.324,.002,.002),machined)
-    for x in (-.117,.117):
-        # Rear registration seal on the left-hand fastener.
-        if x<0:
-            m.tube((x,.069,.687),(x,.079,.687),.0136,machined,12)
-            m.tube((x,.068,.687),(x,.070,.687),.010,alloy,12)
-        m.tube((x,.067,.687),(x,.081,.687),.0057,steel,6)
-        m.box((x,.060,.716),(.055,.023,.010),black)
-        m.box((x,.061,.710),(.041,.015,.004),white)
+    def plate(x,y,z):
+        if merging:
+            # Tip the entire assembly, including the embossing, into the recess.
+            y+=.094*(z-.629)-.002
+        return x,y,z
+    if merging:
+        # The carrier has a dark rubber seat and a rolled stainless outer edge.
+        # Each profile follows the four rounded corners of the 330 x 165 mm plate.
+        def outline(w,h,r,y):
+            ring=[]
+            for j,(sx,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                for k in range(6):
+                    a=(j+k/5)*pi*.5
+                    ring.append(plate((w-r)*sx+r*cos(a),y,.629+(h-r)*sz+r*sin(a)))
+            return ring+[ring[0]]
+        edge=outline(.195,.094,.024,.116)
+        for w,h,r,y,mat in (
+                (.195,.092,.023,.098,rubber),(.185,.090,.020,.090,fascia),
+                (.177,.089,.015,.085,black),(.176,.089,.013,.078,belt_trim),
+                (.174,.087,.012,.075,chrome),(.170,.084,.011,.074,machined),
+                (.166,.082,.009,.075,alloy),(.165,.081,.008,.080,rubber),
+                (.163,.080,.007,.079,pearl),(.160,.077,.006,.076,pearl),
+                (.158,.075,.005,.076,pearl),(.156,.073,.004,.079,pearl)):
+            new=outline(w,h,r,y)
+            ribbon(list(zip(edge,new)),mat)
+            edge=new
+        for a,b in zip(edge,edge[1:]):
+            m.tri(a,b,plate(0,.079,.629),pearl)
+        # Registration seal, recessed bolt and sprung retaining tabs.
+        for x in (-.110,.110):
+            def stud(top,base,r,mat,n):
+                m.tube(plate(x,top,.687),plate(x,base,.687),r,mat,n)
+            stud(.077,.080,.014 if x<0 else .008,steel,14)
+            if x<0:
+                stud(.068,.077,.0134,machined,16)
+                stud(.067,.068,.011,alloy,16)
+                stud(.066,.067,.007,belt_trim,10)
+            else:
+                stud(.072,.077,.0055,machined,6)
+                stud(.071,.072,.0028,rubber,6)
+            m.box(plate(x,.075,.547),(.026,.009,.009),belt_trim)
+        # Lamp hoods attach under the boot lip, with a downward facing diffuser.
+        for x in (-.117,.117):
+            m.box((x,.067,.721),(.054,.032,.012),fascia)
+            m.box((x,.068,.714),(.043,.017,.002),white)
+        m.box((0,.056,.724),(.383,.025,.013),black)
+        m.box((0,.043,.729),(.389,.009,.006),machined)
+    else:
+        m.box((0,.106,.629),(.37,.020,.179),black)
+        m.box((0,.091,.629),(.337,.018,.169),machined)
+        m.box((0,.081,.629),(.33,.004,.165),pearl)
+        for x in (-.161,.161):
+            m.box((x,.078,.629),(.002,.002,.157),machined)
+        for z in (.551,.707):
+            m.box((0,.078,z),(.324,.002,.002),machined)
+        for x in (-.117,.117):
+            # Rear registration seal on the left-hand fastener.
+            if x<0:
+                m.tube((x,.069,.687),(x,.079,.687),.0136,machined,12)
+                m.tube((x,.068,.687),(x,.070,.687),.010,alloy,12)
+            m.tube((x,.067,.687),(x,.081,.687),.0057,steel,6)
+            m.box((x,.060,.716),(.055,.023,.010),black)
+            m.box((x,.061,.710),(.041,.015,.004),white)
     ink=m.mat((.002,.013,.009),.83)
     # Rounded embossed strokes use their own outlines. Straight seven-segment
     # numerals look like a lit dashboard display on a reflective plate.
@@ -433,16 +507,16 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
              (-.14,.02),(.17,.02),(.42,-.2),(.42,-.72),(.21,-.92),(-.21,-.92),(-.42,-.73)]
     }
     def stamp(x,z,digit,k):
-        line([(x+a*k,.077,z+b*k) for a,b in glyphs[digit]],.122*k,ink,5)
+        line([plate(x+a*k,.077,z+b*k) for a,b in glyphs[digit]],.122*k,ink,5)
     for x,digit in zip((-.081,-.028,.067,.120),'9875'):
         stamp(x,.604,digit,.036)
-    m.box((.0195,.077,.604),(.021,.003,.006),ink)
+    m.box(plate(.0195,.077,.604),(.021,.003,.006),ink)
     for x,digit in zip((.019,.042,.065),'300'):
         stamp(x,.681,digit,.013)
 
     # Embossed regional marks and a smaller class character.
     def glyph_line(coords):
-        line([(x,.077,z) for x,z in coords],.002,ink,5)
+        line([plate(x,.077,z) for x,z in coords],.002,ink,5)
     for x,z in ((-.036,.688),(-.044,.673),(-.028,.673)):
         glyph_line([(x-.006,z-.005),(x-.006,z+.005),(x+.006,z+.005),
                     (x+.006,z-.005),(x-.006,z-.005)])
@@ -497,7 +571,7 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         for z,width,mat in ((.802,.005,steel),(.809,.005,black),(.818,.004,alloy)):
             strip([(u,z,z+width) for u in (.375,.425,.470,.498,.513)],mat,.035)
         for u in np.linspace(.552,.842,12):
-            if merging and s==-1 and u>.65:
+            if merging and u>.65:
                 continue
             if abs(u-.648)>.015:
                 z=.802+.018*(u-.55)
@@ -505,23 +579,24 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                 strip([(t,z-.011,z+.011) for t in (u-.007,u+.007)],led,.034)
         # The side return has separate little retroreflector facets.
         for u in np.linspace(.848,.904,7):
-            if merging and s==-1:
+            if merging:
                 continue
             z=.804+.32*(u-.848)
             strip([(t,z-.009,z+.011) for t in (u-.0028,u+.0028)],prism,.030)
-        if merging and s==-1:
+        if merging:
+            # Both clusters have the same optics. Only the left one signals.
             # Separate amber chamber between the two continuous red guides.
             # The lens stands proud of the emitter by 8 mm along the car axis.
             def chamber(u,h,d):
                 z=.801+.006*(u-.66)/.236+.014*max((u-.795)/.103,0)**2
                 taper=1-.54*max(0,(u-.825)/.075)**2
-                return end(-u,z+h*taper,False,d)
+                return end(s*u,z+h*taper,False,d)
             def band(us,h,d,mat):
                 ribbon([(chamber(u,-h,d),chamber(u,h,d)) for u in us],mat)
             band(np.linspace(.655,.904,18),.021,.029,black)
-            band(np.linspace(.660,.900,18),.016,.032,amber_pipe)
+            band(np.linspace(.660,.900,18),.016,.032,amber_pipe if s<0 else inactive)
             for u in np.linspace(.671,.889,11):
-                band((u-.0088,u,u+.0088),.012,.035,amber)
+                band((u-.0088,u,u+.0088),.012,.035,amber if s<0 else inactive)
             arc_u=np.linspace(.657,.902,19)
             band(arc_u,.017,.043,clear)
             for sign in (-1,1):
@@ -557,12 +632,45 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         strip([(u,.652,.758) for u in half if .47<=u<=.934],black,.024,True)
         strip([(u,.695,.752) for u in half if .54<=u<=.898],white,.029,True)
     # Small dimensional marque, model and trim castings.
-    m.ball((0,.030,.796),(.057,.012,.034),black,16,7)
-    mark=[(.053*cos(a),.016,.797+.031*sin(a)) for a in np.linspace(0,2*pi,21)]
-    line(mark,.0035,machined,5)
-    for s in (-1,1):
-        line([(0,.010,.775),(s*.034,.014,.810),(s*.019,.013,.810),
-              (0,.010,.791)],.0041,chrome,6)
+    if merging:
+        # Smoked enamel inset into a die-cast oval. The three bevels reflect
+        # different parts of the street as the car changes pitch.
+        silver=m.mat((.524,.531,.542),.208,.62)
+        def oval(x,z,y):
+            return [(x*cos(a),y,.796+z*sin(a)) for a in np.linspace(0,2*pi,41)]
+        last=oval(.064,.039,.052)
+        for dx,dz,y,mat in ((.064,.039,.033,black),(.062,.037,.027,belt_trim),
+                            (.059,.034,.025,silver),(.056,.031,.024,chrome),
+                            (.052,.028,.026,silver),(.051,.027,.031,steel)):
+            ring=oval(dx,dz,y)
+            ribbon(list(zip(last,ring)),mat)
+            last=ring
+        for a,b in zip(last,last[1:]):
+            m.tri(a,b,(0,.029,.796),black)
+        # Split, swept fins. Each half has a satin face and a polished chamfer.
+        for s in (-1,1):
+            tail=(s*.003,.025,.775)
+            ridge=(s*.003,.019,.784)
+            top=(s*.003,.025,.792)
+            wing=(s*.042,.025,.808)
+            tip=(s*.037,.019,.811)
+            cap=(s*.017,.025,.811)
+            m.quad(tail,wing,tip,ridge,belt_trim)
+            m.quad(ridge,tip,cap,top,silver)
+            m.tri(wing,cap,tip,chrome)
+            m.tri(tail,top,ridge,chrome)
+            line([tail,wing,cap,top],.0014,chrome,5)
+        # Reversing camera in the dark underside of the boot pull.
+        m.box((0,.047,.726),(.037,.02,.021),black)
+        m.tube((0,.033,.724),(0,.040,.726),.0085,machined,12)
+        m.tube((0,.032,.724),(0,.034,.724),.0063,black,12)
+    else:
+        m.ball((0,.030,.796),(.057,.012,.034),black,16,7)
+        mark=[(.053*cos(a),.016,.797+.031*sin(a)) for a in np.linspace(0,2*pi,21)]
+        line(mark,.0035,machined,5)
+        for s in (-1,1):
+            line([(0,.010,.775),(s*.034,.014,.810),(s*.019,.013,.810),
+                  (0,.010,.791)],.0041,chrome,6)
     casts={
         'N':[(0,0),(0,1),(1,0),(1,1)],
         'A':[(0,0),(.55,1),(1,0),(.78,.45),(.24,.45)],
@@ -574,9 +682,15 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     }
     for start,name in ((-.516,'NAVIX'),(.439,'SE')):
         for i,letter in enumerate(name):
-            line([end((start+.029*i+.020*a)/.94,.658+.021*b,False,.005)
-                  for a,b in casts[letter]],.0026,machined,5)
-    m.ball((0,.041,.725),(.018,.012,.011),seam,10,5)
+            if merging:
+                for d,r,mat in ((.007,.004,black),(.011,.0033,silver)):
+                    line([end((start+.034*i+.022*a+.004*b)/.94,
+                              .675+.026*b,False,d) for a,b in casts[letter]],r,mat,6)
+            else:
+                line([end((start+.029*i+.020*a)/.94,.658+.021*b,False,.005)
+                      for a,b in casts[letter]],.0026,machined,5)
+    if not merging:
+        m.ball((0,.041,.725),(.018,.012,.011),seam,10,5)
 
     # Lift the trailing lip towards the wheel arches, maintaining the same
     # edge positions for the exhaust surrounds, quarter panels and undertray.

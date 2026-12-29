@@ -1,5 +1,6 @@
 """Bounded render state shared by the CLI and the MCP worker."""
 from collections import OrderedDict
+from copy import copy
 import hashlib
 import math
 from pathlib import Path
@@ -92,10 +93,25 @@ class Engine:
         self._full_proof=None
         domain=np.exp2(np.linspace(-14,6,33,dtype='f'))
         self.lut=optics.curve(np.stack(np.meshgrid(domain,domain,domain,indexing='ij'),axis=-1)).ravel()
+        self.revision,self._fixed_sources,_=self._read_revision()
+
+    def _read_revision(self):
+        """Hash the same source snapshot that will be passed to the compiler."""
         digest=hashlib.sha256()
+        fixed={}
+        shaders={}
         for path in sorted([*HERE.glob('*.py'),*HERE.glob('*.hip')]):
+            data=path.read_bytes().replace(b'\r\n',b'\n')
             digest.update(path.name.encode())
-            digest.update(path.read_bytes().replace(b'\r\n',b'\n'))
+            digest.update(data)
+            if path.suffix=='.hip':
+                shaders[path.name]=data
+            if path.name=='metropolis.hip':
+                # Guard the visible entry declaration. Buffer layouts remain the caller's contract.
+                args=data.partition(b'extern "C" __global__ void metropolis(')[2].partition(b'{')[0]
+                fixed[path.name]=b''.join(args.split())
+            else:
+                fixed[path.name]=hashlib.sha256(data).digest()
         if self.source is not None:
             digest.update(str(self.source.shape).encode())
             digest.update(memoryview(self.source))
@@ -103,15 +119,53 @@ class Engine:
         if self.world:
             digest.update(self.scene.encode())
             digest.update(self.world.art_hash)
-        self.revision=digest.hexdigest()[:16]
+        return digest.hexdigest()[:16],fixed,shaders
 
-    def close(self):
-        """Release large cached arrays and device programs between scenes."""
-        self.anchor=None
+    def _clear_render_cache(self):
         self._full_proof=None
         self.inputs.clear()
         self.bases.clear()
         self.device_bases.clear()
+
+    def reload_shader(self):
+        """Apply a trusted, ABI-compatible metropolis.hip edit between draws.
+
+        Return False if unchanged, True after a successful swap. Other source
+        edits require restarting Python. Call only on the rendering thread.
+        """
+        if self._closed or self.backend!='hip' or self.world is None:
+            raise RuntimeError('Shader reload requires an open HIP city engine')
+        revision,fixed,shaders=self._read_revision()
+        if fixed!=self._fixed_sources:
+            raise RuntimeError('Only the body of metropolis.hip may change. Restart Python for other code or ABI changes.')
+        if revision==self.revision:
+            return False
+
+        from .gpu import Kernel
+        # Reuse the resident geometry and textures without touching the active
+        # kernel or its caches until a separate, small render has passed.
+        probe=copy(self.world)
+        probe.kernel=Kernel(shaders['camera.hip']+b'\n'+shaders['metropolis.hip'],b'metropolis')
+        try:
+            rgb,depth,_=probe.render(51,128,spp=1)
+            if (rgb.shape!=(128,72,3) or depth.shape!=(128,72) or
+                    not np.isfinite(rgb).all() or not np.isfinite(depth).all() or not np.any(rgb>0)):
+                raise RuntimeError('Invalid city shader preview')
+            if self._read_revision()[0]!=revision:
+                raise RuntimeError('Sources changed during shader reload. Retry with a stable checkout.')
+            self.world.kernel.close()
+        except BaseException:
+            probe.kernel.close()
+            raise
+        self.world.kernel=probe.kernel
+        self.revision=revision
+        self._clear_render_cache()
+        return True
+
+    def close(self):
+        """Release large cached arrays and device programs between scenes."""
+        self.anchor=None
+        self._clear_render_cache()
         self.source=None
         if self.world is not None:
             self.world.kernel.close()
@@ -281,9 +335,10 @@ class Engine:
             info['baseline']=self.anchor[2].copy()
             if self.world is not None:
                 info['baseline_clay']=self.anchor[3]
+                info['baseline_revision']=self.anchor[4]
             rows.insert(0,self.anchor[1])
         if hold:
-            self.anchor=(layout,panels,opt.copy(),clay)
+            self.anchor=(layout,panels,opt.copy(),clay,self.revision)
         proof=contact(rows)
         info['ms']=round((perf_counter()-start)*1000,2)
         return info,proof
