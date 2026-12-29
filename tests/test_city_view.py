@@ -25,6 +25,26 @@ class CityViewTests(unittest.TestCase):
             self.assertLess(np.hypot(u,v) * cam[15] / depth, .001)
             self.assertGreater(axes[1,2], 0.)
 
+    def test_tracking_camera_follows_taxi_and_advances_clock(self):
+        script = Path(__file__).resolve().parents[1] / "inspect_boulevard.py"
+        example = runpy.run_path(str(script))
+        view = example["TaxiView"]
+        from pupilforge import boulevard
+        from pupilforge.metropolis import curve, ego, shot_time
+        for frame in (44, 91, 139):
+            rig = view(frame)
+            cam = rig._camera(frame,624)
+            self.assertEqual(cam[2],camera(frame,624,True)[2])
+            t = shot_time(frame, True)
+            _,_,lane,station,*_ = next(v for v in boulevard.traffic(t) if v[0]=="taxi")
+            distance,velocity = ego(t)
+            # The aim point stays within centimetres of the cabin centre.
+            target = (*curve(lane,station-distance+2.14,boulevard.RADIUS),.863)
+            screen = cam[6:15].reshape(3,3) @ (target-cam[3:6])
+            self.assertGreater(screen[2],0.)
+            self.assertLess(np.linalg.norm(screen[:2]),.05)
+            self.assertTrue(np.isfinite(rig._motion(velocity,boulevard.RADIUS)).all())
+
     def test_invalid_directions_and_focal_lengths(self):
         for target in ((0,0,0), (0,0,1), (1,0), (1,np.nan,1)):
             with self.assertRaises(ValueError):

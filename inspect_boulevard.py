@@ -1,5 +1,6 @@
-"""Inspect City23 from the cabin, the road and the front of the passing sedan."""
+"""Inspect the sedan at a fixed instant or follow the taxi with a moving camera."""
 import argparse
+from math import cos, sin
 import os
 from pathlib import Path
 import shutil
@@ -10,9 +11,9 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from pupilforge import sensor
+from pupilforge import boulevard, sensor
 from pupilforge.engine import controls, look_args
-from pupilforge.metropolis import Motorway, CityView
+from pupilforge.metropolis import Motorway, CityView, curve, ego, shot_time
 from pupilforge.tasks import _verify_video
 
 FRAME = 98
@@ -62,12 +63,71 @@ def render(world, u, height, samples, clay=False):
     return sensor.develop(linear, glare, FRAME, LOOK)
 
 
+TAXI_LOOK = controls(dict(LOOK, ev=.025, density=1.32, lens=1.043))
+FIRST = 44
+PASS_FRAMES = 96
+
+
+def taxi_pose(n):
+    """Place a tracking rig relative to the taxi, in the driver's moving frame."""
+    t = shot_time(n, True)
+    _, _, lane, station, *_ = next(car for car in boulevard.traffic(t) if car[0] == "taxi")
+    distance = station - ego(t)[0]
+    x, y = curve(lane, distance, boulevard.RADIUS)
+    angle = distance / boulevard.RADIUS
+    c, s = cos(angle), sin(angle)
+    u = (n - FIRST) / (PASS_FRAMES - 1)
+    phase = (u - .5) * 2.65 + .058
+    right = .38 + 3.28 * cos(phase)
+    ahead = 2.11 + 6.48 * sin(phase)
+    eye = x + right*c + ahead*s, y + ahead*c - right*s, .77 + .32*cos(phase+.49)
+    return eye, (x + 2.14*s, y + 2.14*c, .863)
+
+
+class TaxiView(CityView):
+    def __init__(self, frame):
+        self.frame = frame
+        super().__init__(*taxi_pose(frame), focal=.904, exterior=True)
+
+    def _motion(self, velocity, radius):
+        # Add camera travel and pan to the world motion of the driver's rig.
+        def rig(frame):
+            view = CityView(*taxi_pose(frame))
+            return np.array([*view.eye, *view._axes]).reshape(4, 3)
+        delta = (rig(self.frame+.02) - rig(self.frame-.02)) * (24/.04)
+        axes = np.reshape(self._axes, (3, 3))
+        spin = .5 * np.cross(axes, delta[1:]).sum(axis=0)
+        return super()._motion(velocity, radius) + np.r_[spin, delta[0]]
+
+
+def taxi_width(height):
+    return 2 * round(height * 45 / 52)
+
+
+def inspection(world, u, args):
+    if not args.taxi_pair:
+        return render(world, u, args.height, args.samples, args.clay)
+    n = FIRST + round(u * (PASS_FRAMES-1))
+    h, w = args.height, taxi_width(args.height)
+    options = dict(width=w, view=TaxiView(n), road=TAXI_LOOK["road"], **look_args(TAXI_LOOK))
+    raw = world.render(n, h, spp=args.samples, **options)
+    top = sensor.develop(*sensor.atmos(*raw, wet=False), n, TAXI_LOOK)
+    clay = world.render(n, h, spp=min(args.samples, 4), clay=True, **options)[0]
+    clay = cv.remap(clay, *sensor.maps(h, w)[0][1], cv.INTER_LINEAR)
+    bottom = np.clip(clay*255 + .5, 0, 255).astype('uint8')
+    return np.vstack((top, np.full((8, w, 3), 14, 'u1'), bottom))
+
+
 def movie(world, dest, args):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise ValueError("This example needs FFmpeg with libx264 for video")
-    width, height = args.height * 16 // 9, args.height
-    frames = 192
+    if args.taxi_pair:
+        width, height = taxi_width(args.height), 2*args.height + 8
+        frames = PASS_FRAMES
+    else:
+        width, height = args.height * 16 // 9, args.height
+        frames = 192
     with tempfile.TemporaryDirectory(dir=dest.parent) as work:
         temp = Path(work) / "pending.mp4"
         cmd = [ffmpeg, "-v", "error", "-nostdin", "-n", "-f", "rawvideo",
@@ -79,7 +139,7 @@ def movie(world, dest, args):
         start = perf_counter()
         with subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder:
             for i in range(frames):
-                encoder.stdin.write(render(world, i/(frames-1), height, args.samples, args.clay))
+                encoder.stdin.write(inspection(world, i/(frames-1), args))
                 if (i+1) % 48 == 0:
                     print(f"{i+1}/{frames}  {perf_counter()-start:.1f}s", flush=True)
             encoder.stdin.close()
@@ -95,12 +155,17 @@ def movie(world, dest, args):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--backend", choices=("hip", "native"), default="hip")
-    p.add_argument("--height", type=int, choices=(360, 540, 720, 1080), default=540)
+    p.add_argument("--height", type=int, choices=(360, 540, 624, 720, 1080), default=540)
     p.add_argument("--samples", type=int, default=8)
-    p.add_argument("--clay", action="store_true", help="Render bare geometry")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--clay", action="store_true", help="Render bare geometry")
+    mode.add_argument("--taxi-pair", action="store_true",
+                      help="Follow the moving taxi with lit and clay views stacked vertically")
     p.add_argument("--at", type=float, help="Render one PNG at a path position from 0 to 1")
     p.add_argument("--out", type=Path, required=True, help="New MP4, or PNG with --at")
     args = p.parse_args()
+    if args.height == 624 and not args.taxi_pair:
+        p.error("624 is a panel height for --taxi-pair")
     ext = ".mp4" if args.at is None else ".png"
     if args.out.suffix.lower() != ext or os.path.lexists(args.out) or not args.out.parent.is_dir():
         p.error(f"Use an unused {ext} filename in an existing directory")
@@ -114,7 +179,7 @@ def main():
         if args.at is None:
             movie(world, args.out, args)
         else:
-            rgb = render(world, args.at, args.height, args.samples, args.clay)
+            rgb = inspection(world, args.at, args)
             ok, data = cv.imencode(".png", rgb[:, :, ::-1])
             if not ok:
                 raise RuntimeError("PNG encoding failed")

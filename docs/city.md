@@ -14,6 +14,17 @@ The current scene has 579,295 packed triangles and a procedural wet road. The ex
 
 Render with [the boulevard settings](#city24--wet-pavement-and-car-reflections). Rebuild the [native library](native.md) after upgrading. To compare bodywork in one session, try [replacing a vehicle](agents.md#replace-a-traffic-model-in-python). The [City25 source](https://github.com/skjshr/PupilForge/tree/61d25e0f7938b62ece4ebf0647c59e1ab5c5a800) remains available for comparison.
 
+### Follow a moving taxi
+
+From a source checkout, follow the fleet cab from behind, along its right doors and around to the headlights. The camera motion during each exposure includes both the bend and the motion of this tracking rig. The traffic clock advances through boulevard frames 44–139. Both rows use the same camera and lens distortion. The upper row shows the lit street and the lower row shows its geometry.
+
+```sh
+python inspect_boulevard.py --taxi-pair --at .5 --height 624 --samples 24 --out taxi.png
+python inspect_boulevard.py --taxi-pair --height 624 --samples 24 --out taxi.mp4
+```
+
+The example produces a 1080 × 1256 image or a four-second, 24 fps movie. Each panel is 624 pixels high with an 8-pixel divider. The shaded row uses 24 samples per pixel. The geometry pass uses up to four, so some grain is visible. Use `--height 360 --samples 3` to inspect the path quickly. The movie streams directly to FFmpeg. Use a new filename in an existing directory. Add `--backend native` for a matching CPU build.
+
 ## City25 · motion on the boulevard
 
 ![Bare geometry and lit render of the exit sign over the left lane, the wet roadway and a car entering on the right.](city25.jpg)
