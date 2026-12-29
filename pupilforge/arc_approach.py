@@ -150,41 +150,86 @@ def build(mesh):
 
     paints = [m.mat(c,.137,.32,kind=3) for c in (
         (.464,.451,.402),(.061,.073,.084),(.226,.244,.251),(.137,.021,.015),(.018,.033,.061))]
-    tail = m.mat((.332,.007,.004),.24,.33,emit=(.073,.001,.0003))
+    tail = m.mat((.212,.008,.005),.227,.29,emit=(.013,.0004,.0002))
+    dim = m.mat((.019,.022,.026),.21,.23)
+    cargo = m.mat((.34,.265,.169),emit=(.363,.21,.106))
 
-    def parked(face,u,z,i):
-        # Only the upper portions of these parked cars are visible above
-        # the crash wall. Vary wheelbase, rear glass inclination and roof line.
+    def loading(face,u,v,z,paint):
+        """Open liftgate with struts, a warm cargo lamp and a shopper under it."""
+        def p(x,y,h):
+            return face.at(u+x,v+y,z+h)
+        face.box(u,v-.052,z+1.033,1.289,.066,.841,seal)
+        face.panel(u,v-.013,z+1.04,1.207,.737,dim)
+        face.panel(u,v-.003,z+1.349,.538,.049,cargo)
+        face.box(u-.333,v+.009,z+.879,.428,.177,.362,cargo)
+        face.box(u-.253,v+.107,z+.881,.059,.026,.363,cream)
+        for dx in (-.628,.628):
+            m.tube(p(dx,-.132,1.227),p(dx,.453,1.967),.022,zinc,5)
+            m.tube(p(dx,-.461,1.578),p(dx,.741,2.095),.044,paint,5)
+        m.quad(p(-.628,-.461,1.578),p(.628,-.461,1.578),
+               p(.628,.741,2.095),p(-.628,.741,2.095),dim)
+        face.box(u,v+.74,z+2.093,1.356,.161,.086,paint)
+        # Bent forward, right hand on the box, feet slightly apart.
+        coat = m.mat((.169,.106,.048),.714,emit=(.061,.025,.004))
+        hair = m.mat((.013,.01,.009),.781)
+        for k in (-1,1):
+            m.tube(p(.211+k*.102,.479+k*.136,.05),p(.21+k*.081,.524,.903),.084,dim,6)
+            m.tube(p(.119+k*.185,.321,1.298),p(-.036+k*.166,.206,1.021),.07,coat,6)
+        m.tube(p(.21,.522,.806),p(.116,.331,1.326),.209,coat,8)
+        m.ball(p(.104,.334,1.305),(.179,.257,.146),coat,8,4)
+        m.ball(p(.048,.215,1.532),(.119,.112,.147),hair,8,5)
+        m.ball(p(.156,.296,1.38),(.127,.207,.083),dim,8,4)
+
+    def parked(face,u,z,i,load=False):
+        # Taller vans and compact hatchbacks have shorter overhangs, deeper
+        # glazing and vertical lamp clusters. Only the side row reveals tyres.
         paint = paints[(i*3+1)%5] if i%4 else paints[0]
         tall = i%3==0
-        hatch = i%2==1
-        roof = 1.94 if tall else 1.53 if hatch else 1.477
-        retreat = .344 if tall else .505 if hatch else 1.014
-        v = -.669-rng.uniform(0,.42)
+        hatch = i%2==1 or load
+        roof = 1.84 if tall else 1.578 if hatch else 1.451
+        retreat = .213 if tall else .461 if hatch else .888
+        v = -.72-rng.uniform(0,.403)
+        if load:
+            v = -1.171
         def ring(h,a,b,w):
             return [face.at(u+x,v+y,z+h) for x,y in ((-w,a),(w,a),(w,b),(-w,b))]
-        rings = [ring(.219,-.083,-4.26,.794),ring(.66,0,-4.41,.868),
-                 ring(.891,-.058,-4.245,.836),ring(roof-.074,-retreat,-3.219,.757),
-                 ring(roof,-retreat-.134,-3.098,.716)]
+        rings = [ring(.197,-.083,-4.121,.754),ring(.373,.051,-4.245,.836),
+                 ring(.627,0,-4.271,.846),ring(.911,-.071,-4.08,.792),
+                 ring(roof-.078,-retreat,-3.212,.712),
+                 ring(roof,-retreat-.167,-3.068,.625)]
         for j,(lo,hi) in enumerate(zip(rings,rings[1:])):
-            if j==0 and not face.yaw:
-                continue  # Completely hidden behind the taller front parapet.
+            if j<2 and not face.yaw:
+                continue
             for k in range(4):
-                m.quad(lo[k-1],lo[k],hi[k],hi[k-1],glass if j==2 else paint)
+                if load and k==1 and j in (2,3):
+                    continue
+                m.quad(lo[k-1],lo[k],hi[k],hi[k-1],glass if j==3 else paint)
         m.quad(*rings[-1],paint)
         for k in (0,1):
-            m.tube(rings[2][k],rings[3][k],.056,paint,4)
-        face.panel(u,v+.018,z+.639,.345,.167,cream)
-        for direction in (-1,1):
-            face.panel(u+direction*.627,v+.007,z+.751,.347,.213,tail)
-            face.panel(u+direction*.627,v+.012,z+.701,.316,.041,aluminium)
+            m.tube(rings[3][k],rings[4][k],.074,paint,5)
         if face.yaw:
-            face.box(u,v-retreat+.048,z+roof-.037,1.504,.212,.089,paint)
-            face.panel(u,v-retreat+.164,z+roof-.048,.611,.049,tail)
-            face.box(u,v-.076,z+.913,1.491,.09,.043,aluminium)
-            if tall:
-                for dx in (-.676,.676):
-                    face.box(u+dx,v-1.633,z+roof+.052,.075,1.963,.084,iron)
+            for axis in (-.811,-3.38):
+                m.tube(face.at(u-.827,v+axis,z+.329),
+                       face.at(u+.827,v+axis,z+.329),.309,seal,8)
+            if load:
+                loading(face,u,v,z,paint)
+            else:
+                face.box(u,v-retreat+.026,z+roof-.068,1.429,.174,.081,paint)
+                face.panel(u,v-retreat+.123,z+roof-.073,.517,.032,tail)
+                face.box(u,v-.062,z+.891,1.489,.07,.043,zinc)
+                if tall or hatch:
+                    m.tube(face.at(u,v-.106,z+.96),face.at(u+.448,v-.152,z+1.021),.019,seal,4)
+            if tall and i%2:
+                for dx in (-.558,.558):
+                    face.box(u+dx,v-1.633,z+roof+.036,.069,2.463,.081,iron)
+        if not load:
+            face.panel(u,v+.028,z+.583,.339,.164,cream)
+            face.panel(u,v+.031,z+.575,.258,.06,seal)
+        for direction in (-1,1):
+            dx = (.711 if tall or load else .608)*direction
+            face.panel(u+dx,v-.007,z+.803 if tall else z+.761,
+                       .132 if tall or load else .329,.416 if tall else .161,tail)
+            face.panel(u+dx,v+.007,z+.732,.111 if tall or load else .23,.036,zinc)
 
     def garage():
         """Open car park: four decks, exposed beams and a lit stair core."""
@@ -210,57 +255,117 @@ def build(mesh):
                     dx,dz,w,h = -.339+.27*(k%2==0),.132 if k<5 else -.132,.087,.27
                 side.panel(u+dx,.504,z+.118+dz,w,h,lettering)
 
+        rust = m.mat((.127,.084,.052),.618,.237)
+        ambered = m.mat((.437,.356,.224),emit=(.579,.433,.251))
+        teal = m.mat((.087,.11,.123),.59,emit=(.045,.065,.075))
+        fire = m.mat((.414,.021,.006),.48,emit=(.087,.002,.001))
+        faded = m.mat((.433,.311,.092),.51,emit=(.057,.029,.004))
+        off = m.mat((.096,.109,.112),.391,.403)
+        strip = [m.mat(c,.463,.263) for c in (
+            (.071,.176,.104),(.083,.173,.252),(.379,.178,.103),(.124,.246,.216))]
+
         def exterior(j,z):
-            # Split the outer steelwork at every column. A single 22 m
-            # chord would swallow the downpipes as the viaduct bends.
+            # Steel bays retain the original spacing. Only one has been
+            # reskinned, with a louvred privacy screen facing the stair.
             for i in range(4):
                 u = 5.5*(i-1.5)
                 side.box(u,.047,z-.175,5.49,.287,.468,web)
                 side.box(u,.209,z-.396,5.49,.308,.051,zinc)
                 side.box(u,.272,z+.239,5.482,.192,.377,stone)
-                side.panel(u,.387,z+.381,5.481,.091,guide[j])
                 side.panel(u,.211,z-.016,5.47,.094,seal)
+                side.panel(u,.387,z+.381,5.481,.078,strip[j])
                 for k in range(3):
                     v = u-1.835+k*1.833
                     side.panel(v,.392,z+.219,.038,.423,iron)
                     side.panel(v,.226,z-.193,.129,.367,zinc)
+                    if (i+j+k)%3==1:
+                        side.panel(v+.082,.236,z-.102,.051,.199,rust)
                 if j==3:
                     continue
                 for h in (.502,.856):
                     side.box(u,.322,z+h,5.497,.084,.085,galvanized)
                 for v in (u-1.342,u+1.342):
-                    side.panel(v,.284,z+.665,.071,.452,zinc)
-                # Paired fluorescents, the underside of their pressed hood
-                # and a warm sodium source in the aisle beyond.
-                v = u+(.692 if (i+j)%2 else -.471)
-                side.box(v,-1.726,z+2.509,1.688,.307,.128,zinc)
-                light = (white,white,soffit,amber)[(j*3+i)%4]
+                    side.box(v,.326,z+.665,.063,.074,.452,zinc)
+                if (j,i) in ((0,3),(2,0),(1,3)):
+                    for k in range(12):
+                        side.box(u-2.373+k*.197,.166,z+1.513,.112,.201,2.197,enamel)
+                # Staggered runs of conduit and patchy replacement lamps.
+                side.box(u,-.315,z+2.558,5.504,.151,.123,iron)
+                side.box(u,-.226,z+2.532,5.498,.028,.034,oxide)
+                if (j,i) in ((0,3),(1,0),(2,1)):
+                    continue
+                v = u+((-.47,.62,-.36,.54),(-.45,-1.23,-.92,.81),
+                       (.56,.19,-1.35,.32))[j][i]
+                light = ((white,off,white,off),(off,ambered,white,soffit),
+                         (off,off,ambered,white))[j][i]
+                side.box(v,-1.726,z+2.509,1.484,.269,.128,zinc)
                 for h in (2.384,2.448):
-                    side.panel(v,-1.547,z+h,1.573,.052,light)
-                side.box(u,-4.664,z+2.586,1.154,.29,.087,amber if (j+i)%3 else white)
+                    side.panel(v,-1.594,z+h,1.391,.047,light)
+                if (j,i) in ((0,0),(0,2),(1,1),(2,3)):
+                    side.box(u,-4.664,z+2.586,1.154,.29,.087,soffit if i==0 else white)
             level(j,z,-6.33)
             if j<3:
-                # Knee braces frame the open northern return.
-                for a,b in ((-10.811,-8.247),(-5.663,-8.247)):
-                    m.tube(side.at(a,-.076,z+.302),side.at(b,-.076,z+2.635),
-                           .095,enamel,4)
+                # Following the stair opening, the cross bracing switches bay.
+                mid = (-8.247,-8.247,2.749)[j]
+                for a in (-2.634,2.634):
+                    m.tube(side.at(mid+a,-.076,z+.302),side.at(mid,-.076,z+2.635),
+                           .09,enamel,4)
+
+        def service(j,z):
+            # Escape stair behind the short return, perpendicular to the car
+            # row. The front spaces stop short of the new landing.
+            if j==3:
+                return
+            back = (-.634,-.664,-.501)[j]
+            side.box(7.991,-3.141,z+1.37,5.29,4.853,2.75,web)
+            side.panel(8.033,back,z+1.393,5.127,2.623,teal if j!=1 else soffit)
+            side.box(7.213,-.637,z+1.104,1.253,.312,2.197,iron)
+            side.panel(7.213,-.471,z+1.114,1.071,2.103,enamel)
+            side.panel(7.529,-.459,z+1.47,.208,.727,ambered if j==1 else dim)
+            side.box(7.211,-.342,z+2.341,.575,.237,.216,mint if j!=2 else soffit)
+            side.box(6.041,-.49,z+1.072,.645,.526,1.022,fire)
+            side.panel(6.041,-.221,z+1.284,.443,.111,cream)
+            side.panel(6.213,-.219,z+1.463,.112,.084,beacon)
+            # Mid-depth cores cut the view across the vehicle aisle. Avoid
+            # bright wall-to-wall spill on a deck with a failed fitting.
+            side.box(-5.47,-11.312,z+1.36,10.451,.319,2.736,web)
+            for i,c in enumerate(((teal,off,soffit),(soffit,teal,teal),(off,off,teal))[j]):
+                x = -8.948+i*3.478
+                side.panel(x,-11.125,z+1.391,3.453,2.658,c)
+                side.panel(x,-11.101,z+1.237,3.457,.281,strip[j])
+                if c==soffit:
+                    side.box(x,-10.926,z+2.36,1.441,.359,.131,ambered)
+            for x in (-7.209,-3.731,-.253):
+                side.box(x,-11.124,z+1.371,.309,.514,2.742,stone)
+                for h in (.832,1.218):
+                    side.panel(x,-10.854,z+h,.311,.207,faded)
+            if j==1:
+                # Suspended one-way arrow.
+                side.box(-3.233,-2.318,z+2.265,1.877,.138,.496,jade)
+                for x in (-3.971,-2.493):
+                    side.box(x,-2.318,z+2.606,.041,.043,.342,zinc)
+                side.panel(-3.212,-2.239,z+2.265,1.189,.089,lettering)
+                for h in (-.169,.169):
+                    m.tube(side.at(-3.803,-2.237,z+2.265),
+                           side.at(-3.505,-2.237,z+2.265+h),.052,lettering,4)
 
         def drains():
             for i,u in enumerate((-10.844,-5.42,.031,5.556)):
                 side.box(u,-.044,3.71,.447,.472,11.863,web)
-                for dx,rad,c in ((.126,.092,galvanized),(-.108,.063,iron)):
+                for dx,rad,c in ((.126,.092,galvanized),(-.108,.063,iron))[:1+i%2]:
                     m.tube(side.at(u+dx,.513,-1.567),side.at(u+dx,.513,8.853),rad,c,8)
                 for j in range(4):
                     h = -.89+3.041*j
                     side.box(u,.392,h+.188,.469,.437,.112,zinc)
                     side.panel(u,.618,h+.188,.295,.063,aluminium)
-                if i%2==0:
+                if i==2:
                     side.box(u+.481,.329,3.561,.449,.256,.672,enamel)
                     side.panel(u+.481,.467,3.667,.317,.108,lettering)
                     for k in range(4):
                         side.panel(u+.478,.471,3.399+k*.043,.309,.019,seal)
 
-        front.box(2.91,-14.16,3.34,12.77,5.75,12.49,seal)
+        # A clear L-shaped aisle at the inside corner connects the two rows.
+        front.box(5.06,-14.42,3.34,8.47,5.75,12.49,seal)
         front.box(7.73,-18.92,3.416,4.378,4.89,18.18,stone)
         front.box(7.73,-18.92,12.61,4.79,5.243,.326,zinc)
         for j in range(4):
@@ -268,9 +373,10 @@ def build(mesh):
             front.box(0,-11,z-.146,21.11,22.1,.297,stone)
             front.box(0,-11,z+.011,21.,21.92,.017,iron)
             exterior(j,z)
-            for k,car in enumerate(((3,7,5,0,6,2),(7,6,3,5,0,1),(3,0,4,6,3,7),(0,6,0,4,7,0))[j]):
+            service(j,z)
+            for k,car in enumerate(((0,7,5,0,6,2),(7,0,3,5,4,0),(0,0,4,0,0,7),(0,6,0,4,0,0))[j]):
                 if car:
-                    parked(side,(k-2.5)*2.75,z,car)
+                    parked(side,(k-3.5)*2.75,z,car,load=(j,k)==(1,4))
             front.box(0,.102,z-.08,21.26,.437,.331,cream)
             front.box(0,.232,z+.432,21.,.176,.806,stone)
             front.box(0,.283,z+.882,21.126,.198,.093,zinc)
@@ -281,16 +387,16 @@ def build(mesh):
                     u = 5.25*(i-1.5)
                     front.box(u,-1.174,z+2.688,1.34,.237,.117,white if (j,i)!=(1,2) else zinc)
                     front.box(u,-4.43,z+2.547,1.04,.29,.084,white if i%2 else amber)
-            for k in range(8):
+            for k in range(2,8):
                 if rng.random()<(.21 if j<3 else .55):
                     continue
                 parked(front,21.*(k-3.5)/8,z,rng.randint(1,18))
             # Back of each deck visible through unoccupied parking spaces.
             if j<3:
-                front.box(0,-6.747,z+1.38,20.19,.463,2.85,soffit)
-                front.box(0,-6.483,z+1.213,20.,.167,.39,jade)
-                front.box(6.432,-6.336,z+1.156,1.51,.251,2.32,iron)
-                front.box(6.432,-6.221,z+2.429,.571,.124,.198,mint)
+                front.box(5.39,-11.273,z+1.38,9.31,.463,2.85,teal if j==2 else soffit)
+                front.box(5.39,-11.011,z+1.213,9.31,.167,.39,jade)
+                front.box(6.432,-10.863,z+1.156,1.51,.251,2.32,iron)
+                front.box(6.432,-10.748,z+2.429,.571,.124,.198,mint)
         drains()
         for face,span in ((front,21.),(side,22.)):
             for k in range(5):

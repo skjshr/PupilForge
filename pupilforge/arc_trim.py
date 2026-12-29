@@ -1,5 +1,7 @@
 """Optional right screen surround for the wider boulevard eye positions."""
 
+from math import cos, pi, sin
+
 import numpy as np
 
 
@@ -28,11 +30,12 @@ def surround(m):
         (.473,.046,1.671,1.438),(.462,-.026,1.701,1.591))
     profile = ((.005,.013),(0,.005),(.001,-.005),(.002,-.009),
                (-.009,-.015),(-.021,-.024),(-.031,-.038),
-               (-.033,-.061),(-.028,-.088),(-.018,-.103),
+               (-.034,-.055),(-.036,-.076),(-.033,-.088),(-.028,-.097),
+               (-.025,-.100),(-.022,-.100),(-.020,-.102),(-.018,-.103),
                (-.008,-.105),(-.001,-.111),(.004,-.121),(.016,-.122))
     loft([[(x+dx*scale,y+.66*dy*scale,z) for dx,dy in profile]
           for x,y,z,scale in stations],
-         (frit,frit,satin,rubber,shade,cloth,cloth,cloth,shade,rubber,
+         (frit,frit,satin,rubber,shade,cloth,cloth,cloth,cloth,cloth,shade,rubber,shade,shade,rubber,
           satin,rubber,frit))
 
     # Continuous cowl return. The forward edge runs under the existing
@@ -49,10 +52,6 @@ def surround(m):
     # Door cap and the triangular sail below the quarter light. The inner
     # pad wraps down inside the door while the outer glass run stays narrow.
     _door(m,pad,shade,rubber,satin,frit)
-    m.quad((.585,.509,.903),(.565,.657,1.012),
-           (.573,.721,.925),(.603,.777,.865),shade)
-    m.quad((.585,.509,.903),(.565,.657,1.012),
-           (.571,.660,1.019),(.589,.506,.907),rubber)
 
 
 def _door(m, pad, shade, rubber, satin, frit):
@@ -62,14 +61,13 @@ def _door(m, pad, shade, rubber, satin, frit):
     seam = m.mat((.005,.006,.007),.71)
     floor = m.mat((.015,.016,.018),.94,kind=5)
     stitch = m.mat((.154,.127,.105),.71)
-    bright = m.mat((.444,.466,.477),.176,.87)
     brushed = m.mat((.218,.234,.24),.273,.75)
     dark = m.mat((.069,.074,.079),.295,.68)
     light = m.mat((.036,.054,.068),.35,emit=(.014,.025,.038))
     symbol = m.mat((.165,.18,.19),.48,emit=(.066,.085,.106))
 
     def sweep(rows, finishes):
-        p = np.asarray(rows)
+        p = np.asarray(list(rows))
         def unit(a):
             return a/np.maximum(1.e-12,np.linalg.norm(a,axis=-1,keepdims=True))
         along = unit(np.gradient(p,axis=0))
@@ -88,10 +86,10 @@ def _door(m, pad, shade, rubber, satin, frit):
                        normals=(a[i],a[i+1],b[i+1],b[i]))
 
     def crown(y):
-        return .923-.034*(y-.302)**2-.037*max(0,(y-.552)/.25)**2
+        return .922-.034*(y-.302)**2-.037*max(0,(y-.552)/.25)**2+.004*np.sin(9*y-.8)
 
     def core(y):
-        return .510+.049*(y-.231)**2+.011*max(0,(y-.523)/.279)**2
+        return .510+.049*(y-.231)**2+.011*max(0,(y-.523)/.279)**2-.006*np.cos((y-.204)*8.)
 
     def accent(y):
         return min(crown(y)-.082,.798+.042*y+.016*np.sin((y-.28)*4.1))
@@ -114,15 +112,7 @@ def _door(m, pad, shade, rubber, satin, frit):
           (shade,frit,rubber,satin,rubber,pad,pad,pad,pad,pad,
            pad,pad,rubber,dark,brushed,satin,dark,seam,light,
            seam,leather,leather,leather,leather,grain,grain,grain,grain,shade,shade))
-    # A raised welt with two rows of short thread passes.
-    def point(v,d):
-        x=core(v)+.00565-.232*(d-.044)
-        return x,v,crown(v)-d
-    for i in range(114):
-        y=-.146+i*.0062
-        for dz in (.045,.050):
-            m.quad(point(y,dz),point(y+.0041,dz+.00027),
-                   point(y+.0041,dz+.00105),point(y,dz+.00078),stitch)
+    _door_details(m, sweep, core, crown)
 
     # Behind the end of the dash, the hinge-side bolster meets the sill and
     # carpet. Extend all three way past the field of view during a head turn.
@@ -150,38 +140,6 @@ def _door(m, pad, shade, rubber, satin, frit):
             (x+.015,y+.002),(x+.028,y-.010),(.520,y-.016),
             (.533,y-.009),(.549,y+.012),(.562,.792))])
     sweep(kick,(floor,floor,shade,shade,shade,shade,rubber,rubber,rubber))
-
-    # Recessed release cup, with a raised tapered bright-metal lever. The
-    # pivot sits at the forward end; the free end curves back into the cup.
-    def handle(y,z,depth):
-        return core(y)+depth,y,.759+.069*(y-.352)+z
-    def ring(width,height,depth):
-        path=[]
-        for a in np.linspace(0,2*np.pi,41):
-            c,s=np.cos(a),np.sin(a)
-            y=.354+width*np.sign(c)*abs(c)**.55
-            z=height*np.sign(s)*abs(s)**.68*(1+.20*c)
-            path.append(handle(y,z,depth))
-        return path
-    cups=[ring(*args) for args in ((.117,.041,.035),(.112,.039,.012),
-          (.109,.038,.006),(.105,.035,.005),(.100,.031,.008),(.091,.026,.018))]
-    sweep(list(zip(*cups)),(leather,shade,dark,frit,seam))
-    for a,b in zip(cups[-1],cups[-1][1:]):
-        m.tri(a,b,handle(.354,0,.017),seam)
-
-    lever=[]
-    for y,h,d,scale in ((.271,-.003,.003,.18),(.274,-.003,-.002,.66),
-            (.286,-.002,-.007,.88),(.323,.001,-.010,1),
-            (.376,.006,-.009,1.16),(.405,.009,-.004,1.26),
-            (.417,.010,.006,1.22),(.419,.009,.018,.90)):
-        lever.append([handle(y,h+v*scale,d+dx*scale) for dx,v in (
-              (.005,-.009),(-.003,-.008),(-.006,-.005),(-.007,.002),
-              (-.006,.006),(-.004,.009),(.000,.010),(.011,.010),
-              (.012,.006),(.011,-.007),(.005,-.009))])
-    sweep(lever,(dark,satin,brushed,brushed,bright,bright,brushed,dark,satin,dark))
-    lock=m.mat((.272,.013,.006),.47,emit=(.016,.0008,.0004))
-    m.box(handle(.439,.005,.012),(.021,.017,.036),rubber)
-    m.box(handle(.439,.015,.001),(.002,.011,.006),lock)
 
     # Soft elbow pad sweeps up to the switch pack. A shadow gap below the
     # grip leaves the lower door pocket in shade, even in the mirror view.
@@ -234,3 +192,151 @@ def _door(m, pad, shade, rubber, satin, frit):
     m.tube(console(.472,.363,.001),console(.472,.360,.013),.022,shade,16)
     m.tube(console(.472,.36,.013),console(.472,.36,.015),.020,dark,16)
     m.tube(console(.472,.36,.015),console(.472,.36,.016),.017,rubber,16)
+
+
+def _door_details(m, sweep, core, crown):
+    """Near side of the driver's door during the brief mirror check."""
+    rubber=m.mat((.007,.008,.010),.67)
+    shadow=m.mat((.002,.002,.003),.92)
+    abs_black=m.mat((.018,.019,.022),.48)
+    moulding=m.mat((.034,.033,.032),.57,kind=5)
+    welt=m.mat((.043,.039,.038),.55,kind=5)
+    thread=m.mat((.113,.099,.091),.76)
+    graphite=m.mat((.086,.089,.091),.32,.34)
+    mesh=m.mat((.057,.060,.062),.45,.18)
+    satin=m.mat((.213,.216,.220),.268,.68)
+    bright=m.mat((.411,.419,.428),.142,.9)
+    marking=m.mat((.163,.172,.181),.56,emit=(.048,.053,.063))
+
+    # Sitting in the footprint of the triangular sail, the tweeter points
+    # both upward and rearward. The base wraps over the window scraper.
+    sail=[]
+    for y,x,z in ((.506,.583,.917),(.531,.562,.925),(.558,.550,.937),
+                  (.583,.542,.956),(.612,.535,.977),(.636,.531,.993),
+                  (.656,.530,.998),(.667,.535,.996),(.685,.557,.976),
+                  (.694,.575,.948)):
+        sail.append([(.593,y,.896),(x+.007,y,.900),(x,y,.911),
+                     (x-.003,y,.916),(x-.003,y,.920),(x,y,.922),
+                     (x+.008,y,z-.006),(x+.011,y,z-.002),(x+.015,y,z),
+                     (x+.019,y,z-.001),(.588,y,z-.006)])
+    sweep(sail,(rubber,rubber,rubber,abs_black,abs_black,
+                        moulding,abs_black,abs_black,rubber,rubber))
+    for cap in (sail[0],sail[-1]):
+        for a,b in zip(cap[1:],cap[2:]):
+            m.tri(cap[0],a,b,rubber)
+    centre=np.array((.528,.630,.947))
+    out=np.array((-1.,-.429,.343))
+    out/=np.linalg.norm(out)
+    side=np.array((out[1],-out[0],0.))
+    side/=np.linalg.norm(side)
+    up=np.cross(side,out)
+
+    def grille(u,v,d):
+        return centre+side*u+up*v+out*d
+
+    def profile(a):
+        return [grille(r*cos(a),r*sin(a),d) for r,d in (
+            (.037,-.026),(.035,-.011),(.034,-.006),(.032,-.002),(.030,0),
+            (.029,.0002),(.028,-.0004),(.027,0),(.026,.0007),(.025,.0005),
+            (.024,-.0002),(.023,-.0008),(.016,-.00035),(.008,-.00005),(.0001,0))]
+    sweep((profile(j*pi/24) for j in range(49)),
+                (moulding,moulding,moulding,abs_black,abs_black,rubber,
+                 graphite,satin,graphite,rubber,abs_black,mesh,mesh,mesh))
+    # Countersunk punched pattern, regular staggered rows on a shallow dome.
+    for row in range(-9,10):
+        for col in range(-8,9):
+            u,v=.0028*(col+.5*(row%2)),.002425*row
+            if u*u+v*v>.022**2:
+                continue
+            h=.00015-1.42*(u*u+v*v)
+            edge=[grille(u+.00103*cos(a*pi/3),v+.00103*sin(a*pi/3),h) for a in range(6)]
+            m.quad(edge[0],edge[1],edge[2],edge[3],shadow)
+            m.quad(edge[3],edge[4],edge[5],edge[0],shadow)
+
+    # Door core and beltline follow the companion arc_trim door card.
+    def rail(y):
+        return [(x,y,crown(y)+h) for x,h in (
+            (.564,-.015),(.571,-.009),(.577,-.008),(.578,-.010),
+            (.582,-.009),(.586,-.004),(.588,.001),(.592,.004),
+            (.593,.007),(.597,.008),(.600,.006),(.601,.003),(.605,.001))]
+    sweep((rail(y) for y in np.linspace(-.25,.646,29)),
+                (abs_black,abs_black,rubber,shadow,rubber,rubber,
+                 rubber,graphite,graphite,abs_black,rubber,rubber))
+
+    # Folded upper bolster with a sunken running stitch below the belt.
+    def roll(y):
+        a=core(y)
+        bulge=.009*max(0.,1-((y-.237)/.323)**2)**2
+        end=max(0.,min(1.,(y-.538)/.095))
+        tuck=end*end*(3-2*end)
+        return [(x+.013*tuck,y,crown(y)-d-.011*tuck) for x,d in (
+            (.579,.016),(.570,.009),(.553,.009),(.542,.011),
+            (a+.024,.016),(a+.019,.023),(a+.015,.028),
+            (a+.013,.029),(a+.010,.029),(a+.005,.032),
+            (a+.001-bulge*.4,.038),(a-.001-bulge,.049),
+            (a-bulge*.81,.059),(a+.003,.068),(a+.010,.073))]
+    sweep((roll(y) for y in np.linspace(-.225,.646,43)),
+                (moulding,)*6+(rubber,welt,welt)+(moulding,)*5)
+    def stitch(y,d):
+        return core(y)+.0188-.79*(d-.023),y,crown(y)-d+.00047
+    for i in range(88):
+        y=.038+.0058*i
+        m.quad(stitch(y,.023),stitch(y+.0038,.0231),
+               stitch(y+.0038,.024),stitch(y,.0239),thread)
+
+    # The release lever sits proud of a recessed cup. Its polished upper
+    # chamfer rolls away from a scuffed satin thumb face into a dark heel.
+    def pull(y,z,d):
+        return core(y)+d,y,.759+.069*(y-.352)+z
+    def bezel(a):
+        c,s=cos(a),sin(a)
+        u=np.sign(c)*abs(c)**.55
+        v=np.sign(s)*abs(s)**.68*(1+.20*c)
+        return [pull(.354+w*u,h*v,d) for w,h,d in (
+            (.126,.050,.031),(.123,.048,.018),(.119,.045,.012),
+            (.116,.043,.007),(.113,.041,.003),(.110,.039,.001),
+            (.109,.038,.0005),(.108,.037,.001),(.106,.035,.004),
+            (.104,.034,.006),(.100,.031,.013))]
+    recess=[bezel(i*pi/32) for i in range(65)]
+    sweep(recess,
+                (welt,welt,welt,abs_black,abs_black,graphite,
+                 satin,graphite,rubber,shadow))
+    for a,b in zip(recess,recess[1:]):
+        m.tri(a[-1],b[-1],pull(.354,0,.015),shadow)
+    sections=[]
+    for y,z,d,k in ((.268,-.003,.004,.06),(.2685,-.003,.003,.44),
+                     (.270,-.003,.001,.67),(.273,-.003,-.003,.83),
+                     (.277,-.003,-.006,.92),(.285,-.002,-.008,.96),(.296,-.001,-.009,1),
+                     (.340,.002,-.011,1.07),(.383,.007,-.009,1.2),
+                     (.402,.009,-.006,1.28),(.415,.009,.001,1.34),
+                     (.420,.008,.010,1.27),(.421,.007,.019,1.1)):
+        sections.append([pull(y,z+k*dz,d+k*dx) for dx,dz in (
+            (.008,-.012),(-.003,-.011),(-.006,-.009),(-.008,-.007),
+            (-.009,-.004),(-.009,.001),(-.008,.004),(-.007,.007),
+            (-.006,.009),(-.003,.011),(.002,.012),(.012,.011),(.016,.006),(.015,-.008),(.008,-.012))])
+    sweep(sections,(rubber,abs_black,graphite,graphite,satin,satin,
+                            satin,bright,bright,bright,satin,graphite,abs_black,abs_black))
+    # A short ribbed lock rocker below the existing red witness mark.
+    lock=m.mat((.272,.013,.006),.47,emit=(.016,.0008,.0004))
+    m.box(pull(.439,.005,.010),(.021,.017,.036),rubber)
+    m.box(pull(.439,.015,-.001),(.002,.011,.006),lock)
+    for j in range(4):
+        y=.431+j*.004
+        m.tube(pull(y,-.008,-.0007),pull(y,.006,-.0013),.00145,abs_black,7)
+
+    # Tactile mirror selector next to the driver's window rockers.
+    dial=np.array((.4785,.360,.615+.090*((.360+.088)/.582)**2+.016))
+    def knob(a):
+        return [dial+np.array((r*cos(a),r*sin(a),d)) for r,d in (
+            (.020,-.006),(.020,-.002),(.019,0),(.017,.0007),
+            (.016,.0004),(.014,.001),(.014,.007),(.013,.009),
+            (.012,.010),(.009,.009),(.0001,.008))]
+    sweep((knob(j*pi/20) for j in range(41)),
+                (rubber,abs_black,graphite,satin,rubber,abs_black,
+                 graphite,graphite,abs_black,abs_black))
+    for j in range(4):
+        a=j*pi/2
+        r=np.array([cos(a),sin(a),0])
+        t=np.array([-sin(a),cos(a),0])
+        p=dial+np.array([0,0,.010])
+        m.tri(p+r*.011,p+r*.007+t*.002,p+r*.007-t*.002,marking)

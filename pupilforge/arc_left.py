@@ -66,7 +66,7 @@ def build(m):
     tungsten = m.mat((.61,.49,.33),emit=(2.51,1.56,.714))
     beacon = m.mat((.15,.008,.002),emit=(6.49,.08,.015))
     fin_back=m.mat((.022,.024,.023),.39,.29)
-    fin_cap=m.mat((.343,.329,.296),.112,.68)
+    fin_cap=m.mat((.431,.424,.4),.144,.67)
     bevel=m.mat((.58,.561,.519),.064,.83)
     pewter=m.mat((.405,.402,.375),.163,.59)
     nickel=m.mat((.566,.546,.505),.097,.71)
@@ -150,6 +150,8 @@ def build(m):
                     if 16<=k<=21:
                         if j in (5,6) and k in (16,17,20):
                             glass_type=drafting if k<20 else reading
+                        if j==4 and k in (17,18,19):
+                            glass_type=operations
                         if j in (9,10) and k>=18:
                             glass_type=stacks if k==18 else operations
                         if j==3 and k%2:

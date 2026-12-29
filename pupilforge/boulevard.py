@@ -48,9 +48,12 @@ def camera_pose(t):
     roll -= .123*bend
     # Recover the horizon after checking the mirror. The weight of the
     # shoulders follows the eyes and the gaze settles just above the queue.
-    yaw += .017*bend
-    pitch -= .012*bend
-    roll -= .068*bend
+    # Follow the vanishing point down the inside of the bend before
+    # looking across to the overtaking vehicle. The neck settles first.
+    settle = _ease(t,-2.21,-1.31)-_ease(t,-1.04,-.08)
+    yaw += .017*bend-.069*settle
+    pitch -= .012*bend+.051*settle
+    roll -= .068*bend-.052*settle
     eye = (eye[0]-.043*bend,eye[1]-.028*bend,eye[2]-.044*bend)
     return eye, yaw, pitch, roll
 

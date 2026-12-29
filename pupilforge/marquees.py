@@ -227,47 +227,61 @@ def _cover(im, index):
 
 
 def _mountain():
-    """A brushed winter sky and snowfields lit from the left."""
+    """Orthographic snow relief, raking sun and three planes of winter mist."""
     rng=np.random.default_rng(418)
     y,x=np.indices((512,1024),dtype="f")
     def cloud(rows,cols):
         return cv.resize(rng.standard_normal((rows,cols),dtype="f"),(1024,512),
                          interpolation=cv.INTER_CUBIC)
-    mist=cloud(28,5)*.09+cloud(65,14)*.032+cloud(107,37)*.02
-    height=np.maximum(0,y/430+mist*.51)
-    im=_c([.0008,.039,.255])+height[:,:,None]**3*_c([.19,1.28,2.03])
-    sun=np.hypot((x-596)/81,(y-261)/48)
-    im+=np.exp(-sun*.97)[:,:,None]*_c([3.78,3.11,1.82])
-    # Orthographic projection of two rough height fields. For each screen
-    # column the reverse envelope discards terrain hidden by the nearer ridges.
-    for z,(offset,peak,amplitude) in enumerate(((324,386,96),(371,779,229))):
-        summit=peak+cloud(4,5)*21+cloud(13,12)*6
-        ridge=y*(.26+.00074*y)+offset-amplitude*np.maximum(0,1-np.abs(x-summit)/386)
-        ridge+=.15*np.abs(y-.47*np.abs(x-peak))
-        fold=np.clip(x-.00155*(x-peak)*y+cloud(11,16)*7,0,1023)
-        for n in (12,28,58,118,244,508):
-            field=cloud(n//2,n)
-            ridge+=cv.remap(field,fold,y,cv.INTER_LINEAR)*(260/n)**.86
-        # Holes in the snow cover reveal the dark rock of steep faces.
+    mist=cloud(26,5)*.059+cloud(58,14)*.023+cloud(113,37)*.012
+    height=np.maximum(0,y/415+mist*.41)
+    im=_c([.0008,.025,.163])+height[...,None]**3*_c([.172,1.28,2.23])
+    sun=np.hypot((x-600)/93,(y-259)/64)
+    im+=np.exp(-sun*1.41)[...,None]*_c([2.89,2.47,1.82])
+    # A shallow band of wind-blown ice crystals above the furthest ridge.
+    cirrus=np.clip((mist+.031)*2.3,0,.42)*np.exp(-((y+.127*x-258)/56)**2)
+    im+=cirrus[...,None]*_c([.53,.487,.34])
+    for z,(offset,peak,amplitude) in enumerate(((335,277,113),(360,507,101),(383,792,236))):
+        summit=peak+cloud(4,5)*31+cloud(13,12)*9
+        ridge=y*(.355+.00049*y)+offset-amplitude*np.maximum(0,1-np.abs(x-summit)/398)
+        ridge+=.12*np.abs(y-.39*np.abs(x-peak))
+        # Domain-warp the gullies as they split towards the valley floor.
+        warp=x-.00057*(x-peak)*y+cloud(7,14)*18+cloud(22,42)*3.68
+        depth=y+cloud(10,11)*8.68+.39*np.abs(x-peak)
+        for n in (15,34,71,143,285,568):
+            field=cloud(n//3,n)
+            layer=cv.remap(field,warp,depth,cv.INTER_LINEAR,borderMode=cv.BORDER_REFLECT)
+            ridge+=(.43*layer-.82*np.abs(layer))*(263/n)**.83
+        # Solar rays come from the left. Sweep the previous terrain heights
+        # towards each point to distinguish self-shadow from back-facing rock.
+        horizon=ridge-.37*x
+        shadow=np.clip((horizon-np.minimum.accumulate(horizon,axis=1))*.227,0,1)
         slope=cv.Sobel(ridge,cv.CV_32F,1,0)*.125
         tilt=cv.Sobel(ridge,cv.CV_32F,0,1)*.125
-        snow=np.clip(1.27+tilt*.46-np.abs(slope)*.29-y*.0027,0,1)
-        light=np.clip((.24-slope*.45+tilt*.07)/np.hypot(1,slope),0,1)
-        ice=_c([.001,.006,.026])+snow[:,:,None]**2*_c([.036,.119,.278])
-        ice+=(light*(.021+snow**2))[:,:,None]*_c([1.88,2.71,3.61])
+        frost=cloud(83,264)*.133+cloud(217,549)*.081
+        snow=np.clip(1.17+.39*tilt-.413*np.abs(slope)-.00191*y+frost,0,1)
+        sunlit=np.clip((.37-slope-.12*tilt)/np.sqrt(1+slope*slope+tilt*tilt),0,1)
+        sunlit*=1-.91*shadow
+        # Cold skylight in the hollows, warm snow on the broken ridge.
+        ice=_c([.004,.012,.034])+snow[...,None]**2*_c([.041,.109,.227])
+        ice+=(sunlit*(.071+snow**2))[...,None]*_c([2.16,2.1,2.29])
+        # Suppress hidden surfaces before sampling the projected relief.
         envelope=np.minimum.accumulate(ridge[::-1],axis=0)[::-1]
         rows=np.searchsorted((envelope+x*2048).T.ravel(),(y+x*2048).T).T
         projected=ice[(rows-1)%512,x.astype("i")]
         mask=y>=envelope[0]
-        if z==0:
-            projected=projected*.36+im*.47
+        if z<2:
+            haze=(.49 if z==0 else .231)+mist*.42
+            projected+=(im-projected)*haze[...,None]
         im[mask]=projected[mask]
-    im*=np.clip((536-y)/245,.047,1)[:,:,None]
-    im*=np.clip(.05+((y-467)/165)**2+(x/706)**4,.05,1)[:,:,None]
+    veil=np.exp(-((y+.059*x-428)/47)**2)*np.maximum(.008,.103+mist)
+    im+=veil[...,None]*_c([.237,.577,.793])
+    im*=np.clip((568-y)/279,.068,1)[...,None]
+    im*=np.clip(.08+((y-467)/164)**2+(x/688)**4,.052,1)[...,None]
     # A thin banking contrail passes above the peaks.
     for shift in (0,5):
         along=np.arange(332,902,dtype="f")
-        line=np.stack((along,213-161*((along-332)/570)**2+shift),axis=-1)
+        line=np.stack((along,192-140*((along-332)/570)**2+shift),axis=-1)
         cv.polylines(im,[line.astype("i")],False,(2.96,3.4,3.67),2)
     plane=np.asarray([(875,60),(896,45),(859,34),(868,29),(914,35),(934,22),
                       (940,24),(921,42),(916,78),(908,86),(907,51),(886,64),
@@ -281,69 +295,142 @@ def _mountain():
 
 
 def _whisky():
-    """Back-lit amber glass. The curved shoulder and heel refract the light box."""
+    """Studio pack shot. Resolve a turned glass profile against a warm strip light."""
     y,x=np.indices((512,666),dtype="f")
-    u=x-465
-    r2=(u/214)**2+((y-330)/219)**2
-    im=_c([.008,.001,.0004])+np.exp(-r2*1.87)[:,:,None]*_c([3.58,.59,.032])
-    floor=y>468
-    im[floor]*=.12
-    im+=np.exp(-np.abs(y-469)*.17-((u+50)/210)**2)[:,:,None]*_c([1.63,.51,.077])
-    # Radius profile for stopper, collar, taper, curved shoulder and heavy base.
-    radius=np.interp(y,[0,21,22,74,77,122,141,156,169,177,192,384,426,450,462,467,468],
-                      [0,0,44,44,34,35,42,66,95,107,112,107,108,106,99,87,0]).astype("f")
-    t=u/np.maximum(radius,1)
-    edge=np.abs(t)
-    inside=edge<1
-    ang=np.arcsin(np.clip(t,-1,1))
-    bend=cv.Sobel(radius,cv.CV_32F,0,1)*.067
-    # Amber transmission, cut facets around the base, narrow paired softbox reflections.
-    cuts=np.cos(32*ang+.019*y)*np.clip((y-367)/47,0,1)
-    path=.85-1.47*edge**4+.41*cuts+.68*np.cos((y-411)/80)
-    amber=np.maximum(.004,path)**2*(.43+.57*np.sin(ang*2.4+.77)**2)
-    amber[y<151]=.004
-    amber[y<178]*=.55
-    glass=_c([.027,.004,.0001])+amber[:,:,None]*_c([1.54,.175,.004])
-    glass*=np.clip((456-y)/64,.141,1)[:,:,None]
-    glass*=np.clip(1.18-t*t,.16,1)[:,:,None]
-    for p,w,g in ((-.96,.018,3.),(-.77,.081,.73),(-.63,.012,1.2),
-                  (.43,.23,.095),(.81,.032,.65),(.92,.028,2.13)):
-        glow=g*np.exp(-((t-p+bend*.39+cuts*.024)/w)**2)
-        glass+=glow[:,:,None]*_c([1.,.73,.41])
-    for center,width,v in ((80,2,1.6),(146,2,.78),(170,1.2,1.3),(428,4,.16),
-                           (447,2.7,.87),(451,1.4,1.54),(458,1,.86)):
-        sheen=np.exp(-((y-center+edge**2*6)/width)**2)*(.54+.36*np.cos(ang*5))
-        glass+=sheen[:,:,None]*_c([v,v*.79,v*.36])
-    im[inside]=glass[inside]
-    reflection=im[424:467][::-1]*_c([.17,.13,.072])
-    im[469:]+=cv.GaussianBlur(reflection,(7,3),1.2)
-    im[463:]*=(1-.91*np.exp(-((y[463:]-467)/5)**2-(u[463:]/100)**8))[:,:,None]
-    foil=.12+.85*np.exp(-((t+.44)/.34)**2)+.42*np.exp(-((t-.67)/.18)**2)
-    cap=inside&(y<77)
-    im[cap]=(foil[cap]*(.36+.23*np.cos(ang[cap]*81)))[:,None]*_c([.21,.083,.015])
-    for mid,h in ((25,1),(66,3),(73,1)):
-        rule=cap&(np.abs(y-mid)<h+1)
-        im[rule]=foil[rule,None]*_c([3.3,1.86,.37])
-    # Gold-foiled charcoal paper wraps around the bottle.
-    bottom=y+9*t*t
-    label=inside&(bottom>214)&(bottom<368)
-    im[label]=(.75+.54*np.cos(t[label]*4))[:,None]*_c([.011,.006,.003])
-    gold=(2.56,1.38,.36)
-    for mid,w in ((219,1.3),(225,.6),(356,.8),(362,1.1)):
-        rule=label&(np.abs(bottom-mid)<w)
-        im[rule]=foil[rule,None]*_c(gold)
-    for radius in (19,16):
-        cv.circle(im,(465,251),radius,gold,1)
-    for n in range(12):
-        theta=n*tau/12
-        cv.line(im,(465,251),(465+round(13*sin(theta)),251+round(13*cos(theta))),gold,2)
-    _word(im,(404,279,526,321),"宵樽",(3.63,2.27,.77),"YOITARU","mincho")
-    _word(im,(400,331,530,343),"Y O I T A R U",gold)
-    _word(im,(49,157,286,279),"宵樽",(3.77,1.83,.46),"YOITARU","mincho")
-    _word(im,(55,298,278,321),"M A L T   W H I S K Y",gold)
-    _word(im,(53,368,286,396),"夜を、ひとくち。",(3.34,2.31,.92),"SIP THE NIGHT","mincho")
-    _glint(im,386,164,53,(4.6,2.7,1.23))
-    _glint(im,556,437,41,(3.1,1.81,.75))
+    u=x-466
+    rng=np.random.default_rng(704)
+    def gaussian(t,w):
+        return np.exp(-(t/w)**2)
+
+    # Small out-of-focus practicals at the back of the bar and a polished
+    # walnut counter. Keep the left of the image in deep shade for the copy.
+    glow=gaussian(u-7,133)*gaussian(y-339,142)
+    im=_c([.004,.0007,.0003])+glow[...,None]*_c([2.09,.301,.008])
+    im+=(gaussian(u+17,234)*gaussian(y-251,207))[...,None]*_c([.156,.018,.002])
+    for px,py,r,g in ((617,135,45,.067),(638,223,31,.126),(613,280,18,.163),
+                      (331,62,28,.054),(301,98,17,.033),(35,469,63,.031)):
+        dist=np.hypot(x-px,y-py)
+        disk=g*(.5+.5*np.tanh((r-dist)/8)+.36*gaussian(dist-r,8))
+        im+=disk[...,None]*_c([1.01,.229,.016])
+    grain=cv.resize(rng.standard_normal((124,23),dtype="f"),(666,512))
+    table=gaussian(u,209)*gaussian(y-452,43)*(.641+.115*grain)
+    im[y>444]=table[y>444,None]*_c([1.05,.18,.012])
+    im+=gaussian(y-446,2.2)[...,None]*table[...,None]*_c([.67,.217,.057])
+    im*=1-(.998*gaussian(y-466,11)*np.exp(-(u/108)**8))[...,None]
+
+    # Surface of revolution. The rounded shoulder, thick heel and stopper
+    # have continuously varying normals, not bands of painted highlights.
+    heights=[0,25,27,67,69,74,80,83,89,128,142,151,159,169,182,198,213,
+             228,301,382,401,415,422,428,433,439,451,458,464,467,468,511]
+    widths=[0,0,39,39,33,37,37,30,28,29,31,36,46,68,89,100,104,
+            104,100,97,98,100,102,102,100,102,101,98,90,77,0,0]
+    profile=np.interp(np.arange(512),heights,widths).astype("f")
+    profile=cv.GaussianBlur(profile[:,None],(1,13),2.31)[:,0]
+    profile[468:]=0
+    profile[:24]=0
+    profile[24:32]=(28,35,37,38,39,39,39,39)
+    radius=profile[:,None]
+    slope=np.gradient(profile)[:,None]
+    t=np.clip(u/np.maximum(radius,1),-1,1)
+    inside=np.abs(u)<radius
+    angle=np.arcsin(t)
+    depth=np.sqrt(1-t*t)
+    # Fine fluting on the lower glass catches thin lines from the softbox.
+    flutes=np.clip((y-352)/23,0,1)*np.clip((423-y)/17,0,1)
+    flutes+=.51*gaussian(y-204,19)
+    ripple=cv.resize(rng.standard_normal((16,116),dtype="f"),(666,512),
+                     interpolation=cv.INTER_CUBIC)
+    cut=np.sin(angle*31+.38*np.sin(y*.056))*flutes
+    normal=angle+.093*cut+.014*ripple
+    inv=1/np.sqrt(1+slope*slope)
+    nx,ny,nz=np.sin(normal)*inv,-slope*inv,np.cos(normal)*inv
+    rx,ry,rz=2*nx*nz,2*ny*nz,2*nz*nz-1
+    fresnel=.041+.959*np.maximum(0,1-nz)**5
+
+    # A barrel-shaped bottle lenses the luminous card behind it. Absorption
+    # is channel-dependent and follows the chord through the amber spirit.
+    inner=np.maximum(radius-8.4,0)*np.clip((444-y-7*depth)/14,0,1)
+    distance=np.sqrt(np.maximum(0,inner**2-(u/1.36)**2))/93
+    meniscus=113+2.4*depth
+    spirit=(y>meniscus)&(distance>.01)&inside
+    exit_angle=2*(angle-np.arcsin(t/1.38))+.19*cut+.21*slope+.016*ripple
+    caustic=gaussian(exit_angle-.16,.39)+.49*gaussian(exit_angle+.69,.074)
+    caustic*=.136+.94*gaussian(y-402,39)+.32*gaussian(y-193,39)
+    caustic+=.28*(.5+.5*np.cos(32*angle))*flutes
+    caustic+=1.44*gaussian(exit_angle+.077,.142)*gaussian(y-419,16)
+    back=(.009+caustic*6.71)*(.14+.86*np.clip((y-134)/68,0,1))
+    glass=np.exp(-distance[...,None]*_c([1.91,4.61,9.76]))*back[...,None]*_c([1.,.841,.512])
+    glass*=1-np.clip((195-y)/39,0,1)[...,None]*_c([.29,.683,.948])
+    # The transparent neck, heavy base and trapped reflections remain visible
+    # beyond the fill level. Each heel bevel refracts a different card.
+    heel=y+6*(1-depth)
+    bevel=t+(.086*np.sin(heel*.28)+.051*np.cos(angle*16)+.009*ripple)*gaussian(y-448,20)
+    base=.009+gaussian(bevel+.522,.061)+.75*gaussian(bevel-.31,.028)
+    base+=.88*gaussian(t-.702,.097)+gaussian(t+.732,.036)
+    base*=.19+.94*gaussian(heel-452,9)
+    glass[~spirit]=base[~spirit,None]*_c([1.36,.69,.213])
+    glass*=np.clip((1.033-np.abs(t))*4,.012,1)[...,None]
+    glass*=np.where(spirit & (distance<.41) & (y>425),.112,1.)[...,None]
+    for line,w,p in ((meniscus,.93,1.11),(428,2,.42),(438,1.4,1.28),
+                     (445,.94,.41),(454,1.68,1.67),(462,1.2,.68)):
+        bounce=p*gaussian(heel-line,w)*(.4+.29*np.sin(8*angle+y*.27))
+        glass+=bounce[...,None]*_c([2.33,1.17,.321])
+
+    # The key, narrow edge cards and negative fill are sampled in reflected
+    # direction. The side strips turn around the shoulder and heel.
+    studio=np.arctan2(rx,rz)
+    for pos,width,power,tint in (
+            (-2.53,.057,11.,(1.,.671,.246)),(-2.08,.169,8.,(1.,.752,.413)),
+            (-1.517,.191,8.6,(1.,.945,.876)),(-1.26,.037,15.3,(1.,.945,.886)),
+            (.274,.49,.59,(.91,.86,.72)),(1.44,.072,4.12,(1.,.77,.33)),
+            (2.25,.102,16.,(1.,.807,.526)),(2.81,.041,11.,(1.,.617,.236))):
+        strip=gaussian(studio-pos,width)*gaussian(ry,.82)
+        glass+=(strip*fresnel*power)[...,None]*_c(tint)
+    skylight=gaussian(ry+.765,.059)*gaussian(rx+.33,.36)
+    glass+=(skylight*fresnel)[...,None]*_c([16.,13.4,9.2])
+    glass+=(fresnel*gaussian(ry+.126,.38))[...,None]*_c([.217,.119,.047])
+
+    # Matte black paper, gilded double rule and a curved crest. Project the
+    # typesetting from a flat print using the arc distance round the bottle.
+    paper=np.empty((136,221,3),"f")
+    paper[:]=(.013,.006,.002)
+    gold=(2.87,1.51,.381)
+    for edge in (3,7):
+        cv.rectangle(paper,(edge,edge),(220-edge,135-edge),gold,1)
+    for rad in (19,16):
+        cv.circle(paper,(110,34),rad,gold,1)
+    for n in range(14):
+        theta=n*tau/14
+        cv.line(paper,(110,34),(110+round(13*sin(theta)),34+round(13*cos(theta))),gold,2)
+    _word(paper,(44,59,177,102),"宵樽",(3.41,2.43,1.007),"YOITARU","mincho")
+    _word(paper,(56,112,165,122),"Y O I T A R U",gold)
+    px=110+angle*106
+    py=y-217+9*(1-depth)
+    label=(px>=0)&(px<=220)&(py>=0)&(py<=135)
+    stamped=cv.remap(paper,px,py,cv.INTER_LINEAR)
+    foil=.237+.58*gaussian(t+.263,.446)+.844*gaussian(t-.371,.128)
+    foil+=.096*rng.random(t.shape,dtype="f")
+    glass[label]=stamped[label]*foil[label,None]
+    glass[label]+=(gaussian(t[label]+.69,.123)*.12)[:,None]*_c([1.,.67,.36])
+
+    # Rolled brass tamper band, lacquer and fine vertical milling.
+    cap=y<71
+    knurl=.65+.35*np.cos(angle*93)
+    brass=.076+.98*gaussian(t+.553,.188)+.761*gaussian(t-.379,.293)
+    glass[cap]=(knurl*brass)[cap,None]*_c([.143,.062,.027])
+    for line,w in ((29,1.27),(33,.69),(61,.94),(66,2.42),(74,1.42),(81,.91)):
+        rule=np.abs(y+2*(1-depth)-line)<w
+        glass[rule]=brass[rule,None]*_c([3.39,1.69,.398])
+    opacity=np.clip(radius-np.abs(u),0,1)
+    im+=(glass-im)*opacity[...,None]
+    reflection=im[423:467][::-1]*_c([.184,.136,.073])
+    im[468:]+=cv.GaussianBlur(reflection,(7,3),1.4)
+    # Warm foil stock in the lettering, quieter than the specular accents.
+    _word(im,(42,142,291,271),"宵樽",(3.27,1.769,.557),"YOITARU","mincho")
+    _word(im,(48,292,292,315),"M A L T   W H I S K Y",gold)
+    _word(im,(52,363,289,391),"夜を、ひとくち。",(2.74,1.742,.586),"SIP THE NIGHT","mincho")
+    _glint(im,393,180,27,(2.62,1.66,.779))
+    _glint(im,551,447,24,(2.13,1.49,.633))
     return im
 
 

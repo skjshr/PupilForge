@@ -285,7 +285,10 @@ def build(m):
                 face.box(0,.202,z-.081,width+.237,.467,(.24,.597,1.04,.764)[style],finish)
                 face.box(0,.443,z-.159,width+.286,.151,.079,steel)
                 if style in (1,3) and j%3==0:
-                    face.box(0,.42,z-.417,width-.092,.18,.072,strip if style==1 else rim)
+                    # At the bend only the banquet and lobby floors have
+                    # illuminated fascia. Office spandrels stay dark.
+                    lit=style==1 and (y!=196 or j in (3,15))
+                    face.box(0,.42,z-.417,width-.092,.18,.072,strip if lit else rim)
                 if j%7==6 and z>2.:
                     for l in range(4):
                         face.box(0,.483,z+l*.172,width+.287,.225,.073,black)
@@ -391,8 +394,28 @@ def build(m):
         else:
             blade(f,width,roofline*.513,min(9.4,roofline-.4),(31,29,26,27)[i])
         storefront(f,width-1.84,2.38,delivery=i==3)
-        display(f,width*.437,1.897,roofline-1.83,(21,25,24,22)[i],
-                u=width*.157,out=.853)
+        if i==2:
+            # An unlit service balcony under the airport poster. Alternate
+            # the dark aluminium plant and strip lights of the access door.
+            plenum=m.mat((.188,.226,.216),.56,.27)
+            tube=m.mat((.29,.37,.33),emit=(.81,1.14,1.04))
+            floor=roofline-2.91
+            f.box(0.,1.26,floor,width-.26,1.19,.14,steel)
+            for u in (-4.81,-3.39,-1.97,-.55,3.93,5.35):
+                f.box(u,1.134,floor+.673,1.314,.65,1.17,plenum)
+                for j in range(9):
+                    f.box(u,1.472,floor+.218+.107*j,1.19,.048,.073,black)
+            for u in (1.55,2.43):
+                f.box(u,.904,floor+1.16,.868,.13,2.18,steel)
+                f.box(u,.983,floor+1.63,.67,.035,.528,dark)
+            f.box(1.97,1.147,floor+2.36,1.64,.221,.068,tube)
+            for u in range(-7,9):
+                f.box(u,1.837,floor+.545,.044,.054,1.095,steel)
+            for height in (.22,.61,1.12):
+                f.box(.5,1.841,floor+height,15.12,.059,.054,rim)
+        else:
+            display(f,width*.437,1.897,roofline-1.83,(21,25,None,22)[i],
+                    u=width*.157,out=.853)
         if i in (0,2):
             display(r,7.4,2.786,2.2,21 if i==0 else 25,u=-.714,out=.726)
 
@@ -413,6 +436,7 @@ def build(m):
     blade(f,19.,13.452,12.83,30)
     # Break the silhouette down the curve. Keep towers stepped back from
     # the first roof signs, leaving atmospheric negative space at the crest.
+    beyond={}
     for j,(x,y,w,d,z) in enumerate((
             (20.,178.,14.,14.,17.),(27.,196.,25.,18.,52.),(19.,221.,15.,14.,33.),
             (66.,14.,12.,14.,20.),(45.,43.,16.,13.,29.),(43.,62.,18.,16.,33.),
@@ -424,6 +448,8 @@ def build(m):
             (90.,197.,22.,24.,61.))):
         f,r=building(x,y,w,d,z,rng.uniform(-.117,.04),j%4,
                      (porcelain,dark,stone,fired)[j%4],j<3)
+        if y in (135,178,189,196):
+            beyond[y]=f,r
         if j in (0,4,8,10):
             display(f,9.9,3.69,z+2.576,(22,23,25,20,21)[j%5],roof_at=z)
 
@@ -529,9 +555,31 @@ def build(m):
             face.box(w*(j-3.5)/7,.215,32.83,.115,.231,3.388,brass)
         cornice(face,w,.687,34.568,bronze,gold)
     crown.box(0,-5.132,34.85,11.253,10.886,.247,steel)
-    display(crown,7.281,1.857,36.48,24,u=-2.01,out=.699)
-    for u in (-5.183,.871):
-        crown.box(u,.287,35.591,.137,.169,1.78,steel)
+    # Individual channel letters rather than another backlit tenant board.
+    # The two horizontal rails are visible behind the open strokes.
+    neon=m.mat((.549,.176,.072),.32,emit=(4.54,.796,.312))
+    strokes={
+        'S':(((1,.94),(.82,1),(.16,1),(0,.89),(0,.62),(.16,.53),(.84,.47),
+              (1,.38),(1,.11),(.84,0),(.18,0),(0,.06)),),
+        'K':(((0,0),(0,1)),((.98,1),(0,.45)),((.35,.63),(1,0))),
+        'Y':(((0,1),(.5,.5),(1,1)),((.5,.5),(.5,0))),
+        'B':(((0,0),(0,1),(.79,1),(.96,.88),(.96,.64),(.79,.5),(0,.5)),
+             ((.79,.5),(1,.4),(1,.12),(.79,0),(0,0))),
+        'A':(((0,0),(.44,1),(.56,1),(1,0)),((.2,.38),(.8,.38))),
+        'R':(((0,0),(0,1),(.79,1),(1,.86),(1,.64),(.79,.51),(0,.51)),
+             ((.45,.51),(1,0))),
+    }
+    for u in (-5.183,-1.88,.871):
+        crown.box(u,.287,35.794,.137,.169,1.858,steel)
+    for z in (35.55,36.63):
+        crown.box(-1.696,.361,z,7.51,.135,.108,steel)
+    for i,letter in enumerate("SKYBAR"):
+        u=-5.189+i*1.137+(.52 if i>2 else 0)
+        for path in strokes[letter]:
+            for depth,radius,material in ((.502,.094,dark),(.592,.062,neon)):
+                pts=[crown.at(u+.83*x,depth,35.439+1.306*y) for x,y in path]
+                for a,b in zip(pts,pts[1:]):
+                    m.tube(a,b,radius,material,6)
     crown.box(-5.261,-1.012,35.121,.085,.096,1.029,steel)
     crown.box(-5.261,-1.012,35.73,.152,.143,.183,ruby)
     projecting(tower,-6.101,14.92,2.079,6.16,27,-.324,2.749,gold)
@@ -598,7 +646,7 @@ def build(m):
             for t in range(4):
                 hotel.box(u-.56+t*.365,.972,14.039,.057,.211,2.448,brass)
     cornice(hotel,12.743,1.288,8.289,bronze,gold)
-    display(hotel,3.491,1.142,6.555,24,u=-3.453,out=1.441)
+    display(hotel,3.491,1.142,6.555,25,u=-3.453,out=1.441)
     hotel.box(-3.452,.983,6.556,3.52,.298,1.152,dark)
     for i in range(3):
         x=1.738*i+.627
@@ -1390,3 +1438,150 @@ def build(m):
         m.box((x+1.35,y-.329,h+.259),(.588,.289,.048),white,-.246)
         m.box((x,y,2.531),(.319,.296,.622),black)
         m.box((x,y-.158,2.63),(.163,.039,.115),scarlet)
+
+    # A radio plant above the narrow dark tower. The front riser changes
+    # depth at the mechanical floor and clears the existing lift overrun.
+    # A rail and a short array of antennas stand in silhouette on the bend.
+    mast,west=beyond[189]
+    mast.box(-4.39,.473,41.75,2.43,.811,52.6,dark)
+    mast.box(-5.57,.936,41.75,.17,.23,52.6,zinc)
+    mast.box(-3.24,.937,41.75,.146,.235,52.6,steel)
+    for j in range(15):
+        z=66.224-j*FLOOR
+        mast.box(-4.39,.893,z,1.87,.129,1.31,black)
+        if j in (0,4,5,10):
+            mast.panel(-4.613,.97,z,1.137,.874,cream if j==5 else silk)
+        for i in range(3):
+            angle(mast,(-5.39,1.013,z-.489+.38*i),(-3.39,1.013,z-.489+.38*i),.074,mill)
+    mast.box(-2.731,-3.09,71.74,6.74,5.28,7.34,dark)
+    mast.box(-2.731,-3.09,75.471,7.04,5.57,.237,zinc)
+    mast.box(2.39,-2.71,69.739,3.52,4.49,3.382,steel)
+    mast.box(2.39,-2.71,71.462,3.69,4.603,.191,zinc)
+    for f,span in ((offset(mast,-2.731,-.45,0),6.74),
+                   (offset(mast,-6.101,-3.09,-pi/2),5.28)):
+        f.box(0,.058,72.264,span-.53,.14,4.825,black)
+        for j in range(12):
+            angle(f,(-span/2,.286,70.12+.39*j),(span/2,.286,70.12+.39*j),.157,steel)
+        for x in (-.47,0,.47):
+            f.box(span*x,.267,72.028,.161,.321,5.24,mill)
+    for u,h in ((-5.03,7.19),(-1.29,4.87)):
+        mast.box(u,-2.67,75.58+h*.5,.158,.172,h,zinc)
+        for i in (-1,1):
+            angle(mast,(u,-2.67,77.469),(u+.89*i,-1.64,75.58),.084,steel)
+            mast.box(u+.354*i,-2.67,74.25+h,.213,.282,1.912,steel)
+        mast.box(u,-2.67,74.541+h,.994,.164,.106,steel)
+    service_loop(mast,(-5.03,-2.67,78.57),(-1.29,-2.67,78.19),1.337,.054)
+    mast.box(-5.03,-2.67,82.891,.212,.192,.241,ruby)
+    # A lit studio wraps the corner below the vacant upper floor. The
+    # honeycomb screens on the stair side hide the glazing behind them.
+    for face,u,span in ((mast,-1.469,10.83),(west,6.94,8.02)):
+        face.box(u,.242,59.73,span,.396,3.143,black)
+        face.panel(u,.458,59.74,span-.18,2.744,office)
+        for j in range(6):
+            face.box(u+span*(j/5-.5),.561,59.74,.126,.25,3.111,zinc)
+        face.box(u,.477,58.213,span,.651,.212,steel)
+        face.panel(u,.177,56.365,span,3.066,tinted)
+
+    # The nearer block has shuttered meeting rooms above the mountain
+    # sign. The bright corner stops at the divider, not at a floor slab.
+    east,flank=beyond[135]
+    for face,u,w in ((flank,3.42,11.98),(east,-5.17,6.45)):
+        face.box(u,.221,42.016,w,.43,3.278,bronze)
+        face.panel(u,.45,42.21,w-.163,2.39,tinted)
+        for j in range(7):
+            face.box(u,.524,41.19+j*.327,w,.239,.097,mill)
+        face.panel(u,.196,45.343,w,2.96,office if face is flank else showroom)
+        for i in range(7):
+            face.box(u+w*(i/6-.5),.28,45.343,.113,.329,3.16,steel)
+        face.box(u,.25,46.928,w+.299,.754,.249,zinc)
+    east.box(-4.473,-2.56,49.163,6.439,4.287,4.13,steel)
+    east.box(-4.473,-2.56,51.311,6.739,4.577,.197,zinc)
+    for i in range(5):
+        east.box(-4.473,-.332,48.12+.566*i,6.211,.297,.29,black)
+    for x,h in ((-6.72,3.194),(-4.37,1.62)):
+        east.box(x,-3.2,51.368+h*.5,.914,1.18,h,mill)
+        east.box(x,-3.2,51.398+h,1.139,1.398,.178,zinc)
+
+    # Banquet hall on the inside edge of the distant skyline. A fire
+    # stair runs along the concrete return. The stair meets alternate
+    # exits and is carried on crossbeams fixed into each floor slab.
+    hall,escape=beyond[196]
+    hall.box(-6.94,-3.29,54.19,8.78,5.683,4.148,bronze)
+    hall.box(-6.94,-3.29,56.36,9.273,6.069,.214,steel)
+    hall.panel(-6.94,-.439,54.34,8.44,2.57,panes[1])
+    for i in range(8):
+        hall.box(-11.143+1.2*i,-.339,54.3,.091,.171,3.33,steel)
+    hall.box(-6.94,-.286,55.92,8.771,.173,.119,strip)
+    for u in (-4.19,2.21):
+        escape.box(u,2.025,25.86,.184,.224,54.917,zinc)
+    escape.box(-.99,.401,26.932,6.61,.447,55.79,dark)
+    escape.box(-.99,-.606,53.374,6.61,1.744,2.886,dark)
+    for j in range(17):
+        level=52.12-(16-j)*FLOOR
+        sign=(-1 if j%2 else 1)
+        u=-.99-2.632*sign
+        escape.box(u,1.353,level-.116,1.422,1.641,.228,mill)
+        escape.box(u,2.151,level+.521,1.37,.151,1.04,steel)
+        escape.box(u,.686,level+1.097,1.167,.114,2.211,black)
+        if j%3!=1:
+            escape.panel(u,.758,level+1.566,.612,.549,silk if j%4 else cream)
+            escape.box(u,.894,level+2.254,.682,.313,.117,strip if j%4 else white)
+        if j==16:
+            break
+        x0=-.99-1.939*sign
+        x1=-.99+1.939*sign
+        for out in (.86,2.07):
+            angle(escape,(x0,out,level-.174),(x1,out,level+FLOOR-.174),.257,mill)
+        for i in range(17):
+            x=x0+(x1-x0)*i/17
+            end=x+.247*sign
+            z=level+FLOOR*(i+1)/17
+            m.quad(escape.at(x,.859,z),escape.at(end,.859,z),
+                   escape.at(end,2.074,z),escape.at(x,2.074,z),zinc)
+            if i%4==0:
+                angle(escape,(x,2.081,z-.286),(x,2.081,z+.973),.072,zinc)
+        for dz in (.61,1.14):
+            angle(escape,(x0,2.109,level+dz),(x1,2.109,level+FLOOR+dz),.062,rim)
+        angle(escape,(u,.458,level-1.076),(u,2.122,level-.181),.158,steel)
+    # Floor-by-floor use, including an entire vacant office under the
+    # restaurant. The plant floor has louvers instead of glowing windows.
+    for z,w,u in ((47.05,10.63,-6.93),(40.45,15.81,4.23),(27.25,20.73,.44)):
+        hall.panel(u,.392,z,w,2.677,tinted)
+        if z==40.45:
+            for i in range(8):
+                hall.box(u,.573,z-1.093+.312*i,w,.302,.139,mill)
+    hall.box(-5.99,.557,50.162,12.193,.386,2.747,black)
+    hall.panel(-5.99,.758,50.324,11.719,2.106,showroom)
+    for j in range(8):
+        hall.box(-11.89+1.677*j,.919,50.23,.137,.251,2.633,brass)
+
+    # A late-opening counter on the narrow frontage after the white
+    # hanging sign. The adjacent closed bay has a lowered metal shutter.
+    shop,return_wall=beyond[178]
+    shop.box(-1.41,.642,7.176,9.98,.497,3.177,black)
+    shop.box(-1.41,1.652,5.633,9.99,2.561,.27,bronze)
+    shop.box(-1.41,1.709,8.713,10.21,2.727,.312,zinc)
+    shop.box(-1.41,1.953,8.497,9.921,1.671,.117,silk)
+    shop.panel(-3.296,.923,7.131,5.803,2.683,cream)
+    for i in range(14):
+        shop.box(1.64,1.829,5.849+.192*i,3.447,.136,.177,mill)
+    for u in (-6.21,-.24,3.41):
+        shop.box(u,1.738,7.135,.24,2.213,2.99,steel)
+    shop.box(-3.28,1.651,6.713,5.792,.531,.15,rosewood)
+    shop.box(-3.28,1.623,6.152,5.66,.432,1.078,fired)
+    for u in (-5.92,-3.216,-1.247):
+        shop.box(u,1.989,8.154,.041,.035,.759,steel)
+        shop.box(u,1.989,7.777,.489,.402,.237,lamp)
+    visitor(shop,-4.813,2.252,5.784,1,velvet,1.686)
+    visitor(shop,-4.15,2.335,5.784,-1,charcoal,1.801)
+    visitor(shop,-1.942,1.243,5.784,-1,linen,1.741)
+    boxes(shop,-3.316,2.817,5.991,5.447)
+    shop.box(-3.316,2.827,6.986,5.823,.094,.098,brass)
+    for x in (-5.927,-3.028,-.74):
+        shop.box(x,2.823,6.397,.079,.088,1.162,steel)
+    for f,u,w in ((shop,.11,13.294),(return_wall,2.249,8.34)):
+        f.panel(u,.441,12.167,w,2.81,tinted)
+        f.box(u,.506,13.661,w+.35,.477,.241,steel)
+        f.panel(u,.442,15.249,w,2.564,office)
+        for i in range(5):
+            f.box(u+w*(i/4-.5),.513,15.284,.161,.318,2.801,dark)

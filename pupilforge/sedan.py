@@ -148,6 +148,12 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             y+=.029*shoulder*exp(-((z-valley)/.044)**2)
             y+=.013*(1-a**4)*exp(-((z-.381)/.067)**2)
             y-=.024*shoulder*exp(-((z-.483)/.052)**2)
+            # A drawn return above the diffuser. The centre rolls under
+            # gradually and blends out before the two corner reflectors.
+            if .30<z<.518 and a<.62:
+                waist=1-(a/.62)**2
+                y+=waist**2*(.015*exp(-((z-.354-.045*a*a)/.043)**2)
+                             -.009*exp(-((z-.452+.063*a*a)/.041)**2))
             y+=.019*exp(-((a-.266)/.093)**2-((z-.628)/.083)**4)
         return u*w,y,z
 
@@ -1032,6 +1038,21 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                    (0,.08,.16,.249,.361,.414,.474)] for z,d in
                    ((.129,.108),(.134,.051),(.146,.028),(.158,.028),(.170,.093))],
                  lambda i,j:(graphite,recess_black,carbon,recess_black)[i])
+            # A moulded undertray closes the gap behind the vanes. The
+            # rolled bottom curls up at each heat shield and runs forwards
+            # beneath the rear crossmember, clear of the tyre envelopes.
+            def pan(x,y,z):
+                return (s*x,y+.17*x*x,z+.033*(x/.455)**4)
+            folded=((.156,.149),(.154,.130),(.168,.118),(.191,.101),
+                    (.209,.096),(.269,.095),(.351,.105),(.482,.131),
+                    (.631,.137),(.631,.190))
+            grid([[pan(x,y,z) for x in (0,.11,.213,.282,.330,.381,.424,.455)]
+                  for y,z in folded],
+                 lambda i,j:(graphite,carbon,graphite,recess_black,soot,
+                             soot,recess_black,recess_black,soot)[i])
+            rim=[pan(.455,y,z) for y,z in folded]
+            for p,q in zip(rim,rim[1:]+rim[:1]):
+                m.tri(pan(.455,.32,.143),p,q,soot)
         else:
             strip([(u,.345+.045*(u-.69),.361+.063*(u-.69)) for u in half if .62<=u<=.934],signal,.011)
             # Chrome-trimmed trapezoidal exhausts in the valance.

@@ -7,6 +7,14 @@ from pupilforge import sensor
 
 
 class SensorCropTests(unittest.TestCase):
+    def test_first_pass_and_replay_at_export_height(self):
+        rng=np.random.default_rng(19)
+        rgb=rng.random((1280,720,3),dtype='f')
+        lights=(None,rng.random(rgb.shape,dtype='f')*.15,None)
+        grade=dict(ev=.12,density=.96)
+        first=sensor.develop(rgb,lights,178,grade)
+        np.testing.assert_array_equal(sensor.develop(rgb,lights,178,grade),first)
+
     def test_regrade_and_edge_pixels(self):
         rng=np.random.default_rng(42)
         rgb=rng.random((1920,1080,3),dtype='f')**4

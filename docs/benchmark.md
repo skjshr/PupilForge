@@ -1,5 +1,44 @@
 # What was measured
 
+## Commercial district in 0.14
+
+City15 has 478,117 triangles. The preview timings use a resident engine. Preparation and compilation are listed separately. The cached preview reuses the same light buffers, so a moving camera costs more.
+
+The following measurements are from one Windows PC with a Ryzen 9 5900X, Radeon RX 9070 XT, ROCm 7 and CPython 3.12.9. Times include Python work. They describe different operations and should not be used as interchangeable frame rates.
+
+| Task | Wall time |
+| --- | ---: |
+| Fresh process from first import to ready HIP city engine | 16.53 s |
+| First lit preview of frames 24, 99 and 182 at 360 × 640 | 175.51 ms |
+| Repeat those frames with cached lighting, median of three | 12.25 ms |
+| Rank 512 settings with prepared lighting | 10.20 ms |
+| Optimize including preparation and validation | 1.73 s |
+| First clay preview of frames 24, 98 and 192 including compilation | 3.95 s |
+| First full-resolution crop, frame 185 | 571.32 ms |
+| Pan over the same frame, median of 11 | 0.10 ms |
+| Pan and change exposure, median of 11 | 13.21 ms |
+| Clear glass, 192 frames including encoding and verification | 73.23 s |
+| Wet glass and wipers, 192 frames including encoding and verification | 71.34 s |
+
+Use `pupilforge --backend hip --city boulevard benchmark --count 512` for the lit previews and search. The [City15 commands](city.md#commercial-district--city15) reproduce the export settings. The two 1080 × 1920 exports streamed to FFmpeg without an image sequence. Other work on the machine included a native build, package checks and integration tests. Times under load do not isolate the cost of the new materials. Driver and operating system writes were not measured.
+
+For the crop test start with `[210,903,610,396]` at release settings. Use offsets `(-i,+i)` for i from 0 through 10, then repeat with exposure from +0.405 to +0.505 in steps of 0.01 EV. Every fixed-exposure crop and the final regraded crop matched the same region of a full render byte for byte. Rendering a different time or changing the lens requires new rays.
+
+### Three full-resolution crops
+
+Use a resident engine and request frames 63, 98 and 185 together at the release settings. Start with `[230,884,520,418]` and apply the same 11 offsets as in the single-frame test. For the second series use 89% of the original density and add `0.011 * (i + 1)` EV to the original exposure.
+
+| Median per request, all three crops | Clear glass | Wet glass |
+| --- | ---: | ---: |
+| Pan | 0.69 ms | 0.71 ms |
+| Pan and change the grade | 42.50 ms | 45.22 ms |
+
+The first request populates up to three full frames in RAM, about 160 MiB for the retained layers and developed images. The table measures warm `Engine.preview` calls, excluding JPEG and transport. The test disabled ray tracing during both series and checked the final panels against independent full renders. Every byte matched in both scenes. Changes to lens or road roughness still require new rays. Changing film, sparkle or glass reflections invalidates a wet preview.
+
+### Compilation tradeoff
+
+The HIP compiler now shares one copy of the secondary-ray path. On a development snapshot with 467,817 triangles, this reduced first-time shader compilation from 17.60 s to 9.12 s. Frames 24, 98 and 185 matched in float colour and depth at 640 and 1920 high. The three full-resolution draws took about 2.3% longer. The change favours frequent shader edits and short takes. The main table above measures the released geometry, including a fresh process.
+
 ## Commercial district in 0.13
 
 City14 has 461,105 triangles. The preview timings use a resident engine. Preparation and compilation are listed separately. The cached preview reuses the same light buffers, so a moving camera costs more.
@@ -20,7 +59,7 @@ The following measurements are from one Windows PC with a Ryzen 9 5900X, Radeon 
 | Clear glass, 192 frames including encoding and verification | 59.74 s |
 | Wet glass and wipers, 192 frames including encoding and verification | 73.23 s |
 
-Use `pupilforge --backend hip --city boulevard benchmark --count 512` for the lit previews and search. The [City14 commands](city.md#commercial-district--city14) reproduce the export settings. The two 1080 × 1920 exports streamed to FFmpeg without an image sequence. Other work on the machine included a native build, package checks and integration tests. Times under load do not isolate the cost of the new materials. Driver and operating system writes were not measured.
+Use `pupilforge --backend hip --city boulevard benchmark --count 512` for the lit previews and search. The [City14 commands](https://github.com/skjshr/PupilForge/blob/v0.13.0/docs/city.md) reproduce the export settings. The two 1080 × 1920 exports streamed to FFmpeg without an image sequence. Other work on the machine included a native build, package checks and integration tests. Times under load do not isolate the cost of the new materials. Driver and operating system writes were not measured.
 
 For the crop test start with `[210,903,610,396]` at release settings. Use offsets `(-i,+i)` for i from 0 through 10, then repeat with exposure from +0.38 to +0.48 in steps of 0.01 EV. Every fixed-exposure crop and the final regraded crop matched the same region of a full render byte for byte. Rendering a different time or changing the lens requires new rays.
 
