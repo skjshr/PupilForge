@@ -543,9 +543,95 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     m.box((0, 2.354, .177), (1.300, 4.046, .095), seam)
     # An undertray closes the shell for the grazing reflection from the asphalt.
     ribbon([(end(u,.140),end(u,.140,True)) for u in widths],seam)
+    if merging:
+        # Wheel materials have their own surface class. The dark lower bumper
+        # and tailpipe treatment must not cut across a rotating machined face.
+        sidewall=m.mat((.015,.017,.020),.58,kind=1)
+        tread=m.mat((.019,.021,.023),.47,kind=1)
+        shoulder_wet=m.mat((.022,.025,.029),.364,.029,kind=1)
+        channel=m.mat((.005,.006,.007),.71,kind=1)
+        painted=m.mat((.117,.128,.138),.335,.64,kind=1)
+        turned=m.mat((.254,.269,.278),.238,.78,kind=1)
+        inner=m.mat((.031,.035,.041),.426,.49,kind=1)
+        swept=m.mat((.099,.095,.090),.359,.73,kind=1)
+        hat=m.mat((.047,.044,.041),.492,.40,kind=1)
+
+    def rolling_wheel(s,axle):
+        def point(dx,r,a):
+            return (s*(.794+dx),axle+r*cos(a),.336+r*sin(a))
+
+        def lathe(path,count,phases=None):
+            # Analytic angular tangent keeps a continuous normal across 0/2pi.
+            # Each profile station gives the material for the segment after it.
+            def circle(phase):
+                return [(cos(t),sin(t)) for t in (np.arange(count)+phase)*(2*pi/count)]
+            rings={p:circle(p) for p in set(phases or [0])}
+            vertices=[]
+            for i,(dx,r,mat) in enumerate(path):
+                x0,r0,_=path[max(i-1,0)]
+                x1,r1,_=path[min(i+1,len(path)-1)]
+                a,b=r0-r1,x1-x0
+                inv=1/sqrt(a*a+b*b)
+                angles=rings[phases[i] if phases else 0]
+                vertices.append([((s*(.794+dx),axle+r*c,.336+r*v),
+                                  (s*a*inv,b*c*inv,b*v*inv)) for c,v in angles])
+            for i,(lo,hi) in enumerate(zip(vertices,vertices[1:])):
+                for j in range(count):
+                    points,ns=zip(lo[j-1],lo[j],hi[j],hi[j-1])
+                    m.quad(*points,path[i][2],ns)
+
+        # Curved shoulders transition to a 236 mm section with three water
+        # channels. Offset the strips by a quarter angular step to keep one of
+        # the four lands within 0.06 mm of the ground throughout the rotation.
+        profile=[(-.109,.220,sidewall),(-.119,.275,sidewall),
+                 (-.105,.314,shoulder_wet),(-.084,.332,tread),(-.065,.336,tread)]
+        for dx in (-.045,0.,.045):
+            profile.extend(((dx-.004,.336,channel),(dx,.329,channel),
+                            (dx+.004,.336,tread)))
+        profile.extend(((.067,.336,tread),(.092,.331,shoulder_wet),
+                        (.110,.319,shoulder_wet),(.119,.297,sidewall),
+                        (.122,.273,sidewall),(.117,.246,sidewall),
+                        (.112,.220,channel),(-.109,.220,channel)))
+        phases=[0.]*6+[.125,.25,.25,.375,.5,.5,.625]+[.75]*8+[0.]
+        lathe(profile,44,phases)
+
+        # Rolled rim, drop centre and friction track sit at different depths.
+        lathe([(-.103,.217,inner),(.097,.211,painted),(.104,.226,painted),
+               (.112,.231,turned),(.117,.227,turned),(.116,.217,painted),
+               (.102,.211,inner)],32)
+        lathe([(.036,.171,hat),(.058,.171,swept),(.059,.107,hat),
+               (.073,.089,inner),(.073,.041,inner)],20)
+        m.tube(point(.04,0,0),point(.116,0,0),.056,painted,12)
+        m.tube(point(.116,0,0),point(.119,0,0),.026,inner,8)
+        for j in range(5):
+            a0=2*pi*j/5
+            m.tube(point(.115,.039,a0),point(.119,.039,a0),.008,inner,6)
+            # Paired, dished spokes. The triangular bevels catch moving glints
+            # while the darker return faces occlude the brake disc beneath.
+            for sign in (-1,1):
+                previous=None
+                for r,dx,spread,half in ((.048,.112,.195,.192),
+                                         (.102,.119,.165,.123),
+                                         (.217,.109,.223,.061)):
+                    a=a0+sign*spread
+                    row=[point(dx+d,r,a+half*w) for d,w in
+                         ((-.026,-.82),(-.006,-1.),(.000,-.64),
+                          (.002,.53),(-.005,1.),(-.026,.82))]
+                    if previous is not None:
+                        for k,mat in enumerate((inner,painted,turned,painted,inner)):
+                            m.quad(previous[k],previous[k+1],row[k+1],row[k],mat)
+                    previous=row
+
     for axle in axles:
         m.tube((-.805,axle,.332),(.805,axle,.332),.045,steel,8)
         for s in (-1, 1):
+            if merging:
+                # The chassis pitches under braking. Tyre, rim and disc share
+                # a road-referenced axle, independent of the sprung body pose.
+                start=len(m.points)
+                rolling_wheel(s,axle)
+                m.spin(start,axle,.336)
+                continue
             # Sidewall/bead section, carved circumferential water grooves.
             profile = [(-.113,.217),(-.121,.276),(-.111,.312),(-.087,.334)]
             for v in (-.055, -.016, .024, .062):

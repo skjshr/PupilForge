@@ -15,6 +15,44 @@ from pupilforge.tasks import _stream_frames, available
 
 
 class CityTests(unittest.TestCase):
+    def test_exposure_follows_the_camera_on_the_bend(self):
+        from pupilforge.boulevard import RADIUS as radius
+        from pupilforge.metropolis import camera, shutter_motion
+        for n in (1, 13, 24, 39, 63, 123, 166, 192):
+            distance, velocity = ego(shot_time(n, True))
+
+            def basis(frame):
+                # The camera is expressed in the road tangent at each frame.
+                # Move both observations into the tangent frame at n.
+                angle = (ego(shot_time(frame, True))[0] - distance) / radius
+                c, s = np.cos(angle), np.sin(angle)
+                axes = camera(frame, 1920, True)[6:15].reshape(3, 3)
+                return axes @ np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+            motion = shutter_motion(n, 1920, velocity, radius)
+            rate = (basis(n + .01) - basis(n - .01)) * 1200
+            np.testing.assert_allclose(np.cross(motion[:3], basis(n)), rate, atol=.0002)
+
+    def test_glare_stops_at_an_oblique_windscreen(self):
+        from pupilforge.metropolis import camera
+        from pupilforge.sensor import _wipe_glare
+
+        cam = camera(64, 640, True)
+        h, w = 128, 72
+        eye = cam[3:6]
+        right, up, look = cam[6:15].reshape(3, 3)
+        y, x = np.mgrid[:h, :w]
+        rays = (look * cam[15] / 5 + (x + .5 - w/2)[..., None] * right
+                - (y + .5 - h/2)[..., None] * up)
+        rays /= np.linalg.norm(rays, axis=2, keepdims=True)
+        normal = np.array([0, .847, .531])
+        base = np.array([0, 1.116283, .734929])
+        distance = ((base - eye) @ normal) / (rays @ normal)
+        depth = np.repeat(np.repeat(distance, 5, axis=0), 5, axis=1).astype('f')
+        source = np.ones((h, w, 3), 'f')
+        self.assertFalse(_wipe_glare(source, depth, cam).any())
+        self.assertGreater(_wipe_glare(source, depth + 8, cam).max(), 0.)
+
     def test_boulevard_traffic(self):
         from pupilforge import boulevard as arc
         # A changing lateral offset must not make the wheels slide along the

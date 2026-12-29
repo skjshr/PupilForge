@@ -242,10 +242,15 @@ def build(m):
                         z=low+.73+j*.438
                         f.box(u,.891,z,w*.85,.51,.067,bronze)
                         for k in range(9):
-                            x=u+w*(k-4)*.09
+                            x=u+w*(k-4)*.09+decor.uniform(-.057,.057)
                             h=decor.uniform(.17,.315)
+                            if decor.random()<(.46 if j==1 else .22):
+                                continue
                             f.box(x,.933,z+h*.5,.124,.16,h,decor.choice((sage,fired,black)))
                             f.box(x,.933,z+h,.051,.056,.112,black)
+                            if k%3:
+                                f.box(x,1.018,z+h*.55,.104,.019,h*.42,
+                                      decor.choice((porcelain,cream)))
                 elif i>=2:
                     f.box(u,d,low+1.096,w,.63,.107,fired)
                     if i==2:
@@ -318,7 +323,7 @@ def build(m):
                 bay.box(0,.157,z-.207,span+.067,.125,.054,strip)
                 bay.box(0,.087,z-2.64,span+.04,.099,.634,glass)
 
-    def storefront(f,w,z):
+    def storefront(f,w,z,delivery=False):
         # A mix of lit display cases and closed roller shutters, with a
         # cantilevered canopy capping the retail level along the street.
         f.box(0,.833,z+1.731,w+.177,1.849,.283,dark)
@@ -333,15 +338,22 @@ def build(m):
                     f.box(x,.609,z+(row-9)*.161,width,.093,.142,steel)
             else:
                 f.panel(x,.585,z,width,3.087,panes[1])
-                f.box(x,1.112,z-.857,width,.872,.458,bronze)
-                f.box(x,1.112,z-.616,width,.873,.052,cream)
+                if not delivery:
+                    f.box(x,1.112,z-.857,width,.872,.458,bronze)
+                    f.box(x,1.112,z-.616,width,.873,.052,cream)
                 for p in (-.32,0,.32):
                     u=x+width*p
                     f.box(u,1.061,z+1.401,.169,.153,.102,decor.choice((lamp,strip,cream)))
                     h=decor.uniform(.193,1.128)
-                    f.box(u+decor.uniform(-.21,.21),decor.uniform(.956,1.324),
-                          z-.591+h*.5,decor.uniform(.229,.571),.284,h,rng.choice((black,bronze,stone)))
-                f.box(x,1.432,z,.062,.069,3.107,copper)
+                    xpos=u+decor.uniform(-.21,.21)
+                    d=decor.uniform(.956,1.324)
+                    size=decor.uniform(.229,.571)
+                    finish=rng.choice((black,bronze,stone))
+                    if not delivery:
+                        f.box(xpos,d,z-.591+h*.5,size,.284,h,finish)
+                        f.box(xpos,d+.146,z-.591+h*.63,size*.61,.017,.055,cream)
+                if not delivery:
+                    f.box(x,1.432,z,.062,.069,3.107,copper)
             f.box(x-width*.5,1.026,z,.175,.998,3.228,dark)
 
     # Foreground street stays well east of the first two advertising faces.
@@ -380,7 +392,7 @@ def build(m):
             display(f,5.74,1.591,z+h*.5+1.422,23,u=3.15)
         else:
             blade(f,width,roofline*.513,min(9.4,roofline-.4),(31,29,26,27)[i])
-        storefront(f,width-1.84,2.38)
+        storefront(f,width-1.84,2.38,delivery=i==3)
         display(f,width*.437,1.897,roofline-1.83,(21,25,24,22)[i],
                 u=width*.157,out=.853)
         if i in (0,2):
@@ -1125,3 +1137,161 @@ def build(m):
     # A black outer return seals the reveal where the display meets the street.
     hotel.box(-5.997,2.066,2.232,.107,1.176,3.371,dark)
     hotel.box(-.069,2.066,2.232,.107,1.176,3.371,brass)
+
+    # The night shift is receiving stock under the bar. Keep the work
+    # behind the shop threshold so the moving camera can see past the jamb.
+    carton=m.mat((.318,.216,.104),.789,emit=(.033,.018,.008))
+    packing=m.mat((.484,.354,.187),.537)
+    jacket=m.mat((.026,.065,.084),.63)
+    milk=m.mat((.443,.457,.415),.63,emit=(.163,.181,.165))
+    vine=m.mat((.027,.066,.024),.548)
+    moss=m.mat((.051,.113,.039),.491)
+    rng=Random(311)
+
+    def delivery_case(f,u,d,z,w,h):
+        f.box(u,d,z+h*.5,w,.475,h,carton)
+        f.box(u,d+.241,z+h*.5,w*.097,.011,h,packing)
+        f.box(u,d,z+h+.002,w*.097,.48,.006,packing)
+        f.box(u-w*.286,d+.244,z+h*.638,w*.238,.011,.092,milk)
+        f.box(u+w*.331,d+.244,z+.076,w*.164,.011,.037,soot)
+
+    def palm(f,u,d,z,height):
+        f.box(u,d,z+.208,.38,.37,.416,terrazzo)
+        f.box(u,d,z+.421,.416,.413,.058,steel)
+        for i in range(12):
+            a=i*2.398
+            rise=height*rng.uniform(.69,1.)
+            r=rng.uniform(.215,.489)
+            stem=f.at(u+.133*cos(a),d+.133*sin(a),z+rise-.316)
+            m.tube(f.at(u,d,z+.426),stem,.017,vine,4)
+            tip=f.at(u+r*cos(a),d+r*sin(a),z+rise-.119)
+            mid=tuple((x+y)*.5 for x,y in zip(stem,tip))
+            for s in (-1,1):
+                m.tri(stem,tip,(mid[0]+s*.129*sin(a),mid[1]-s*.129*cos(a),mid[2]+.107),
+                      moss if i%4==0 else vine)
+
+    floor=.868
+    bar.box(-2.99,1.169,floor-.076,6.26,1.541,.163,stone)
+    bar.box(-2.966,1.76,floor+.037,6.174,.124,.117,rim)
+    bar.box(-4.528,.701,2.416,2.68,.154,2.964,alabaster)
+    bar.box(-1.518,.697,2.462,2.846,.137,2.847,milk)
+    bar.box(-2.976,1.119,3.635,6.04,.962,.264,bottle)
+    bar.box(-2.976,1.56,3.496,5.949,.081,.058,strip)
+    # Two flywheel pairs, handle and wire deck on the folding dolly.
+    bar.box(-4.097,1.333,1.079,1.087,.661,.086,jacket)
+    for u in (-4.494,-3.704):
+        for d in (1.078,1.592):
+            m.tube(bar.at(u,d-.037,.962),bar.at(u,d+.037,.962),.087,black,8)
+    for d in (1.163,1.565):
+        m.tube(bar.at(-3.561,d,1.079),bar.at(-3.423,d,1.975),.032,zinc,6)
+    m.tube(bar.at(-3.423,1.146,1.975),bar.at(-3.423,1.579,1.975),.038,black,6)
+    delivery_case(bar,-4.125,1.356,1.123,.836,.419)
+    delivery_case(bar,-4.224,1.318,1.544,.613,.312)
+    delivery_case(bar,-5.562,1.291,floor,.689,.469)
+    # A worker in a dark jacket leans toward the trolley at the doorway.
+    for s in (-1,1):
+        foot=-2.534+s*.248
+        m.tube(bar.at(foot,1.314+s*.115,.946),bar.at(-2.654,1.314+s*.097,1.717),.101,charcoal,7)
+        bar.box(foot-.049,1.314+s*.115,.918,.246,.135,.091,black)
+        m.tube(bar.at(-2.895,1.325+s*.189,2.086),bar.at(-3.346,1.341+s*.171,1.952),.079,jacket,7)
+        m.ball(bar.at(-3.402,1.34+s*.178,1.966),(.071,.053,.051),silk,6,4)
+    m.tube(bar.at(-2.65,1.321,1.655),bar.at(-2.926,1.321,2.199),.212,jacket,10)
+    m.ball(bar.at(-3.012,1.31,2.356),(.138,.119,.164),complexion,9,5)
+    m.ball(bar.at(-2.989,1.31,2.425),(.146,.135,.127),charcoal,9,5)
+    m.ball(bar.at(-3.129,1.31,2.409),(.112,.091,.021),jacket,8,4)
+    for j in range(3):
+        delivery_case(bar,-.516,1.348,floor+j*.38,.684,.378)
+    # The last bay is closed: nested cafe stools below the partly lowered blind.
+    bar.box(4.625,1.081,.898,2.889,1.268,.164,terrazzo)
+    bar.box(4.607,.717,2.419,2.831,.12,2.961,tinted)
+    for i in range(11):
+        u=3.429+i*.232
+        bar.box(u,1.449,3.24,.218,.049,1.154,reed if i<7 else bronze)
+    for u in (3.834,4.536):
+        for h in (1.591,1.697,1.803):
+            bar.box(u,1.287,h,.489,.381,.077,rosewood)
+            for sign in (-1,1):
+                angle(bar,(u+.155*sign,1.442,h),(u+.221*sign,1.443,h-.611),.032,steel)
+    palm(bar,5.522,1.239,.982,1.501)
+    bar.box(-1.347,.891,2.827,1.488,.076,.611,steel)
+    for j in range(4):
+        bar.box(-1.853+j*.317,.938,2.845,.249,.022,.453,porcelain if j!=2 else packing)
+
+    # Fluted timber around a recessed backbar; a bartender between the
+    # seated pair and their hanging lamp. The regular top row is left dark.
+    bar.box(2.61,.655,8.688,5.896,.149,2.936,rosewood)
+    bar.box(2.18,.728,9.033,3.994,.112,1.779,alabaster)
+    for i in range(10):
+        bar.box(4.316+i*.142,.825,8.729,.077,.178,2.85,copper)
+    bar.box(1.868,1.129,8.462,5.731,.444,.158,black)
+    bar.box(1.868,1.317,8.381,5.623,.063,.047,strip)
+    visitor(bar,-.174,.762,7.242,1,charcoal,1.792)
+    palm(bar,5.113,1.194,7.218,1.904)
+
+    # The eastern office has a vacant upper suite, a partially screened
+    # conference room and one occupied floor at the end of the workday.
+    rear_side=offset(rear,-9.5,-9.95,-pi/2)
+    for unit,u in enumerate((-5.49,-2.361,.768,3.897,7.026)):
+        unit_glass(rear,u,.617,22.227,3.122,3.038,tinted if unit!=4 else office)
+        if unit<3:
+            for j in range(9):
+                angle(rear,(u-1.494,.698,23.49-j*.161),(u+1.494,.698,23.49-j*.161),.099,steel)
+    rear.box(.747,.649,20.715,15.679,.423,.213,dark)
+    rear.box(1.19,.517,18.749,15.069,.252,3.199,soot)
+    for i in range(7):
+        u=-4.902+2.073*i
+        rear.box(u,.681,18.794,2.027,.073,2.77,milk if i in (0,1,2,6) else tinted)
+        rear.box(u-.999,1.646,18.855,.093,.145,3.075,nickel)
+        if i in (1,2,6):
+            rear.box(u,1.144,18.172,1.792,.815,.127,rosewood)
+            rear.box(u-.133,1.238,18.422,.091,.061,.518,steel)
+            rear.box(u-.133,1.266,18.761,.811,.112,.508,black)
+            rear.box(u+.247,1.007,19.964,1.435,.173,.043,white)
+    for z in (17.362,20.267):
+        rear.box(.822,.907,z,15.133,1.647,.167,dark)
+        rear.box(.822,1.732,z,15.317,.129,.101,zinc)
+    palm(rear,-5.174,1.171,17.459,1.928)
+    visitor(rear,-4.254,1.182,17.458,-1,jacket,1.721)
+    for j in range(5):
+        u=-7.842+j*2.116
+        unit_glass(rear_side,u,.612,15.655,2.114,6.249,tinted if j in (0,1,4) else showroom)
+        rear_side.box(u,.658,15.446,2.116,.307,.281,steel)
+
+    # On the turn, close the exposed sides of the projecting dining room.
+    # The copper corner has one private room and an unlit return above it.
+    for face in (tower,western):
+        for side in (-1,1):
+            face.box(side*5.824,1.402,18.779,.172,2.024,3.182,bronze)
+            face.box(side*5.822,2.468,18.634,.091,.129,2.881,brass)
+        for i in range(4):
+            x=-4.23+i*1.134
+            face.box(x,2.389,19.452,1.087,.072,.788,fired if i<3 else reed)
+            face.box(x,2.409,19.042,1.082,.103,.053,bronze)
+        boxes(face,3.424,2.415,17.823,3.227)
+    for i in range(4):
+        x=-3.02+i*1.564
+        unit_glass(tower,x,1.077,28.67,1.554,2.791,tinted)
+        for j in range(8):
+            angle(tower,(x-.748,1.114,29.975-j*.171),(x+.733,1.114,29.975-j*.171),.119,mill)
+    for i in (0,1,3,4,6):
+        u=-5.11+i*1.638
+        western.box(u,1.307,25.309,.107,.417,3.059,bronze)
+    western.box(.127,1.194,23.919,11.53,1.24,.244,zinc)
+    palm(western,-3.505,1.379,24.044,2.123)
+    palm(western,2.143,1.37,24.044,1.75)
+    western.box(-.627,1.287,24.861,3.511,.672,.109,rosewood)
+    for u in (-1.793,.536):
+        western.box(u,1.292,24.468,.113,.526,.77,steel)
+    # Close the exposed returns beneath the mountain sign. Delivery stock
+    # is set on the sill, inside the service doors, clear of the road.
+    showroom_face=Face(m,25.6,103.,-.304)
+    for side in (-1,1):
+        showroom_face.box(side*7.761,1.379,12.773,.151,1.668,3.272,steel)
+    showroom_face.box(-1.15,1.026,3.798,10.211,.864,.114,dark)
+    for i in range(3):
+        u=-4.974+i*1.676
+        unit_glass(showroom_face,u,1.541,2.372,1.656,2.818,tinted if i!=1 else office)
+    showroom_face.box(3.012,1.598,1.22,5.171,.994,.242,steel)
+    delivery_case(showroom_face,2.169,1.778,1.343,.851,.591)
+    delivery_case(showroom_face,1.235,1.778,1.343,.851,.456)
+    palm(showroom_face,4.858,1.642,1.349,2.155)

@@ -239,7 +239,9 @@ class Engine:
         if h>640:
             p[16]=32 if h==1280 else 64
         drops=rain.wind(self.grid,(n-1)/24) if self.world else self.grid
-        return np.dstack([rgb,z]),p,*drops,pool
+        packed=cv.cvtColor(rgb,cv.COLOR_RGB2RGBA)
+        cv.insertChannel(z,packed,3)
+        return packed,p,*drops,pool
 
     def basis(self,n,road,lens=1.):
         def make():
@@ -260,10 +262,14 @@ class Engine:
         return self._trace_glass(h,self.hip_args(n,h,v))
 
     def _trace_glass(self,h,args):
-        linear=self.kernel.run(np.empty((h,h*9//16,3),'f'),*args)
+        # Only the fast display and basis paths read the two auxiliary
+        # layers. Keep them on the host when developing linear RGB here.
+        lights=args[-1]
+        irradiance=lights if args[1][22]>0 else lights[0]
+        linear=self.kernel.run(np.empty((h,h*9//16,3),'f'),*args[:-1],irradiance)
         if not np.isfinite(linear).all():
             raise ValueError('Nonfinite radiance')
-        return linear,args[-1]
+        return linear,lights
 
     def render(self,n,values,h=640):
         v=self.settings(values)

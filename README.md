@@ -8,9 +8,9 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 Look right into the convex door mirror. The car in the reflection passes you, signals left and crosses into your lane. Look for the amber blink in the water, then follow the queue braking under the flyover. The camera, traffic and buildings are 3D. The road is an analytic surface. Both city scenes work without the sample dashcam file.
 
-[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.11.0/City12-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.11.0/City12-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.11.0/City12-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city12)
+[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.12.0/City13-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.12.0/City13-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.12.0/City13-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city13)
 
-In City12, reflected letters break up along the edges of puddles. Watch the tyre tracks change as water gathers in shallow depressions. At the end of the shot the headlights reveal the bumper recesses and four rolled exhaust tips. [Compare City11](https://github.com/skjshr/PupilForge/releases/tag/v0.10.0). [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
+In City13, watch the mirror housing stay in focus as the car park sweeps past. The driver turns back to see the passing sedan throw water from its rear tyres. The wheels follow the road as the body pitches forward under braking. [Compare City12](https://github.com/skjshr/PupilForge/releases/tag/v0.11.0). [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
 
 The two portrait clips are silent, 1080 × 1920, 24 fps, eight seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for clear glass.
 

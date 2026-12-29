@@ -150,6 +150,18 @@ def camera(frame,h,boulevard=False):
     return np.array([h*9//16,h,t-.46,*eye,*rt,*np.cross(rt,look),*look,h*(.515 if boulevard else .595),12,.00117],'f')
 
 
+def shutter_motion(frame, height, velocity, radius):
+    """World angular velocity and cabin-relative eye velocity, per second."""
+    before=camera(frame-.02,height,True)[3:15].reshape(4,3)
+    after=camera(frame+.02,height,True)[3:15].reshape(4,3)
+    speed=(after-before)*600  # separated by 0.04 frames at 24 Hz
+    # Sum over the camera triad to recover rotation about the optical axis
+    # as well as pan and tilt. The vehicle follows the tangent of the bend.
+    spin=.5*np.cross(before[1:],speed[1:]).sum(axis=0)
+    spin[2]-=velocity/radius
+    return np.concatenate((spin,speed[0]))
+
+
 def blade(m):
     """Radial rubber, spring spine, linkage and mounting boss in the pane basis."""
     rubber=m.mat((.004,.005,.007),.82)
@@ -387,15 +399,20 @@ class Motorway:
         objects,lights,y=self.setup(frame)
         t=shot_time(frame,self.boulevard)
         velocity=ego(t)[1]
-        omega=(camera(frame+.02,h,self.boulevard)[12:15]-camera(frame-.02,h,self.boulevard)[12:15])*600
-        exposure=.0074 if self.boulevard else .0102
-        p=np.r_[cam,np.array([len(objects),len(lights),y,0,exposure,float(clay),road,self.radius,velocity,velocity/self.radius+np.dot(omega,cam[6:9]),
+        if self.boulevard:
+            motion=shutter_motion(frame,h,velocity,self.radius)
+            omega=np.cross(motion[:3],cam[12:15])
+        else:
+            omega=(camera(frame+.02,h)[12:15]-camera(frame-.02,h)[12:15])*600
+        exposure=.0104 if self.boulevard else .0102
+        pan=np.dot(omega,cam[6:9])+(0. if self.boulevard else velocity/self.radius)
+        p=np.r_[cam,np.array([len(objects),len(lights),y,0,exposure,float(clay),road,self.radius,velocity,pan,
                                 np.dot(omega,cam[9:12]),arc.indicator(t) if self.boulevard else 0.],'f')]
         if self.boulevard:
             # cam[30] is the rear axle station. Thirteen (lateral, age)
             # pairs cover the previous 24 m, including the current contact.
             rear=min(a for a,_ in self.rotors['saloon'])
-            p=np.append(p,np.asarray(arc.rear_track(t,rear),'f'))
+            p=np.concatenate((p,np.asarray(arc.rear_track(t,rear),'f'),motion))
         w=int(cam[0])
         samples=spp or {640:5,1280:10,1920:16}[h]
         result=self.kernel.accumulate(np.empty((h,w,4),'f'),*self.arrays,objects,
@@ -403,6 +420,7 @@ class Motorway:
         result/=samples
         if not np.isfinite(result).all():
             raise RuntimeError('Non-finite city radiance')
-        image=np.ascontiguousarray(result[:,:,:3])
-        depth=np.ascontiguousarray(result[:,:,3])
+        # The fourth channel is distance. Copy the lanes without rescaling.
+        image=cv.cvtColor(result,cv.COLOR_RGBA2RGB)
+        depth=cv.extractChannel(result,3)
         return image,depth, np.append(cam,np.float32(self.radius)) if self.boulevard else cam

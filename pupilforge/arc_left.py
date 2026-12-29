@@ -84,13 +84,17 @@ def build(m):
     garden=[]
     landings=[]
     neighbours=[]
+    frontage=[]
 
     def glass(f, half, w, bottom, h, material):
         start = len(m.points)
         f.panel(0,0,bottom+h/2,w,h,material)
         if half and material in (mirror,smoke):
-            # Only the actual curved mirrors need a continuous reflection.
-            a,b = f.yaw-half, f.yaw+half
+            # The insulating sheets of the large-radius tower are cold-bent
+            # less tightly than their supporting rail. Small changes of
+            # reflected angle at the gaskets keep them distinct at a distance.
+            sweep=half*(.71 if f.y<30 else 1.)
+            a,b = f.yaw-sweep, f.yaw+sweep
             l,r = (sin(a),-cos(a),0), (sin(b),-cos(b),0)
             m.normals[start] = (l,r,r)
             m.normals[start+1] = (l,r,l)
@@ -124,6 +128,8 @@ def build(m):
         top=floors*FLOOR
         skin=list(_skin(m,x,s,w,d,rad,n))
         for k,(f,width,half,count) in enumerate(skin):
+            if main and 4<=k<=21:
+                frontage.append((k,f,width,half))
             # Narrow unitised panes continue unlit across several stories.
             # A few tenants occupy a whole floor or one side of the tower.
             for j in range(-2,floors):
@@ -161,7 +167,7 @@ def build(m):
                     pockets.append((f,width,depth,k,j))
                 else:
                     glass(f,half,width,z,FLOOR,glass_type)
-                f.panel(0,.022,z+.025,width,.094 if main else .38,
+                f.panel(0,.022,z+.025,width,.064 if main else .38,
                         fin_back if main else cladding)
                 if j in (0,4,10,floors-1):
                     f.box(0,.05,z,width+.054,.166 if main else .219,
@@ -747,3 +753,149 @@ def build(m):
                 if seed==11:
                     for t in (-.28,-.17,.17,.28):
                         face.box(t*span,.71,top*.52,.348,.611,top*.96,bronze)
+
+    # Through the curved lobby glazing, the public counter reads as a
+    # staffed reception rather than a lit strip running round the corner.
+    graphite=m.mat((.063,.069,.071),.54,.12)
+    hide=m.mat((.181,.076,.042),.41)
+    complexion=m.mat((.24,.143,.085),.61)
+    for k,f,w,half in frontage:
+        if 7<=k<=11:
+            # Slatted rear panel, letter trays and a recessed skirting.
+            for x in (-.21,0,.21):
+                f.box(x,-.854,1.896,.042,.058,1.853,oak)
+            f.box(0,-.258,.837,w,.062,.126,bronze)
+            f.box(0,-.233,1.331,w,.046,.069,pewter)
+            if k==8:
+                # The receptionist sits behind a writing pad and angled screen.
+                for side in (-1,1):
+                    elbow=f.at(.068+side*.205,-.463,1.475)
+                    m.tube(f.at(.1+side*.161,-.57,1.833),elbow,.073,shadow,7)
+                    m.tube(elbow,f.at(.019+side*.103,-.272,1.519),.062,shadow,7)
+                m.ball(f.at(.035,-.523,2.103),(.13,.139,.099),graphite,8,5)
+                f.box(.015,-.286,1.493,.449,.197,.045,curtain)
+            if k==9:
+                f.box(-.145,-.395,1.612,.066,.081,.288,zinc)
+                f.box(-.145,-.393,1.823,.384,.054,.274,graphite)
+                f.panel(-.145,-.363,1.814,.12,.031,satin)
+                f.box(.204,-.416,1.55,.178,.134,.167,hide)
+                for j in range(3):
+                    f.box(.205+j*.036,-.403,1.679+.025*j,.023,.028,.214,zinc)
+            if k==10:
+                # A visitor and the handle of a small wheeled case, both
+                # in the gap between the reception counter and the glazing.
+                m.ball(f.at(-.073,-.117,1.524),(.224,.119,.348),graphite,8,5)
+                m.ball(f.at(-.174,-.135,1.996),(.109,.097,.154),complexion,8,5)
+                m.ball(f.at(-.155,-.128,2.052),(.13,.11,.151),shadow,8,5)
+                m.tube(f.at(.115,-.129,1.75),f.at(.20,-.097,1.415),.072,graphite,6)
+                m.tube(f.at(.20,-.097,1.415),f.at(-.077,-.225,1.481),.064,graphite,6)
+                for a in (-.147,.032):
+                    f.box(a,-.117,.874,.128,.172,.971,shadow)
+                f.box(.212,-.085,.666,.267,.121,.547,hide)
+                for a in (.129,.294):
+                    f.box(a,-.099,1.114,.021,.028,.413,satin)
+                f.box(.21,-.097,1.329,.198,.047,.056,shadow)
+            if k==11:
+                f.box(-.036,-.48,1.584,.263,.265,.266,bronze)
+                for j in range(8):
+                    h=.396+.216*sin(j*2.682)
+                    m.tube(f.at(-.036,-.48,1.667),
+                           f.at(-.03+.194*cos(j),-.468+.143*sin(j),1.714+h),
+                           .043,foliage,5)
+        # A few meeting suites have lowered solar shades. Deep shadowed
+        # edges and the exposed bottom rail break up the reflected sky.
+        if half and k<14:
+            for j in (1,4,6):
+                if (j==1 and k not in (7,8,11)) or (j==4 and k>=8) or (j==6 and k<10):
+                    continue
+                h=.57+.66*(1+cos(k*.94+j))
+                z=(j+1)*FLOOR-.17
+                f.panel(0,.012,z-h/2,w-.081,h,graphite if j!=6 else curtain)
+                f.box(0,.034,z-h,w-.059,.065,.072,fin_cap)
+                for n in range(1,int(h/.135)):
+                    f.panel(0,.016,z-.133*n,w-.11,.031,fin_back)
+        if k in (16,18,21):
+            # Stops and suspension brackets of the maintenance track above
+            # the entrance soffit, with a gap for drainage at each junction.
+            f.box(0,.122,3.93,w-.083,.332,.124,fin_back)
+            f.box(0,.298,3.967,w-.074,.067,.056,pewter)
+            for x in (-.42,-.16,.16,.42):
+                f.box(x*w,.209,3.87,.126,.316,.233,zinc)
+                f.box(x*w,.377,3.87,.081,.027,.076,satin)
+
+    # At the end of the bend the shop row used to stop abruptly at the
+    # silhouette of the bookshop. An older narrow annex stands between the
+    # road and the next office, sharing its service court at the back.
+    x,s,w,d=-8.46,167.63,4.63,11.87
+    top=FLOOR*6
+    front=Face(m,x-w/2,s,0.)
+    side=Face(m,x,s+d/2,pi/2)
+    front.box(0,-d/2,(top-6)/2,w,d,top+6,slate)
+    front.box(-w*.45,-d*.72,top*.39,1.51,3.1,top*.78,cladding)
+    for face,width in ((front,w),(side,d)):
+        face.panel(0,.044,top*.5,width,top,night)
+        for j in range(7):
+            z=FLOOR*j
+            face.box(0,.126,z+.123,width+.245,.396,.664,biscuit)
+            face.box(0,.317,z+.426,width+.261,.205,.094,pewter)
+        for a in (-.477,.477):
+            face.box(a*width,.209,top*.5,.241,.422,top+.83,biscuit)
+    for j in (1,2,4,5):
+        z=FLOOR*j
+        front.panel(-.33,.117,z+1.721,3.53,2.657,reading if j in (1,5) else operations)
+        front.box(.98,.26,z+1.65,.106,.333,3.12,pewter)
+        if j==4:
+            for i in range(11):
+                front.box(-1.358,.19,z+2.82-i*.128,1.24,.116,.063,curtain)
+        if j in (1,5):
+            front.box(-.55,.643,z+.26,3.06,1.31,.21,zinc)
+            front.box(-.55,1.22,z+.87,3.04,.097,.98,cladding)
+            front.box(-.55,1.249,z+1.45,3.12,.093,.072,satin)
+            for dx in (-1.41,-.44,.54,1.49):
+                front.box(-.55+dx,1.195,z+.939,.074,.131,1.18,pewter)
+    # Exposed metal escape from the upper floor. Its landings, shadowed
+    # doors and the rail running against the sky are seen in three-quarter
+    # profile, even though the front of the annex is very narrow.
+    u=-d*.5+3.39
+    side.box(u,.26,top*.5,6.34,.55,top,cladding)
+    for a in (-2.94,2.94):
+        side.box(u+a,1.125,top*.5,.124,.127,top+.24,zinc)
+    for j in range(6):
+        z=j*FLOOR
+        sign=1 if j%2 else -1
+        x0=u-2.59*sign
+        side.box(x0,.604,z+1.25,1.04,.17,2.46,recess)
+        side.box(x0,.698,z+1.327,.31,.048,.661,grey if j%3==1 else slate)
+        side.box(x0,1.049,z+.104,1.12,1.06,.187,zinc)
+        side.box(x0,1.498,z+.616,1.09,.093,.876,slate)
+        side.box(x0,1.521,z+1.211,1.09,.077,.071,nickel)
+        if j==5:
+            break
+        x1=u-2.08*sign
+        x2=u+2.08*sign
+        for k in range(18):
+            t=(k+.5)/18
+            side.box(x1+(x2-x1)*t,1.054,z+.184+FLOOR*t,.25,.821,.069,pewter)
+        for dz,rad in ((.083,.094),(.706,.028),(1.19,.047)):
+            m.tube(side.at(x1,1.461,z+dz),side.at(x2,1.461,z+dz+FLOOR),rad,zinc,5)
+        for t in (0,.333,.667,1.):
+            side.box(x1+(x2-x1)*t,1.46,z+FLOOR*t+.649,.061,.057,1.095,zinc)
+    side.box(u,.85,top+.118,6.68,1.71,.222,pewter)
+    # The set-back rooftop cabin, perforated service screen and cable runs
+    # interrupt the skyline at different depths instead of forming a flat cap.
+    front.box(-.47,-7.8,top+1.88,3.36,5.14,3.79,cladding)
+    front.box(-.47,-7.8,top+3.83,3.71,5.56,.235,zinc)
+    front.panel(-.75,-5.198,top+1.97,2.21,1.69,night)
+    for i in range(6):
+        front.box(0,-.81,top+.563+.166*i,w-.27,.131,.07,pewter)
+    for i in range(6):
+        front.box((i-2.5)*.815,-.79,top+.909,.062,.12,1.24,zinc)
+    for a,h in ((-.93,2.11),(.38,4.21)):
+        front.box(a,-6.38,top+3.94+h*.5,.117,.109,h,pewter)
+        for j in (0,1):
+            front.box(a,-6.38,top+3.48+h-.482*j,1.14,.069,.086,zinc)
+    for i in range(2):
+        z=top+4.21+i*.249
+        path=[front.at(-.882+1.19*t,-6.38,z-.47*sin(pi*t)) for t in (0,.25,.5,.75,1)]
+        for a,b in zip(path,path[1:]):
+            m.tube(a,b,.029,rubber,4)

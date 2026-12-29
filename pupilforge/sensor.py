@@ -40,14 +40,75 @@ def scatter_kernel(h):
     return dust/dust.sum()
 
 
-def _flare(radiance):
+def _wipe_glare(source,depth,cam):
+    """Scatter distant light across the fine arcs left by the two blades."""
+    h,w=source.shape[:2]
+    scale=depth.shape[0]/h
+    # Project the two real pivots and the ruled windscreen surface. A radial
+    # scratch response that follows a pivot will leave the view on a head turn.
+    eye=cam[3:6]
+    right,up,look=cam[6:15].reshape(3,3)
+    f=cam[15]/scale
+    y,x=np.ogrid[:h,:w]
+    x=x.astype('f')+.5-w/2
+    y=y.astype('f')+.5-h/2
+    normal=np.float32([0,.847,.531])
+    base=np.float32([0,1.116283,.734929])
+    denom=look@normal+(right@normal/f)*x-(up@normal/f)*y
+    d=((base-eye)@normal)/np.maximum(denom,.15)
+    u=eye[0]+d*(look[0]+(right[0]/f)*x-(up[0]/f)*y)
+    v=(eye[2]-base[2]+d*(look[2]+(right[2]/f)*x-(up[2]/f)*y))/.847
+    # The intersection parameter d measures axial distance. Depth contains
+    # metres along normalized rays, including at oblique viewing angles.
+    pane_range=d*np.sqrt(1+(x/f)**2+(y/f)**2)
+    behind=cv.resize(depth,(w,h),interpolation=cv.INTER_NEAREST)>pane_range+.025
+    gate=np.clip((.91-.1*v-np.abs(u))*34,0,1)*np.clip(v*37,0,1)
+    gate*=np.clip((1.245-v)*26,0,1)*behind
+    # Integrate a narrow fan perpendicular to each set of circumferential
+    # marks. Scale sampling density with screen height, not output pixels.
+    incoming=cv.GaussianBlur(source,(0,0),max(.58,h*.0027))
+    incoming*=gate[:,:,None]
+    total=np.zeros_like(source)
+    gx=x+(w-1)*.5
+    gy=y+(h-1)*.5
+    for pivot in (.55,-.08):
+        foot=base-eye
+        foot[0]+=pivot
+        dx=gx-((w-1)*.5+f*(foot@right)/max(.1,foot@look))
+        dy=gy-((h-1)*.5-f*(foot@up)/max(.1,foot@look))
+        radius=np.sqrt(np.square(u-pivot)+np.square(v))
+        cover=gate*np.clip((radius-.126)*15,0,1)*np.clip((.961-radius)*16,0,1)
+        cover*=np.clip((pivot-u+.055)*21,0,1)
+        if not cover.any():
+            continue
+        radius*=325.
+        cover*=.89+.18*np.sin(radius)+.22*np.cos(radius*.36)
+        strength=.0047*h/np.sqrt(dx*dx+dy*dy+.01)
+        dx=dx*strength
+        dy=dy*strength
+        # Widen the footprint in stages. Offsetting the raw source by
+        # a large stride makes a chain of false copies of each streetlamp.
+        layer=incoming
+        for step in (1.,2.,4.,8.):
+            a=cv.remap(layer,gx+step*dx,gy+step*dy,cv.INTER_LINEAR)
+            b=cv.remap(layer,gx-step*dx,gy-step*dy,cv.INTER_LINEAR)
+            cv.add(a,b,dst=a)
+            layer=cv.addWeighted(layer,.56,a,.22,0)
+        total+=layer*cover[:,:,None]
+    return total
+
+
+def _flare(radiance,depth,cam):
     h,w=radiance.shape[:2]
     # Narrow LED streaks and a weak, inverted internal reflection. Retain
     # vertical resolution when reducing the long horizontal filter.
     streak=cv.resize(radiance,(w//6,h),interpolation=cv.INTER_AREA)
     streak=cv.GaussianBlur(streak,(0,0),h*.017/6,sigmaY=max(.55,h*.00079))
     oblique=cv.resize(radiance,(w//5,h//5),interpolation=cv.INTER_AREA)
-    cv.filter2D(oblique,-1,scatter_kernel(h),dst=oblique,borderType=cv.BORDER_CONSTANT)
+    if len(cam)>18 and cam[18]<0:
+        oblique=_wipe_glare(oblique,depth,cam)
+    else:
+        cv.filter2D(oblique,-1,scatter_kernel(h),dst=oblique,borderType=cv.BORDER_CONSTANT)
     ghost=cv.resize(radiance,(w//8,h//8),interpolation=cv.INTER_AREA)
     ghost=cv.GaussianBlur(ghost,(0,0),h*.00158)
     ghost=cv.warpAffine(ghost,np.float32([[-.72,0,.86*ghost.shape[1]],[0,-.72,.86*ghost.shape[0]]]),ghost.shape[1::-1])
@@ -55,12 +116,12 @@ def _flare(radiance):
     return streak,oblique,ghost
 
 
-def _scatter(radiance):
+def _scatter(radiance,depth,cam):
     h,w=radiance.shape[:2]
     # Compute the three scales independently, then sum in the original order.
     # Reuse the broadest halo as scratch for each upsampled flare.
     with ThreadPoolExecutor(max_workers=2) as pool:
-        flare=pool.submit(_flare,radiance)
+        flare=pool.submit(_flare,radiance,depth,cam)
         middle=pool.submit(blur,radiance,h*.007)
         bleed=blur(radiance,h*.00165)
         cv.addWeighted(bleed,.18,middle.result(),.103,0,dst=bleed)
@@ -71,7 +132,7 @@ def _scatter(radiance):
     cv.resize(streak,(w,h),dst=scratch)
     cv.addWeighted(bleed,1.,scratch,.010,0,dst=bleed)
     cv.resize(oblique,(w,h),dst=scratch)
-    cv.addWeighted(bleed,1.,scratch,.036,0,dst=bleed)
+    cv.addWeighted(bleed,1.,scratch,.033 if len(cam)>18 and cam[18]<0 else .036,0,dst=bleed)
     cv.resize(ghost,(w,h),dst=scratch)
     cv.add(bleed,scratch,dst=bleed)
     return bleed
@@ -113,8 +174,8 @@ def atmos(rgb,z,cam,wet=True):
         remote=cv.GaussianBlur(reduced,(0,0),max(2.,h*.0037))
         cv.transform(remote,np.float32([[.52,.25,.13],[.13,.62,.16],[.12,.24,.39]]),dst=remote)
         np.minimum(remote,.221,out=remote)
-        cv.multiply(remote,(.206,.237,.284),dst=remote)
-        cv.add(remote,(.039,.039,.036),dst=remote)
+        cv.multiply(remote,(.169,.202,.263),dst=remote)
+        cv.add(remote,(.039,.037,.033),dst=remote)
     elev*=-.98
     elev+=.91
     np.clip(elev,.54,1.,out=elev)
@@ -122,7 +183,7 @@ def atmos(rgb,z,cam,wet=True):
         # Low cloud picks up light from beyond the camera. Avoid losing all
         # its structure by mixing the clear sky through a shorter air column.
         np.multiply(haze,.68,out=haze,where=z>254)
-        elev*=.74+.58*bank
+        elev*=.75+.67*bank
     else:
         elev*=.61+.83*bank
     elev*=haze
@@ -144,7 +205,7 @@ def atmos(rgb,z,cam,wet=True):
     radiance=smooth
     np.subtract(rgb,.32,out=radiance)
     np.maximum(radiance,0,out=radiance)
-    bleed=_scatter(radiance)
+    bleed=_scatter(radiance,z,cam)
     if not wet:
         lights=(None,bleed,None)
         return rgb,_Preview(lights) if h==640 else lights
