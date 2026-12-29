@@ -390,8 +390,14 @@ class Motorway:
         clay=cv.remap(rgb,*coords[1],cv.INTER_LINEAR)
         return np.clip(clay*255,0,255).astype(np.uint8)
 
-    def render(self,frame,h,spp=None,road=1.,lens=1.,clay=False,*,width=None):
+    def render(self,frame,h,spp=None,road=1.,lens=1.,clay=False,*,width=None,road_pass=None):
         """Trace a new view. Lens scales the focal length before ray generation."""
+        probe=0
+        if road_pass is not None:
+            from . import ROAD_PASSES
+            if self.wet or clay or not isinstance(road_pass,str) or road_pass not in ROAD_PASSES:
+                raise ValueError("A valid road pass requires clear glass and shaded geometry")
+            probe=ROAD_PASSES.index(road_pass)+1
         if not .92<=lens<=1.23:
             raise ValueError("Lens must be between 0.92 and 1.23")
         cam=camera(frame,h,self.boulevard)
@@ -408,7 +414,12 @@ class Motorway:
             omega=np.cross(motion[:3],cam[12:15])
         else:
             omega=(camera(frame+.02,h)[12:15]-camera(frame-.02,h)[12:15])*600
-        exposure=.0075 if self.boulevard else .0102
+        exposure=.0102
+        if self.boulevard:
+            # Longer integration during the turn past the darker side glass.
+            # Keep the sensor readout at 3.9 ms as exposure changes.
+            shade=smooth(t,-3.68,-3.02)-smooth(t,-2.24,-1.57)
+            exposure=.0075+.0048*shade
         pan=np.dot(omega,cam[6:9])+(0. if self.boulevard else velocity/self.radius)
         p=np.r_[cam,np.array([len(objects),len(lights),y,0,exposure,float(clay),road,self.radius,velocity,pan,
                                 np.dot(omega,cam[9:12]),arc.indicator(t) if self.boulevard else 0.],'f')]
@@ -418,6 +429,8 @@ class Motorway:
             rear=min(a for a,_ in self.rotors['saloon'])
             p=np.concatenate((p,np.asarray(arc.rear_track(t,rear),'f'),motion))
         w=int(cam[0])
+        # Slot 16 is private to the city trace here. The post pass uses the original cam.
+        p[16]=probe
         samples=spp or {640:5,1280:10,1920:16}[h]
         result=self.kernel.accumulate(np.empty((h,w,4),'f'),*self.arrays,objects,
                                       self.signs,lights,p,samples=samples)

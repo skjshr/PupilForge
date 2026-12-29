@@ -110,8 +110,18 @@ def _flare(radiance,depth,cam):
     else:
         cv.filter2D(oblique,-1,scatter_kernel(h),dst=oblique,borderType=cv.BORDER_CONSTANT)
     ghost=cv.resize(radiance,(w//8,h//8),interpolation=cv.INTER_AREA)
-    ghost=cv.GaussianBlur(ghost,(0,0),h*.00158)
-    ghost=cv.warpAffine(ghost,np.float32([[-.72,0,.86*ghost.shape[1]],[0,-.72,.86*ghost.shape[0]]]),ghost.shape[1::-1])
+    # Falloff at the rim of the entrance pupil. A hard crop stamps
+    # the sensor rectangle onto the dashboard as a lamp leaves the frame.
+    gh,gw=ghost.shape[:2]
+    edge=min(gh,gw,max(2,round(.048*min(gh,gw))))
+    ramp=np.linspace(0,1,edge,dtype='f')
+    ramp*=ramp*(3-2*ramp)
+    ghost[:edge]*=ramp[:,None,None]
+    ghost[-edge:]*=ramp[::-1,None,None]
+    ghost[:,:edge]*=ramp[None,:,None]
+    ghost[:,-edge:]*=ramp[None,::-1,None]
+    ghost=cv.warpAffine(ghost,np.float32([[-.72,0,.86*gw],[0,-.72,.86*gh]]),(gw,gh))
+    ghost=cv.GaussianBlur(ghost,(0,0),max(.65,h*.00143),borderType=cv.BORDER_CONSTANT)
     cv.multiply(ghost,(.00072,.00258,.00199),dst=ghost)
     return streak,oblique,ghost
 

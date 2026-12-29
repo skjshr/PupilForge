@@ -8,7 +8,7 @@ from time import perf_counter
 
 
 def parser():
-    from . import CITY_MODES, __version__
+    from . import CITY_MODES, ROAD_PASSES, __version__
     cli=argparse.ArgumentParser(prog="pupilforge")
     cli.add_argument("--version",action="version",version=f"%(prog)s {__version__}")
     cli.add_argument("--backend",choices=["cpu","auto","hip","native"],default="auto")
@@ -26,8 +26,11 @@ def parser():
     preview.add_argument("--frames",nargs="+",type=int)
     preview.add_argument("--crop",nargs=4,type=int)
     preview.add_argument("--quality",choices=["fast","full"])
-    preview.add_argument("--clay",action="store_true",default=None,
-                         help="Show bare geometry at the same camera pose (3D city only)")
+    view=preview.add_mutually_exclusive_group()
+    view.add_argument("--clay",action="store_true",default=None,
+                      help="Show bare geometry at the same camera pose (3D city only)")
+    view.add_argument("--road-pass",choices=ROAD_PASSES,
+                      help="Inspect a road layer in a clear 3D city view")
     opt=cmds.add_parser("optimize")
     opt.add_argument("--count",type=int)
     opt.add_argument("--focus",choices=["balanced","glass","road"])

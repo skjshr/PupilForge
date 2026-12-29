@@ -606,7 +606,14 @@ struct Stage {
         float shoulder=type==2?.81f*skirt*sat((fabsf(across)-.13f)*5.f):0.f;
         return sat((forward-.25f)*1.87f)*nose*(.011f+.10f*axis+penumbra*(.122f+1.72f*axis)+shoulder);
     }
-    D V shadeSimple(const Surface &s,V p,V ray,float occ)const{
+    // Keep a single copy of the light and shadow loop across the
+    // dashboard, cabin reflection and exterior passes on HIP.
+#if defined(__HIP_DEVICE_COMPILE__)
+    __device__ __attribute__((noinline))
+#else
+    D
+#endif
+    V shadeSimple(const Surface &s,V p,V ray,float occ)const{
         V skyTint=blend(V{.019f,.021f,.026f},V{.082f,.096f,.122f},sat(.45f+.55f*s.n.z));
         V light=skyTint, spec={};
         bool cabin=s.k==5||(p.y<1.2f&&fabsf(p.x)<1.5f);
@@ -622,7 +629,7 @@ struct Stage {
                 float angle=sat(dot(dir,s.n));
                 if(angle<=0)continue;
                 float beam=beamWeight(dir,l[7],d2);
-                if(board&&s.k==6)beam*=p.z<1.28f?.91f:.64f;
+                if(board&&s.k==6)beam*=p.z<1.28f?1.64f:.64f;
                 if(l[7]==3&&(s.k==15||s.k==16||s.k==6))beam*=1.87f;
                 if(board){
                     float spill=1.43f+4.66f*sat((p.z+1)*.39f);
@@ -631,6 +638,14 @@ struct Stage {
                 if(cabin){
                     if(l[7]==2)continue;
                     if(l[7]==1)beam*=sat((dir.y-.47f)*5.3f);
+                    if(cam[25]<0&&s.k==5&&(l[7]==1||board)){
+                        // The roof and the header occlude sources above
+                        // the sloping glass. Separate this from stop lights
+                        // that pass low over the scuttle during braking.
+                        float forward=p.y-time*cam[26]+(.36f+sat(1.08f-p.z))*dir.y/fmaxf(.19f,dir.z);
+                        float aperture=sat((forward-.16f)*2.75f);
+                        beam*=(board?.43f:.55f)*(.21f+.79f*aperture);
+                    }
                     if(cam[25]<0&&l[7]==0&&p.y<1.02f){
                         // The scuttle blocks light below the windscreen.
                         // A finite stop lamp subtends a wide angle at the
@@ -663,7 +678,7 @@ struct Stage {
                     spec=spec+s.c*power*gain;
                 }
                 if(l[7]==2&&s.k==6){
-                    power=power*(cam[25]<0?V{.73f,.72f,.62f}:V{2.55f,4.71f,5.21f});
+                    power=power*(cam[25]<0?V{1.55f,1.44f,1.17f}:V{2.55f,4.71f,5.21f});
                 }
                 // A short throw only illuminates small patches on the paint.
                 // Soften the near-field overlap of the two lamp cones and
@@ -711,8 +726,8 @@ struct Stage {
                 float open=sat(s.n.z*.73f+.22f);
                 float hood=sat((.42f-p.x)*14.f)*sat((p.y-time*cam[26]-.42f)*8.f);
                 light=light*V{1.13f,1.11f,1.071f}*(.91f+.95f*open)+V{.075f,.071f,.061f}*open;
-                light=light*(1.f-.37f*hood);
-                spec=spec*(.79f+1.01f*open)*(1.f-.39f*hood);
+                light=light*(1.f-.37f*hood+.62f*open*open);
+                spec=spec*(.79f+1.46f*open)*(1.f-.18f*hood);
                 // Narrow grazing lobe from the protective urethane skin,
                 // strongest where a panel rolls over a raised seam.
                 float rim=1-sat(-dot(s.n,ray));
@@ -780,7 +795,7 @@ struct Stage {
             // Resolve emissive LED modules only within the water film's
             // specular footprint. Light from the rest of the panel scatters.
             float y=dot(distant,V{.239f,.646f,.115f});
-            distant=blend(distant,splat(y),.61f)*(.082f+.30f*sat(1.55f-dir.z*4.75f));
+            distant=blend(distant,splat(y),.32f)*(.17f+.47f*sat(1.55f-dir.z*4.75f));
         }
         return blend(skyColor,distant,expf(-.006f*b.t))*film;
     }
@@ -828,16 +843,16 @@ struct Stage {
             // low spot. A crossfall moves its edge across the lane. Sample
             // the deck in metres so it stays put when the camera pitches.
             float station=y+.31f*x+.13f*coarse;
-            float broad=noise(.37f*x+.13f*weave,.27f*station);
+            float broad=noise(.29f*x+.19f*station+.13f*weave,.23f*station-.26f*x);
             float lip=noise(1.3f*x,.91f*station);
-            poolDepth=sat(.51f+1.65f*broad+.38f*lip+.16f*tar+.09f*gravel);
+            poolDepth=sat(.42f+.66f*broad+.25f*lip+.13f*tar+.08f*gravel);
             float runoff=noise(x*1.74f+.23f*weave,y*.15f);
             float refill=sat(.49f+.30f*coarse+.71f*runoff+.12f*noise(x*7.3f,y*.18f));
             // Old wheel paths from different axles overlap and refill.
             // Keep their edges ragged. Only the car in front cuts a fresh
             // continuous channel, using the timed axle history below.
             float intact=sat(.64f+.35f*noise(7.f*x,y*1.89f)+.24f*tar+.21f*rut);
-            tracks*=(.83f-.46f*refill)*(.39f+.61f*intact)*(1.f-.91f*poolDepth);
+            tracks*=(.59f-.26f*refill)*(.31f+.69f*intact)*(1.f-.68f*poolDepth);
         }
         float resurfaced=sat(20.f*(.58f-fabsf(x-1.04f-.011f*coarse)))*sat(4*(.38f+noise(1,.088f*y)));
         float apron=noise(2.93f*x,.31f*y);
@@ -866,7 +881,7 @@ struct Stage {
             float basin=noise(flow*1.73f+.12f*trough,y*.054f);
             float grade=noise(flow*.83f,y*.117f);
             float relief=.56f+.23f*basin+.13f*grade+.068f*trough+.029f*channel;
-            sheet=sat((relief+.15f*middle+.35f*gutter-.52f*tracks-.435f)*8.6f);
+            sheet=sat((relief+.047f*middle+.35f*gutter-.14f*tracks-.408f)*4.57f);
             head+=.054f+.057f*channel+.092f*bank+.33f*gutter-.033f*tracks+.018f*middle;
             // A submerged wheel path returns as much of the low-angle
             // skyline as its neighbours. A fresh tyre pass below still
@@ -934,8 +949,8 @@ struct Stage {
         float water=0,coat=0;
         if(cam[25]<0){
             float bed=.51f*tar+.26f*gravel+.28f*rut+.23f*apron;
-            float depth=.42f*sheet+.28f*poolDepth+.62f*wet-.52f*wake-.16f*tracks;
-            water=sat(3.6f*(depth-.54f-.42f*bed));
+            float depth=.42f*sheet+.28f*poolDepth+.62f*wet-.52f*wake-.05f*tracks;
+            water=sat(.46f+1.62f*(depth-.52f-.38f*bed));
             coat=water*sat(.43f+.76f*sheet-.21f*trough-.71f*ridge);
             rough=rough*(1.f-.56f*coat)+.012f*(1.f-water)*cam[24];
         }
@@ -971,8 +986,10 @@ struct Stage {
             float drift=x+.008f*tar+.025f*apron;
             float crest=noise(8.2f*drift,43.f*y+1.7f*coarse-4.6f*(cam[2]+time));
             float chop=(.27f+.75f*sat(.51f+.70f*trough+.4f*coarse));
-            float scale=1.f-.49f*coat;
-            n=unit(V{n.x*scale+.0027f*channel,n.y*scale+.023f*crest*chop,1.f});
+            float scale=1.f-.39f*coat;
+            float swash=noise(19.f*x+.47f*trough,y*5.f-.71f*(cam[2]+time));
+            n=unit(V{n.x*scale+.0027f*channel+.006f*swash,
+                     n.y*scale+.023f*crest*chop+.0047f*swash,1.f});
         }
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
@@ -1048,7 +1065,7 @@ struct Stage {
                 float along=angular+.087f+rough*2.24f;
                 float energy=1.f/(1.f+sq(u/across)+sq(v/along));
                 float integral=fres*sq(energy)/(.001f+across*along);
-                float spread=.11f+.52f*sat(1.86f-fall*9.1f);
+                float spread=.17f+.63f*sat(1.86f-fall*9.1f);
                 V broad=blend(flux,splat(dot(flux,V{.266f,.638f,.096f})),.51f);
                 glitter=glitter+broad*(integral*spread);
                 flux=flux*.94f;
@@ -1128,7 +1145,7 @@ struct Stage {
             // smoothing contrast where the lamps disappear in the ripples.
             float soft=sat(.56f+.27f*sheet+.23f*trough-.25f*tracks);
             glitter=glitter*(1.f+.82f*skim*soft);
-            float wash=(.043f+.36f*skim)*soft*sat(.23f+wet);
+            float wash=(.029f+.24f*skim)*soft*sat(.23f+wet);
             V broad=lambert*V{.42f,.45f,.40f};
             broad=V{broad.x/(1+broad.x),broad.y/(1+broad.y),broad.z/(1+broad.z)};
             mirror=blend(mirror,broad,wash*(1.f-.9f*coat));
@@ -1139,15 +1156,26 @@ struct Stage {
             float continuous=sat(.26f+.46f*wet+.24f*sheet-.21f*tracks);
             float scatter=sat(1.f-fill*.73f)*continuous*(1-.78f*wake)*(1-.87f*white);
             diffuse=diffuse*(1.f+.51f*scatter);
-            mirror=mirror+broad*(scatter*(.38f+.50f*grazing));
+            mirror=mirror+broad*(scatter*(.24f+.32f*grazing));
             fill+=scatter*sat(1.f-fill)*.62f;
             fill*=.67f+.50f*water;
             glitter=glitter*(.68f+.43f*water);
             diffuse=diffuse*(1.f-.28f*water);
-            mirror=mirror*V{1.013f,1.055f,.935f}*(1.f-.10f*farFilm*film)*(.76f+.38f*sat((distance-5.f)*.12f));
+            mirror=mirror*V{1.013f,1.055f,.935f}*(1.f-.05f*farFilm*film)*(1.22f+.32f*sat((distance-5.f)*.12f));
         }
-        V value=diffuse*lambert*(1-.65f*fres)+mirror*(fill*fres)+glitter*((.18f+.79f*wet)*(1-.51f*white)*texture*drainage);
-        value=value+V{.019f,.020f,.024f}*(backwash*texture);
+        V baseTerm=diffuse*lambert*(1-.65f*fres);
+        V reflectTerm=mirror*(fill*fres);
+        V glintTerm=glitter*((.18f+.79f*wet)*(1-.51f*white)*texture*drainage);
+        V bounce=V{.019f,.020f,.024f}*(backwash*texture);
+        V value=baseTerm+reflectTerm+glintTerm+bounce;
+        // Preview-only probes. Preserve street geometry and the camera response.
+        if(cam[16]!=0){
+            if(cam[16]==1)value=baseTerm+bounce;
+            if(cam[16]==2)value=reflectTerm;
+            if(cam[16]==3)value=glintTerm;
+            if(cam[16]==4)return V{sat(tracks),wet,sat(poolDepth)}*.32f;
+            if(cam[16]==5)return V{sat(wake),sat(ridge),sat(head)}*.32f;
+        }
         return value*(occlusion*joint*(1-.45f*seam-.73f*crack));
     }
     D V wheelSpray(V color,V eye,V dir,float limit,const float *obj,float jitter)const{
@@ -1370,7 +1398,7 @@ struct Stage {
         V base=blend(splat(coat),s.c,s.metal);
         V weight=blend(base,splat(.94f),fifth(1-ndv))*(1-.88f*s.rough);
         if(cam[25]<0&&s.k==18)
-            weight=blend(V{.184f,.248f,.282f},splat(.82f),fifth(1-ndv));
+            weight=blend(V{.258f,.325f,.344f},splat(.91f),fifth(1-ndv));
         if(s.rough<.41f||paint||glass){
             V r=refl(ray,s.n);
             float width=paint?.0026f+.20f*sq(fmaxf(0.f,s.rough-.11f)):.25f*sq(s.rough);
@@ -1542,7 +1570,8 @@ extern "C" __global__ void metropolis(float *out,const float *nodes,const float 
     float sx=wrap(.5f+.75487766f*sample+rx*.46f);
     float sy=wrap(.5f+.56984029f*sample+ry*.46f);
     float row=(y/(float)h-.5f)*(cam[25]<0?.52f:.32f);
-    float dt=cam[22]*(wrap(rand2(x,y)*.5f+.5f+sample*.61803399f)-.5f+row);
+    float dt=cam[22]*(wrap(rand2(x,y)*.5f+.5f+sample*.61803399f)-.5f)
+             +row*(cam[25]<0?.0075f:cam[22]);
     Stage stage{nodes,faces,materials,objects,atlas,lights,cam,dt};
     V eye=load(cam+3)+V{0,cam[26]*dt,0};
     V ray=unit(load(cam+12)*cam[15]+load(cam+6)*(x+sx-.5f*w)+load(cam+9)*(.5f*h-y-sy));

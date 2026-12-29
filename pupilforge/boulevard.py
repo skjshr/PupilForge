@@ -55,6 +55,13 @@ def camera_pose(t):
     pitch -= .012*bend+.051*settle
     roll -= .068*bend-.052*settle
     eye = (eye[0]-.043*bend,eye[1]-.028*bend,eye[2]-.044*bend)
+    # Finish unwinding from the mirror with the vanishing point slightly
+    # left of centre. Raise the eye before the cut-in, keeping the new
+    # sightline through the turn without stepping between camera poses.
+    yaw += .058*settle
+    pitch += .034*settle
+    roll -= .022*settle
+    eye = (eye[0]-.021*settle,eye[1]+.014*settle,eye[2]+.036*settle)
     # A short belt load, then a smaller rebound. The driver starts to
     # check the gap alongside the taxi, fixes on the brake lights and
     # finally ducks. Translation lags the turn of the head.

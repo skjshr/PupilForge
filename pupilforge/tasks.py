@@ -10,6 +10,8 @@ import tempfile
 from time import perf_counter
 import uuid
 
+from . import ROAD_PASSES
+
 NAMES = ("film", "sparkle", "reflection", "ev", "density", "road")
 VALUES = dict(type="object", additionalProperties=False, properties={
     name: dict(type="number", minimum=-2 if name=="ev" else 0, maximum=3) for name in NAMES
@@ -32,7 +34,9 @@ def schema(name, desc, values, required=(), **props):
 def available(writable,max_frame=24,*,city=False,switchable=False):
     values=CITY_VALUES if city else VALUES
     city_preview=dict(clay=dict(type="boolean",default=False,
-        description="Preview bare geometry at the same lens and pose. Hold it to compare with the lit view.")) if city else {}
+        description="Preview bare geometry at the same lens and pose. Hold it to compare with the lit view."),
+        road_pass=dict(type="string",enum=list(ROAD_PASSES),
+        description="Inspect a road layer with clear glass. In a wet worker set glass to clear. Incompatible with clay.")) if city else {}
     tools = [
         schema("preview", "Render ordered frames to an inline JPEG. Hold stores a baseline. Compare shows it above a matching new view. Crop uses full-resolution x,y,w,h.",
                values, frames=dict(type="array", minItems=1, maxItems=6,
@@ -186,7 +190,11 @@ def action(engine, name, args, directory=None):
         raise ValueError("Missing or null input")
     args=args.copy()
     if engine.glass_modes:
-        engine.set_glass(args.pop("glass",engine.default_glass),revision=args.pop("revision",None))
+        glass=args.pop("glass",engine.default_glass)
+        if "road_pass" in args:
+            # Reject invalid inspector requests before evicting a reviewed view.
+            engine._check_road_pass(args["road_pass"],args.get("clay",False),glass=="clear")
+        engine.set_glass(glass,revision=args.pop("revision",None))
     elif args.pop("revision",engine.revision)!=engine.revision:
         raise ValueError("Revision changed. Preview again.")
     if name=="preview":

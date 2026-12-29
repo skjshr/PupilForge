@@ -10,7 +10,7 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from . import CITY_FRAMES, CLEAR_CITY_MODES, city_frames, optics, scene, rain, sensor, scene_mode
+from . import CITY_FRAMES, CLEAR_CITY_MODES, ROAD_PASSES, city_frames, optics, scene, rain, sensor, scene_mode
 
 HERE=Path(__file__).parent
 DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
@@ -390,7 +390,23 @@ class Engine:
             return image[y:y+h,x:x+w].copy()
         return image
 
-    def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None,clay=False):
+    def _check_road_pass(self,road_pass,clay,clear):
+        if self.world is None or not clear:
+            raise ValueError('Road passes require a 3D city with clear glass')
+        if clay is not False:
+            raise ValueError('Choose either clay or a road pass')
+        if not isinstance(road_pass,str) or road_pass not in ROAD_PASSES:
+            raise ValueError('Expected road_pass to be one of: '+', '.join(ROAD_PASSES))
+
+    def _road_image(self,n,height,opt,road_pass):
+        # Inspector layers use the same camera and sensor as the lit scene.
+        # Keep them out of both the lighting cache and the full proof cache.
+        raw=self.world.render(n,height,road=opt['road'],lens=opt['lens'],road_pass=road_pass)
+        rgb,lights=sensor.atmos(*raw,wet=False)
+        return sensor.develop(rgb,lights,n,opt)
+
+    def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None,clay=False,
+                road_pass=None):
         start=perf_counter()
         if frames is None:
             # Sample the opening, then keep the same two moments in traffic.
@@ -403,6 +419,8 @@ class Engine:
             raise ValueError('Invalid preview options')
         if clay and self.world is None:
             raise ValueError('Clay preview requires a 3D city scene')
+        if road_pass is not None:
+            self._check_road_pass(road_pass,clay,self.clear_city)
         if crop is not None:
             if not isinstance(crop,list) or len(crop)!=4 or any(type(v)!=int for v in crop):
                 raise ValueError('Expected [x,y,width,height]')
@@ -417,13 +435,15 @@ class Engine:
         height=1920 if quality=='full' else 640
         panels=[]
         keep=[]
-        if quality=='full' and self.scene.startswith('city-') and not clay:
+        if quality=='full' and self.scene.startswith('city-') and not clay and road_pass is None:
             # Keep at most three poses from this sheet, 53.4 MiB each.
             keep=list(dict.fromkeys(frames))[:3]
             pose,proofs=self._prepare_proofs(keep,opt)
         for n in frames:
             if clay:
                 im=self.world.clay_image(n,height,lens=opt['lens'])
+            elif road_pass is not None:
+                im=self._road_image(n,height,opt,road_pass)
             elif n in keep:
                 panels.append(self._proof(n,opt,crop,pose,proofs))
                 continue
@@ -434,17 +454,21 @@ class Engine:
         info=dict(**self.info(),frames=frames,values=opt,quality=quality)
         if self.world is not None:
             info['clay']=clay
+            if road_pass is not None:
+                info['road_pass']=road_pass
         if compare:
             info['baseline']=self.anchor[2].copy()
             if self.world is not None:
                 info['baseline_clay']=self.anchor[3]
                 info['baseline_revision']=self.anchor[4]
                 info['baseline_scene']=self.anchor[5]
+                if self.anchor[6] is not None or road_pass is not None:
+                    info['baseline_road_pass']=self.anchor[6]
             rows.insert(0,self.anchor[1])
         proof=contact(rows)
         if keep:
             self._full_proof=proofs
         if hold:
-            self.anchor=(layout,panels,opt.copy(),clay,self.revision,self.scene)
+            self.anchor=(layout,panels,opt.copy(),clay,self.revision,self.scene,road_pass)
         info['ms']=round((perf_counter()-start)*1000,2)
         return info,proof

@@ -1798,3 +1798,124 @@ def build(m):
     for x in (-10.987,-9.838,-6.29,-5.472):
         hall.box(x,-.218,53.614,.274,.198,.432,black)
         hall.box(x,-.218,53.909,.179,.147,.196,mill)
+
+    # Looking up through the hotel windows, the first thing visible is the
+    # ceiling. The downlights sit in two recessed coffers, with the darker
+    # centre left free for the existing screen and the stair entrance.
+    lantern=m.mat((.51,.283,.109),.46,emit=(2.04,.672,.176))
+    paper=m.mat((.59,.44,.301),.68,emit=(.379,.197,.085))
+    def hanging_light(face,x,d,ceiling,drop,width,light):
+        face.box(x,d,ceiling-drop*.5,.024,.024,drop,black)
+        z=ceiling-drop
+        face.box(x,d,z-.048,width+.05,width+.05,.102,rosewood)
+        face.box(x,d,z-.227,width,width,.261,light)
+        face.box(x,d,z-.365,width+.021,width+.021,.031,brass)
+
+    for x,width in ((-3.041,4.877),(3.443,4.102)):
+        hotel.box(x,1.231,11.488,width,1.267,.115,rosewood)
+        hotel.box(x,1.793,11.398,width,.112,.096,copper)
+        hotel.box(x,1.667,11.413,width-.244,.122,.043,strip)
+    # A timber alcove cuts the first two sofa bays off from the lobby.
+    # The two art panels at the rear are lit by the same shaded wall wash.
+    hotel.box(-3.108,.611,10.32,4.871,.071,2.14,rosewood)
+    for x,art in ((-4.063,velvet),(-2.134,bronze)):
+        hotel.box(x,.685,10.612,1.297,.093,1.345,paper)
+        hotel.box(x,.738,10.599,.782,.031,.856,art)
+        hotel.box(x,.756,10.378,.823,.021,.102,brass)
+        hanging_light(hotel,x+.391,1.832,11.421,.427,.282,lantern)
+    for j in range(6):
+        hotel.box(-5.376+.084*j,2.169,10.168,.041,.135,2.37,bronze)
+    hotel.box(-4.175,2.067,9.685,1.339,.309,.088,brass)
+    hotel.box(-4.176,2.067,9.319,.511,.296,.648,dark)
+    hotel.box(-4.281,2.067,9.843,.252,.181,.222,milk)
+    # An arriving guest at the end of the reception counter. The receptionist
+    # is already modelled in the gallery, behind the existing desk return.
+    hotel.box(2.572,.664,10.329,2.218,.126,2.184,paper)
+    hotel.box(2.086,2.022,9.485,1.293,.361,1.003,rosewood)
+    hotel.box(2.086,2.036,10.021,1.338,.403,.097,brass)
+    hotel.box(2.086,2.211,9.947,1.212,.02,.034,strip)
+    hotel.box(1.789,1.947,10.207,.119,.149,.347,steel)
+    hotel.box(1.789,1.943,10.441,.532,.124,.328,black)
+    visitor(hotel,4.511,1.914,9.003,-1,velvet,1.609)
+    hanging_light(hotel,2.556,1.808,11.431,.282,.44,cream)
+    # The glazed bakery front has a half-drawn screen on its end bay.
+    hotel.box(-4.83,2.479,3.478,1.703,.234,.18,copper)
+    for j in range(6):
+        hotel.box(-4.83,2.494,3.341-.14*j,1.662,.109,.123,reed)
+    hotel.box(-4.83,2.507,2.523,1.679,.125,.079,bronze)
+    for x in (-3.032,-2.498,-1.128):
+        hotel.box(x,1.697,3.249,.342,.047,.394,velvet if x>-2.9 else cream)
+        hotel.box(x,1.735,3.126,.289,.029,.08,silk)
+
+    # The late bar wraps around the corner. Set the users of the counter
+    # in front of the backlit bottle rack and behind the brass sill. The
+    # end windows look past the service lift into a darker room.
+    return_bar=offset(crown,-5.461,-5.14,-pi/2)
+    for side,face in enumerate((crown,return_bar)):
+        x=-.34 if side==0 else .53
+        span=9.808 if side==0 else 8.764
+        face.box(x,.728,31.677,span,1.187,.21,bronze)
+        face.box(x,.749,34.397,span,1.252,.119,black)
+        face.box(x,1.389,34.388,span,.08,.118,brass)
+        face.box(x,1.221,34.303,span-.115,.122,.061,gold)
+        face.box(x,1.281,32.029,span,.105,.587,bronze)
+        face.box(x,1.247,32.516,span,.226,.114,rosewood)
+        face.box(x,1.392,32.503,span,.087,.052,strip)
+        for i in range(7):
+            face.box(x+span*(i/6-.5),1.311,33.071,.071,.119,2.536,brass)
+        for sign in (-1,1):
+            face.box(x+sign*(span*.5-.041),.695,33.038,.083,1.194,2.616,bronze)
+        for j in ((0,1,3,4) if not side else (2,3,5)):
+            u=x+span*((j+.5)/6-.5)
+            face.box(u,.347,33.047,span/6-.03,.074,2.347,paper if j!=3 else cream)
+            face.box(u,.448,33.748,span/6-.069,.152,.096,rosewood)
+            hanging_light(face,u+.071,.931,34.329,.249 if j!=3 else .464,.352,lantern)
+            if j not in (0,4):
+                continue
+            face.box(u,.484,33.113,1.224,.199,.068,rosewood)
+            for k in range(5):
+                a=u+(k-2)*.203
+                h=(.34,.241,.169,.311,.218)[k]
+                face.box(a,.499,33.147+h*.5,.106,.112,h,bottle if k%2 else bronze)
+                face.box(a,.499,33.19+h,.053,.054,.086,bottle)
+    visitor(crown,-3.387,.773,31.783,1,charcoal,1.78)
+    visitor(crown,-2.605,.758,31.783,-1,jacket,1.663)
+    visitor(return_bar,1.273,.814,31.783,1,charcoal,1.748)
+    # The opposite office is still working. A frosted return and a lowered
+    # steel blind interrupt the otherwise identical dark windows.
+    tower.box(-2.348,1.092,25.292,4.608,.102,2.52,stairlight)
+    tower.box(-2.348,1.226,25.247,4.626,.177,.148,steel)
+    for u in (-4.641,-3.107,-1.591,-.053):
+        tower.box(u,1.194,25.314,.116,.219,2.732,bronze)
+    for j in range(7):
+        tower.box(-3.854,1.278,26.443-j*.18,1.396,.119,.146,mill)
+    tower.box(-1.592,1.304,24.593,2.971,.315,.523,black)
+    for u in (-2.549,-.577):
+        tower.box(u,1.209,25.097,.107,.064,.484,steel)
+        tower.box(u,1.214,25.439,.734,.137,.439,dark)
+
+    # Last glimpse under the whisky sign. Move the loading bay away from
+    # the same luminous blank wall as the bar. The open industrial rack
+    # and cartons are clear of the worker's path and dolly handles.
+    bar.box(-1.444,.813,2.211,2.654,.063,2.508,steel)
+    for i in range(7):
+        bar.box(-1.44,.859,1.436+i*.256,2.689,.062,.166,mill)
+    bar.box(-4.211,1.47,3.323,3.21,.246,.168,steel)
+    bar.box(-4.211,1.461,3.22,2.996,.217,.063,white)
+    for u in (-5.742,-4.776):
+        bar.box(u,1.613,2.122,.057,.069,2.438,bottle)
+    for j in range(4):
+        bar.box(-5.259,1.251,1.461+.559*j,1.046,.699,.077,jacket)
+    for i,(x,j) in enumerate(((-5.471,0),(-5.043,0),(-5.061,1),(-5.367,2))):
+        bar.box(x,1.174,1.665+.559*j,.386,.386,.33,milk if i==2 else carton)
+        bar.box(x,1.375,1.664+.559*j,.058,.02,.331,packing)
+    bar.box(-2.224,1.558,3.186,.693,.136,.254,mint)
+    # A valance above the delivery door is tucked between the two service
+    # piers. Its end panels are rolled back, exposing the pale lining.
+    for j in range(4):
+        u=-4.515+j*1.217
+        mat=velvet if j!=2 else garnet
+        m.quad(bar.at(u-.609,1.26,4.19),bar.at(u+.609,1.26,4.19),
+               bar.at(u+.609,2.311,3.679),bar.at(u-.609,2.311,3.679),mat)
+        bar.box(u,2.327,3.574,1.208,.05,.212,mat)
+        bar.box(u,2.334,3.489,1.208,.061,.033,cream)

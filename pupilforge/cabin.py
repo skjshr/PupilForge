@@ -161,11 +161,11 @@ def _upholstery(m, paths, finishes):
 
 def _upper_pad(m, pad, hide, padded, graphite, blackout):
     """A rolled crash pad, windscreen demister and outboard quarter-glass vent."""
-    edge = m.mat((.024,.023,.022),.4,.08)
-    louvre = m.mat((.007,.008,.009),.62,.04)
-    base = m.mat((.005,.005,.006),.59)
-    seal = m.mat((.011,.012,.014),.385,.04)
-    deck = m.mat((.034,.031,.029),.499,kind=5)
+    edge = m.mat((.034,.033,.031),.386,.08)
+    louvre = m.mat((.016,.017,.018),.55,.04)
+    base = m.mat((.008,.008,.009),.59)
+    seal = m.mat((.016,.016,.017),.385,.04)
+    deck = m.mat((.048,.045,.041),.496,kind=5)
     # More stations only at the transition into the instrument binnacle.
     profile = ((.58,.7),(.60,.82),(.616,.858),(.63,.867),(.66,.878),
                (.684,.884),(.71,.889),(.736,.893),(.76,.896),(.782,.898),
@@ -176,21 +176,28 @@ def _upper_pad(m, pad, hide, padded, graphite, blackout):
                (.951,.906),(.963,.876),(.994,.819),(1.057,.754),(1.108,.719))
     finishes = ([hide]*4+[deck]*11+[edge,base,blackout,blackout,base,
                 base,base,base,base,blackout,seal,seal,seal,seal,graphite]+[base]*4)
-    xs = sorted({i*.0125 for i in range(-90,49)} |
-                {_CENTER+s*(.194+i*.004) for s in (-1,1) for i in range(22)})
+    # Use half-millimetre stations so coincident pad and shoulder samples
+    # share a tangent rather than creating a strip of zero-width quads.
+    stations = {25*i for i in range(-90,49)} | {
+        round(2000*_CENTER)+s*(388+i*8) for s in (-1,1) for i in range(22)}
+    xs = (i*.0005 for i in sorted(stations))
     _upholstery(m,([pad(x,y,z) for y,z in profile] for x in xs),finishes)
 
-    # Two narrow banks of blades below the rolled edge. The darker plenum
-    # and the seal at its rear form a continuous arc under the windscreen.
+    # The upper lips just clear the partly occluded floor of the plenum.
+    # Keep the rear return inside the slot as it narrows at the A pillar.
     for x0,x1 in ((-1.014,-.293),(-.262,.389)):
         steps=round((x1-x0)/.018)
         for i in range(steps):
             a=x0+(x1-x0)*i/steps
             b=x0+(x1-x0)*(i+1)/steps
-            m.quad(pad(a,.835,.853),pad(a+.006,.905,.869),
-                   pad(a+.006,.905,.890),pad(a,.835,.882),louvre)
-            m.quad(pad(a,.879,.889),pad(b,.879,.889),
-                   pad(b,.882,.889),pad(a,.882,.889),louvre)
+            m.quad(pad(a,.841,.851),pad(a+.006,.902,.870),
+                   pad(a+.006,.902,.899),pad(a,.841,.889),louvre)
+            m.quad(pad(a,.841,.889),pad(a+.006,.902,.899),
+                   pad(a+.0074,.902,.899),pad(a+.0014,.841,.889),edge)
+            m.quad(pad(a,.870,.894),pad(b,.870,.894),
+                   pad(b,.873,.894),pad(a,.873,.894),louvre)
+            m.quad(pad(a,.873,.894),pad(b,.873,.894),
+                   pad(b,.874,.891),pad(a,.874,.891),base)
 
     # The side outlet is moulded into the same crown, so its frame and
     # blades follow the pad without intersecting the neighbouring A pillar.
@@ -217,9 +224,14 @@ def _upper_pad(m, pad, hide, padded, graphite, blackout):
 
 
 def build(m, moving=False, *, boulevard=False):
-    hide = m.mat((.026, .027, .029), .67, kind=5)
-    padded = m.mat((.014, .016, .019), .56, kind=5)
-    rim = m.mat((.021, .022, .024), .42, kind=5)
+    if boulevard:
+        hide = m.mat((.034,.033,.032),.635,kind=5)
+        padded = m.mat((.020,.021,.022),.53,kind=5)
+        rim = m.mat((.026,.025,.025),.448,kind=5)
+    else:
+        hide = m.mat((.026, .027, .029), .67, kind=5)
+        padded = m.mat((.014, .016, .019), .56, kind=5)
+        rim = m.mat((.021, .022, .024), .42, kind=5)
     thread = m.mat((.085, .074, .065), .81)
     graphite = m.mat((.021, .024, .028), .38, .23)
     blackout = m.mat((.003, .004, .005), .87)
@@ -339,11 +351,14 @@ def build(m, moving=False, *, boulevard=False):
             # Short, broad instrument hood with a shallow downturn. A low
             # trailing edge keeps the full plenum visible across the dash.
             u=x/.998 if x>0 else x/1.012
-            drop=.009*u*u+.053*u**4+.106*u**8
+            drop=.022*u*u+.046*u**4+.100*u**8
             t=depth
             reveal=.015*max(0.,1-(u/.58)**2)**2
             y=.572+.234*t+(.050*u*u+reveal)*(1-t)
-            z=.997-.038*t-.074*t*t-drop*(1-.80*t)
+            # The foam-backed skin rolls away from the driver before
+            # falling back into the pad. Preserve both ends at the crown.
+            crown=.040*t*(1-t)**2*(1-u*u)
+            z=.997-.038*t-.074*t*t+crown-drop*(1-.80*t)
             return offset+x*(.251+.066*t),y,z
         # Asymmetric brow, wrapped lip and the narrowing return at the windscreen.
         u = x/(1.01 if x < 0 else .99)
@@ -372,9 +387,9 @@ def build(m, moving=False, *, boulevard=False):
 
     brow = [blackout,graphite,piano,satin,piano]+[padded]*17
     if boulevard:
-        top=m.mat((.032,.029,.027),.51,kind=5)
-        lip_finish=m.mat((.045,.048,.051),.305,.26)
-        brow=[blackout,blackout,piano,lip_finish,graphite]+[padded]*5+[top]*18
+        top=m.mat((.044,.041,.038),.47,kind=5)
+        lip_finish=m.mat((.058,.060,.063),.315,.26)
+        brow=[blackout,blackout,piano,lip_finish,graphite]+[padded]*3+[hide]*2+[top]*18
         _upholstery(m,(hood_section(i/64) for i in range(-64,65)),brow)
     else:
         sweep((hood_section(i/36) for i in range(-36,37)),brow)
