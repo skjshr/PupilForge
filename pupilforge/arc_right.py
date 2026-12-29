@@ -520,8 +520,13 @@ def build(m):
             cornice(face,w,1.325,z,ochre,strip if j==1 else gold)
             face.box(0,.963,z+.391,w,.267,.335,tinted)
             if j!=1:
+                # Independent circuits. The maintenance floor above the
+                # offices has one inspection light on the alley return.
                 for i in range(6):
-                    face.box((i-2.5)*w/6,1.051,z+2.754,.566,.151,.084,lamp)
+                    active=(i in ((1,2,4) if face is tower else (1,4))
+                            if j==0 else face is western and i==2)
+                    face.box((i-2.5)*w/6,1.051,z+2.754,.566,.151,.084,
+                             lamp if active else dark)
         cornice(face,w,1.466,30.327,bronze,cream)
         face.box(0,.34,30.76,w,.723,.582,dark)
         face.box(0,.692,30.983,w+.218,.171,.077,rim)
@@ -541,7 +546,7 @@ def build(m):
         for j in range(5):
             z=17.16+FLOOR*j
             corner.box(0,.059,z,span+.085,.286,.289,ochre)
-            corner.box(0,.152,z-.164,span+.077,.092,.042,gold)
+            corner.box(0,.152,z-.164,span+.077,.092,.042,gold if j in (0,2,4) else rim)
             corner.box(0,.125,z+.363,span+.059,.069,.368,tinted)
     # A penthouse restaurant above the service deck. The sign is offset
     # towards the bend to clear the nearer white board in the first shot.
@@ -640,14 +645,19 @@ def build(m):
         unit_glass(hotel,u,.832,6.934,1.509,2.654,
                    showroom if j in (0,1,4,5,6) else tinted)
         hotel.box(u,.989,5.801,1.512,.381,.294,ochre)
-        hotel.box(u,1.163,7.98,1.508,.267,.086,strip)
+        hotel.box(u,1.163,7.98,1.508,.267,.086,strip if j in (1,2,5) else bronze)
         if j<3:
             unit_glass(hotel,u,.872,14.039,1.509,2.383,office)
             for t in range(4):
                 hotel.box(u-.56+t*.365,.972,14.039,.057,.211,2.448,brass)
     cornice(hotel,12.743,1.288,8.289,bronze,gold)
-    display(hotel,3.491,1.142,6.555,25,u=-3.453,out=1.441)
-    hotel.box(-3.452,.983,6.556,3.52,.298,1.152,dark)
+    # Leave the hotel name on the upper sign alone. A small tea room faces
+    # the greenery below, with a glazed return and a deep wooden sill.
+    hotel.box(-3.453,1.159,7.041,4.196,.23,1.892,bronze)
+    hotel.panel(-3.453,1.293,7.024,4.032,1.77,ochre)
+    hotel.box(-3.453,1.727,7.956,4.257,1.313,.113,bronze)
+    hotel.box(-3.452,1.729,5.694,4.257,1.313,.164,dark)
+    hotel.box(-5.545,1.769,6.87,.121,1.231,2.216,brass)
     for i in range(3):
         x=1.738*i+.627
         left,right=x-.859,x+.859
@@ -1170,14 +1180,14 @@ def build(m):
     hotel.box(-2.97,1.511,2.432,5.807,.142,3.713,rosewood)
     hotel.box(-2.917,1.926,3.889,5.966,1.381,.351,bottle)
     hotel.box(-2.917,2.627,3.812,5.978,.064,.081,lamp)
-    for x in (-4.672,-2.79,-.988):
-        hotel.box(x,1.624,2.293,1.672,.086,2.414,alabaster)
+    for x,backing in ((-4.672,silk),(-2.79,alabaster),(-.988,rosewood)):
+        hotel.box(x,1.624,2.293,1.672,.086,2.414,backing)
         hotel.box(x-.873,2.469,2.243,.089,.119,3.361,copper)
         hotel.box(x,2.241,1.192,1.719,.752,1.11,terrazzo)
         for i in range(3):
             z=1.738+.29*i
             hotel.box(x,2.241,z,1.747,.731,.058,brass)
-            hotel.box(x,2.491,z-.054,1.617,.116,.058,strip)
+            hotel.box(x,2.491,z-.054,1.617,.116,.058,strip if x==-2.79 or i==1 else brass)
             for j in range(4):
                 if decor.random()<.34:
                     continue
@@ -1919,3 +1929,144 @@ def build(m):
                bar.at(u+.609,2.311,3.679),bar.at(u-.609,2.311,3.679),mat)
         bar.box(u,2.327,3.574,1.208,.05,.212,mat)
         bar.box(u,2.334,3.489,1.208,.061,.033,cream)
+
+    # Three separate tenants under the bank. The tea room's last two
+    # customers sit just behind the pane. Leave the right end unoccupied.
+    def seated(f,x,d,z,turn,coat):
+        f.box(x,d,z+.455,.464,.462,.131,rosewood)
+        f.box(x-.197*turn,d,z+.779,.094,.47,.634,bronze)
+        for s in (-1,1):
+            f.box(x+.167*s,d,z+.214,.046,.374,.432,steel)
+            m.tube(f.at(x,d+.146*s,z+1.016),f.at(x+.281*turn,d+.17*s,z+.792),
+                   .063,coat,5)
+        m.ball(f.at(x,d,z+.818),(.163,.197,.348),coat,7,4)
+        m.ball(f.at(x+.079*turn,d,z+1.216),(.117,.109,.153),charcoal,7,4)
+    hotel.box(-4.157,1.317,6.997,2.322,.077,1.747,paper)
+    hotel.box(-4.167,1.81,6.521,.809,.613,.098,rosewood)
+    hotel.box(-4.167,1.81,6.132,.114,.359,.699,brass)
+    seated(hotel,-4.818,1.834,5.777,1,charcoal)
+    seated(hotel,-3.514,1.831,5.777,-1,garnet)
+    for x in (-4.371,-3.952):
+        hotel.box(x,1.827,6.646,.129,.128,.144,cream)
+    hanging_light(hotel,-4.114,1.977,7.89,.272,.317,lantern)
+    hotel.box(-4.083,2.31,6.006,2.973,.148,.497,tinted)
+    hotel.box(-4.083,2.316,6.281,2.973,.181,.063,brass)
+    for x in (-5.521,-2.902,-1.39):
+        hotel.box(x,2.266,6.812,.11,.235,2.222,bronze)
+    # Dressed linen drapes over the vacant booth. The corner drape has
+    # been pulled to the right so it clears the two patrons.
+    for i in range(12):
+        x=-2.899+.12*i
+        hotel.box(x,2.125+.044*(i%2),7.197,.131,.077,1.453,silk if i%2 else linen)
+    hotel.box(1.861,1.116,6.883,2.711,.116,1.975,tinted)
+    for i in range(5):
+        hotel.box(2.475,1.241,7.862-.143*i,1.379,.133,.104,mill)
+
+    # On the pavement the bakery is closing up. The last shelves hold
+    # uneven stacks of cartons and the cashier stands in the door recess.
+    hotel.box(-.974,2.387,3.557,1.688,.254,.241,mill)
+    for i in range(6):
+        hotel.box(-.974,2.517,3.385-i*.112,1.68,.134,.089,steel)
+    for j,n in enumerate((2,1,3)):
+        for i in range(n):
+            hotel.box(-1.539+j*.51,2.354,2.452+i*.168,.419,.334,.16,
+                      carton if j!=1 else packing)
+    hotel.box(-2.728,2.212,3.633,1.582,.558,.124,rosewood)
+    hanging_light(hotel,-3.211,2.219,3.564,.221,.249,lantern)
+    hotel.box(-2.362,1.735,3.036,.58,.077,.781,bottle)
+    for i,width in enumerate((.309,.412,.419,.299)):
+        hotel.box(-2.382,1.777,3.217-.107*i,width,.026,.034,milk)
+    # The near jamb slides past the attendant, revealing the darker hall.
+    hotel.box(1.684,1.729,.581,3.407,1.953,.143,stone)
+    hotel.box(1.716,1.584,2.42,3.44,.24,3.523,charcoal)
+    hotel.box(1.207,1.74,2.161,1.963,.093,2.896,paper)
+    hotel.box(1.207,1.78,3.45,1.921,.228,.249,bronze)
+    for x in (.102,2.286,3.431):
+        hotel.box(x,2.425,2.404,.091,.158,3.559,brass)
+    for x in (1.93,2.976):
+        hotel.box(x,2.397,2.061,.98,.086,2.804,tinted)
+        hotel.box(x-.463,2.448,2.113,.054,.052,2.863,rim)
+        hotel.box(x-.244,2.505,1.891,.057,.093,.797,brass)
+    hotel.box(1.73,2.216,4.045,3.411,.818,.264,rosewood)
+    hotel.box(.812,2.244,3.882,.827,.249,.072,strip)
+    visitor(hotel,.667,2.096,.659,1,bottle,1.769)
+    hotel.box(1.019,2.19,1.476,.316,.234,.464,carton)
+    # Old track brackets retain a mineral stain below the projecting sill.
+    for x in (-4.88,-2.16,.164,2.537):
+        angle(hotel,(x,1.313,5.121),(x,2.417,5.56),.095,mill)
+        for j in range(3):
+            u=x+.083*j
+            m.quad(hotel.at(u,1.46,5.58),hotel.at(u+.054,1.46,5.58),
+                   hotel.at(u+.043,1.46,5.318+.066*j),hotel.at(u+.022,1.46,5.223+.06*j),runoff)
+    hotel.box(-2.727,1.34,5.301,5.753,.218,.569,plaster)
+    hotel.box(-2.737,1.514,5.557,5.816,.391,.082,zinc)
+
+    # String instruments in the narrow return below the restaurant. This
+    # section becomes visible only after passing the projecting shop sign.
+    music=offset(hotel,-6.356,-6.91,-pi/2)
+    music.box(1.562,.682,6.528,6.644,.349,3.472,bottle)
+    music.box(2.179,.915,6.662,5.133,.116,2.741,silk)
+    music.box(1.535,1.276,8.071,6.753,1.237,.229,bronze)
+    music.box(1.541,1.317,5.386,6.746,1.195,.913,rosewood)
+    music.box(1.547,1.469,5.868,6.784,.986,.127,brass)
+    music.box(2.294,1.636,7.932,4.426,.104,.092,strip)
+    for x in (-1.803,-.333,2.742,4.85):
+        music.box(x,1.823,6.735,.086,.097,2.768,bronze)
+    # Pegboard, felt supports and staggered acoustic bodies.
+    music.box(1.172,1.087,7.444,2.894,.199,.166,rosewood)
+    for i,(x,finish) in enumerate(((.184,brass),(.779,fired),(1.504,velvet),(2.252,rosewood))):
+        z=6.241+.163*(i%2)
+        music.box(x,1.211,z+.936,.085,.126,1.166,black)
+        music.box(x,1.235,z+1.429,.164,.186,.174,finish)
+        for dz,width in ((.194,.24),(.489,.17)):
+            m.ball(music.at(x,1.36,z+dz),(.123,width,.229),finish,8,5)
+        m.ball(music.at(x,1.486,z+.384),(.027,.082,.085),black,7,4)
+        music.box(x,1.554,z+.216,.19,.039,.053,cream)
+        music.box(x+.157,1.702,6.027,.179,.077,.116,milk)
+    for j in range(9):
+        music.box(3.815,1.721,7.894-.143*j,1.906,.128,.126,mill)
+    music.box(3.811,1.771,6.663,1.941,.149,.088,zinc)
+    # Repaired vent over a closed bay. A single conduit trails behind the
+    # vertical blade. Let the other bays stay quiet in the reflections.
+    stained_return(music,-1.083,1.158,6.693,1.184,2.491)
+    music.box(-1.057,1.394,6.924,1.111,.489,.91,zinc)
+    for j in range(7):
+        music.box(-1.055,1.647,6.61+.102*j,.861,.086,.061,dark)
+    service_loop(music,(-1.617,1.358,6.868),(-1.949,.843,7.456),.569)
+    for x,h in ((-1.798,1.78),(-.299,.683),(1.211,1.12),(2.708,2.18)):
+        music.box(x,1.045,15.265-h*.5,1.429,.139,h,bronze if x>1.3 else tinted)
+        music.box(x,1.147,15.269-h,1.447,.15,.058,brass)
+
+    # On the neighbouring tower the former line of matching spotlights
+    # gives way to one service ledge, shuttered on the side facing the bar.
+    tower.box(-2.387,1.425,27.365,5.255,1.281,.234,zinc)
+    tower.box(-2.386,2.086,27.421,5.317,.116,.219,mill)
+    for u in (-4.187,-2.609):
+        tower.box(u,1.452,28.062,1.416,.663,1.212,stone)
+        tower.box(u,1.803,28.115,1.149,.074,.94,black)
+        for i in range(8):
+            tower.box(u,1.866,27.695+i*.111,1.19,.136,.058,zinc)
+        tower.box(u,1.523,28.732,1.427,.759,.106,plaster)
+    for x in (-1.646,-1.41):
+        m.tube(tower.at(x,1.521,27.508),tower.at(x,1.521,30.114),.078,mill,6)
+    for i in range(5):
+        tower.box(-4.948+1.29*i,2.059,27.96,.062,.077,1.121,zinc)
+    for z in (27.824,28.479):
+        tower.box(-2.382,2.088,z,5.257,.086,.059,steel)
+    # A much dimmer office behind the lower part of the stair window.
+    # Blackout blinds cut across just the two centre bays.
+    for x,h in ((-2.344,1.498),(-.821,.709)):
+        tower.box(x,1.409,26.554-h*.5,1.392,.089,h,steel)
+        tower.box(x,1.466,26.552-h,1.405,.046,.068,zinc)
+    tower.box(-1.546,1.47,24.347,3.093,.813,.165,bronze)
+    tower.box(-1.54,1.835,24.964,3.131,.094,1.069,tinted)
+    tower.box(-1.54,1.86,25.519,3.159,.13,.081,brass)
+    for x in (-4.572,-2.558,-1.211,.41,2.349):
+        western.box(x,1.141,28.673,.216,.639,2.833,bronze)
+    western.box(-3.526,1.267,28.594,1.808,.216,2.775,dark)
+    for j in range(10):
+        western.box(-3.527,1.412,28.691+.128*j,1.824,.178,.084,mill)
+    western.box(.738,1.232,22.314,4.19,.253,2.214,rosewood)
+    western.box(.147,1.412,22.032,2.722,.157,1.688,paper)
+    western.box(.147,1.589,21.483,2.943,.699,.893,bronze)
+    hanging_light(western,.24,1.654,23.433,.391,.427,lantern)

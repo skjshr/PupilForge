@@ -74,10 +74,15 @@ def camera_pose(t):
     dip = _ease(t,3.92,4.37)
     yaw += -.116*check+.018*shoulder-.067*recoil
     roll += .036*load-.048*shoulder+.102*recoil+.041*dip
-    pitch -= .048*load+.022*check+.084*recoil+.069*dip
-    eye = (eye[0]-.032*shoulder+.061*recoil,
-           eye[1]+.051*load+.019*shoulder+.042*recoil,
-           eye[2]-.031*load+.008*shoulder-.052*recoil-.047*dip)
+    # The belt arrests the initial lunge. As the taxi closes the gap
+    # the driver recoils against the seat, keeping the lamps in view
+    # while the right hand takes up the steering correction.
+    rebound = _ease(t,2.75,3.64)-.32*_ease(t,3.81,4.36)
+    tuck = _ease(t,3.24,3.81)-_ease(t,3.87,4.23)
+    pitch -= .062*load+.022*check+.084*recoil+.069*dip+.039*tuck
+    eye = (eye[0]-.032*shoulder+.061*recoil+.025*rebound,
+           eye[1]+.051*load+.019*shoulder+.042*recoil-.103*rebound,
+           eye[2]-.031*load+.008*shoulder-.052*recoil-.047*dip-.019*rebound)
     return eye, yaw, pitch, roll
 
 

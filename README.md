@@ -4,13 +4,13 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 ## Night boulevard · the cut-in
 
-![A sedan overtaking on a wet bend, from the same driver's eye point with clay shading, clear glass and moving rain](docs/boulevard.jpg)
+![A hand steering toward a braking sedan on a wet bend, from the same driver's eye point with clay shading, clear glass and moving rain](docs/boulevard.jpg)
 
 Look right into the convex door mirror. The car in the reflection passes you, signals left and crosses into your lane. Look for the amber blink in the water, then follow the queue braking under the flyover. The camera, traffic and buildings are 3D. The road is an analytic surface. Both city scenes work without the sample dashcam file.
 
-[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.19.0/City20-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.19.0/City20-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.19.0/City20-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city20)
+[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/City21-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/City21-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/City21-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city21)
 
-Compare the overtake with [City19](https://github.com/skjshr/PupilForge/releases/tag/v0.18.0) at 4.0 seconds. The driver's head now follows the changing angle of the sedan. At 5.0 seconds, watch the tail lights break up in the water behind the tyres.
+Compare the final second with [City20](https://github.com/skjshr/PupilForge/releases/tag/v0.19.0). Watch the driver's grip move against the speedometer as the taxi cuts off an escape. Earlier, at 3.5 seconds, look through the sedan's side glass and into the hotel across the guard rail.
 
 [Check motion](docs/agents.md#check-motion) in a single 12-frame preview. [Change four materials](docs/agents.md#adjust-boulevard-materials) in a running worker without recompiling. [Isolate road reflections](docs/agents.md#inspect-the-road) in a preview with clear glass. With a HIP worker you can [switch between clear and wet glass](docs/agents.md#switch-windshields) without loading the city twice. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
 

@@ -25,6 +25,7 @@ _STROKES = {
 
 
 _CENTER = .014
+STEERING_CENTER = (_CENTER-.005, .393, .838)
 
 
 def _cluster(m, boulevard=False):
@@ -223,7 +224,7 @@ def _upper_pad(m, pad, hide, padded, graphite, blackout):
                vent(u+.004,.018,.0027),vent(u+.001,.018,.0023),graphite)
 
 
-def build(m, moving=False, *, boulevard=False):
+def _leather(m, boulevard):
     if boulevard:
         hide = m.mat((.034,.033,.032),.635,kind=5)
         padded = m.mat((.020,.021,.022),.53,kind=5)
@@ -233,6 +234,11 @@ def build(m, moving=False, *, boulevard=False):
         padded = m.mat((.014, .016, .019), .56, kind=5)
         rim = m.mat((.021, .022, .024), .42, kind=5)
     thread = m.mat((.085, .074, .065), .81)
+    return hide,padded,rim,thread
+
+
+def build(m, moving=False, *, boulevard=False):
+    hide,padded,rim,thread = _leather(m,boulevard)
     graphite = m.mat((.021, .024, .028), .38, .23)
     blackout = m.mat((.003, .004, .005), .87)
     piano = m.mat((.011, .013, .016), .1, kind=4)
@@ -512,12 +518,31 @@ def build(m, moving=False, *, boulevard=False):
         m.box((x,.595+inset,.856),(.038,.012,.011),piano)
         m.box((x,.588+inset,.856),(.035,.002,.002),nickel)
 
-    # Cast steering wheel core, a tapered leather crown and fine seams.
+    if boulevard:
+        # The fixed column ends inside the rotating horn pad. Its axis
+        # points away from the driver and down towards the firewall.
+        center=np.asarray(STEERING_CENTER)
+        axis=np.array((0,.954,-.30))
+        m.tube(center+.035*axis,center+.224*axis,.052,graphite,32)
+        m.tube(center+.017*axis,center+.057*axis,.046,blackout,32)
+        if moving:
+            return  # The steering assembly is instanced in Motorway.setup.
+    _wheel(m,STEERING_CENTER,boulevard,hide,padded,rim,thread)
+
+
+def steering(m):
+    """Wheel, grip and sleeve in the inclined column's pivot frame."""
+    _wheel(m,(0.,0.,0.),True,*_leather(m,True))
+
+
+def _wheel(m,center,boulevard,hide,padded,rim,thread):
+    x,y,z=center
+
     def wheel(a, b, radius=.0188):
         ca, sa = cos(a), sin(a)
         r=.178+radius*cos(b)
         h=.91*radius*sin(b)
-        return offset-.005+r*sa, .393+.30*r*ca-.954*h, .838+.954*r*ca+.30*h
+        return x+r*sa, y+.30*r*ca-.954*h, z+.954*r*ca+.30*h
 
     def surface(a, b):
         cb, sb = cos(b), sin(b)/.91
@@ -525,8 +550,10 @@ def build(m, moving=False, *, boulevard=False):
         return (sin(a)*cb/k, (.30*cos(a)*cb-.954*sb)/k,
                 (.954*cos(a)*cb+.30*sb)/k)
 
-    # Only the top 200 degrees can enter the driver camera's frustum.
-    for i in range(-50,50):
+    # The mirror check catches the right spoke and the seam below it.
+    # Keep the cropped rim for the fixed forward view on the expressway.
+    span=90 if boulevard else 50
+    for i in range(-span,span):
         a,b=radians(2*i),radians(2*i+2)
         for j in range(22):
             lo,hi=2*pi*j/22,2*pi*(j+1)/22
@@ -536,45 +563,83 @@ def build(m, moving=False, *, boulevard=False):
         for seam in (1.55,1.78):
             m.quad(wheel(a,seam,.01895),wheel(b,seam,.01895),
                    wheel(b,seam+.052,.01895),wheel(a,seam+.052,.01895),padded)
-    for i in range(-73,74):
+    for i in (range(-149,150) if boulevard else range(-73,74)):
         a=i*.021
         for start,end in ((1.54,1.69),(1.68,1.81)):
             m.quad(wheel(a,start,.0191),wheel(a+.004,start,.0191),
                    wheel(a+.012,end,.0191),wheel(a+.008,end,.0191),thread)
 
     if boulevard:
+        _wheel_core(m,center,padded,hide)
         _driver_grip(m, wheel)
 
 
+def _wheel_core(m,center,padded,hide):
+    """Three swept spokes and a rounded, recessed airbag housing."""
+    x,y,z=center
+    trim=m.mat((.101,.106,.111),.37,.65)
+
+    def local(u,v,d):
+        return x+u,y+.30*v-.954*d,z+.954*v+.30*d
+
+    # Radius, half width across the spoke, depth and half thickness.
+    for a in (radians(-95),radians(95),pi):
+        prev=None
+        for r,w,d,h in ((.042,.039,-.015,.021),(.079,.034,-.014,.019),
+                        (.113,.026,-.010,.015),(.144,.022,-.006,.013),
+                        (.158,.024,-.004,.013),(.174,.03,-.003,.014)):
+            row=[]
+            for i in range(16):
+                b=i*pi/8
+                side=w*cos(b)*(1+.36*sin(b)**2)
+                depth=d+h*sin(b)*(1+.36*cos(b)**2)
+                row.append(local(r*sin(a)+side*cos(a),r*cos(a)-side*sin(a),depth))
+            if prev:
+                for i in range(16):
+                    m.quad(prev[i-1],prev[i],row[i],row[i-1],trim if i in (2,7) else hide)
+            prev=row
+
+    profile=((.030,-.041),(.065,-.035),(.078,-.016),(.079,.004),
+             (.075,.012),(.069,.016),(.053,.019))
+    prev=None
+    for i in range(49):
+        b=2*pi*i/48
+        row=[local(r*cos(b),.86*r*sin(b),d) for r,d in profile]
+        if prev:
+            for j in range(1,len(row)):
+                m.quad(prev[j-1],prev[j],row[j],row[j-1],padded)
+            m.tri(prev[-1],row[-1],local(0,0,.021),padded)
+        prev=row
+
+
 def _driver_grip(m, wheel):
-    """Right hand just above 1:30, with light left lock for the boulevard."""
+    """The driver's neutral grip moves with the rim and its stitching."""
     # Stations in mm: outward from rim, along rim towards little finger,
     # towards driver, half width, half thickness, section roll in degrees.
     # Transport the entire grip around the actual leather, including the
     # inside of the curled fingers. The wrist leaves the rim on a tangent.
-    angle = radians(46)
-    palm = m.mat((.289,.148,.092),.57)
-    skin = m.mat((.251,.120,.077),.55)
-    joint = m.mat((.232,.094,.061),.59)
-    fold = m.mat((.192,.081,.053),.60)
+    angle = radians(48)
+    palm = m.mat((.293,.158,.106),.57,kind=40)
+    skin = m.mat((.251,.125,.081),.55,kind=40)
+    joint = m.mat((.262,.106,.073),.53,kind=40)
+    fold = m.mat((.202,.087,.061),.62,kind=40)
+    vein = m.mat((.226,.121,.086),.56,kind=40)
+    web = m.mat((.232,.110,.074),.59,kind=40)
     cuff = m.mat((.016,.019,.022),.74)
     twill = m.mat((.029,.034,.041),.71)
     welt = m.mat((.025,.027,.030),.65)
 
-    def loft(stations, finishes, *, n=18, dorsum=False):
+    def loft(stations, finishes, *, n=18, dorsum=False, thumb=False):
         # Rounded longitudinal interpolation, with shared normals across
         # material seams. Flatten the back slightly over the metacarpals.
         rows = np.asarray(stations,dtype=float)
         a = np.arange(n)*2*pi/n
         c,s = np.cos(a),np.sin(a)
         if dorsum:
-            c,s = c*(1+.25*s*s),s*(1+.25*c*c)
+            c,s = c*(1+.14*s*s),s*(1+.19*c*c)
         u,v,d,w,h,roll = rows.T[:,:,None]
         b = np.deg2rad(roll)
         rise = h*c
-        if dorsum:
-            tendon = np.exp(-((s[:,None]-np.array([-.68,-.23,.24,.69]))/.175)**2).sum(1)
-            rise += np.maximum(c,0)*tendon*np.exp(-((d-17)/25)**2)*2.6
         rings = np.stack((u+np.cos(b)*rise,v+w*s,d+np.sin(b)*rise),axis=-1)
         slope = np.gradient(rings,axis=0)
         sections = []
@@ -582,6 +647,35 @@ def _driver_grip(m, wheel):
             sections.append(rings[:-1]*(1-t)**2*(1+2*t)+rings[1:]*t*t*(3-2*t)
                             + t*(1-t)*((1-t)*slope[:-1]-t*slope[1:]))
         p=np.concatenate((np.stack(sections,axis=1).reshape(-1,n,3),rings[-1:]))
+        if dorsum:
+            # Tendons fan from a narrow wrist to four separate knuckles.
+            # Work on the interpolated surface so soft valleys survive the
+            # changing width of the palm, rather than corrugating each ring.
+            along=np.arange(len(p))[:,None]/3
+            spread=np.clip((along-1)/5,0,1)
+            offset=s[None,:]
+            relief=np.zeros_like(p[:,:,0])
+            for base,tip,weight in ((-.38,-.72,1.),(-.11,-.25,1.22),
+                                    (.13,.23,.94),(.34,.70,.61)):
+                delta=offset-(base+(tip-base)*spread)
+                relief+=weight*(1.65*np.exp(-(delta/.115)**2-((along-4)/2.6)**2)
+                                +3.1*np.exp(-(delta/.22)**2-((along-6.1)/1.25)**2))
+            # A shallow Y-shaped vein and two short compression lines
+            # fade into the skin before crossing the knuckles.
+            path=.14+.17*np.sin(1.27*along+.54)-.082*along
+            channels=np.maximum(np.exp(-((offset-path)/.092)**2),
+                                np.exp(-((offset-path-.34*(along-3))/.075)**2))
+            channels*=np.exp(-((along-3.45)/1.55)**2)*np.maximum(c,0)
+            relief+=channels*.84
+            for crease in (2.16,2.55):
+                relief-=.77*np.exp(-((along-crease-.31*offset)/.15)**2-(offset/.65)**2)
+            p[:,:,0]+=np.maximum(c,0)*relief
+        if thumb:
+            # The flexion lines stop on the sides of the joint. Only the
+            # thumb's side and pad face the eye; its nail curls behind the rim.
+            along=np.arange(len(p))[:,None]/3
+            lines=np.exp(-((along-6.23-.23*c)/.14)**2)+.65*np.exp(-((along-6.86-.21*c)/.17)**2)
+            p[:,:,1]+=.66*lines*np.maximum(-s,0)
         u,v,d=(p*.001).transpose(2,0,1)
         # Compress the pads against the elliptical grip. A small overlap
         # keeps the skin in contact between the rim's polygon vertices.
@@ -604,42 +698,52 @@ def _driver_grip(m, wheel):
                 mat=finishes[i//3]
                 if mat==skin and c[j]<-.55:
                     mat=palm
+                if dorsum and channels[i,j]>.53:
+                    mat=vein
+                if thumb and lines[i,j]>.52 and s[j]<-.36:
+                    mat=fold
                 m.quad(pos[i,j-1],pos[i,j],pos[i+1,j],pos[i+1,j-1],mat,
                        normals=(normals[i,j-1],normals[i,j],normals[i+1,j],normals[i+1,j-1]))
 
     # Wrist merges into the cuff. Lower knuckles slope away from the index.
-    loft((( 6,40,105,24,15, 3),( 9,30,85,26,16, 5),(10,18,61,33,19,14),
-          (10,10,48,38,19,28),(16,4,35,41,17,37),(24,1,21,42,13,29),
+    loft((( 6,40,105,24,15, 3),( 9,30,85,26,16, 5),(9,18,61,31,18,14),
+          (11,10,48,36,18,24),(16,4,35,39,16,32),(23,1,21,41,13,24),
           (27, 0,10,40,11,12),(26,0,5,39,10,7),(25,0,-1,36,8,0),
           (24,0,-4,33, 4,-8),(23,0,-5,30,.1,-10)),
-         (skin,skin,skin,skin,skin,skin,skin,joint,skin,skin),n=56,dorsum=True)
+         (skin,skin,skin,skin,skin,skin,skin,joint,skin,skin),n=72,dorsum=True)
 
     # Proximal joints, two fine creases on the flexed index, then the pads
     # of the distal phalanges disappearing behind the inner leather edge.
     for y,k,knuckle in ((-30,1,1.8),(-10,1.035,3.7),(10,.975,1),(29,.87,-2)):
-        loft(((27,y,19,8*k,7*k,23),(30+knuckle,y,6,11*k,11*k,8),
+        # The shorter little finger reaches only the back of the leather.
+        # Curling all four equally exposes its tip below the thumb web.
+        tip=((-10,y,-24,7,7,-117),(-13,y,-22,6,6,-128),
+             (-16,y,-20,4,4,-138),(-17,y,-18,.1,.1,-146)) if y>20 else (
+             (-14,y,-21,8*k,8*k,-132),(-21,y,-12,8*k,7*k,-154),
+             (-22,y,-8,6*k,5*k,-164),(-22,y,-6,.1,.1,-170))
+        loft(((26,y,22,7*k,6*k,23),(29+.65*knuckle,y,13,10*k,9.5*k,17),
+              (30+knuckle,y,6,11*k,11*k,8),
               (29+.45*knuckle,y,-4,10*k,10*k,-8),
               (28,y,-9,9.6*k,9.2*k,-16),(27.7,y,-10,9.4*k,8.9*k,-19),
               (27.1,y,-11,9.5*k,9.4*k,-22),(26.7,y,-12,9.4*k,9.1*k,-24),
               (25,y,-16,9.8*k,10*k,-37),(21,y,-20,10*k,10*k,-55),
-              (10,y,-25,9*k,8*k,-76),(-4,y,-25,8*k,8*k,-102),
-              (-14,y,-21,8*k,8*k,-132),(-21,y,-12,8*k,7*k,-154),
-              (-22,y,-8,6*k,5*k,-164),(-22,y,-6,.1,.1,-170)),
-             (skin,skin,skin,fold,joint,joint,joint,joint,skin,skin,palm,palm,palm,palm))
+              (10,y,-25,9*k,8*k,-76),(-4,y,-25,8*k,8*k,-102),*tip),
+             (skin,joint,joint,skin,fold,joint,joint,joint,joint,skin,skin,palm,palm,palm,palm))
 
     # Opposed thumb, lying along the inside of the rim with its heel
     # tucked into the palm rather than hooked over the outer knuckle.
-    loft(((12, -4,46,11,9,-38),(1,-16,41,21,16,-53),(-11,-25,34,18,16,-55),
-          (-19,-34,27,14,13,-45),(-23,-41,20,12,12,-29),(-25,-46,14,11,10,-17),
-          (-26,-49,11,11,10,-9),(-26,-51,9,11,9,-6),(-26,-53,4,11,10,-2),
-          (-25,-55,-2,10,8,4),(-24,-56,-6,7,6,7),(-24,-56,-8,.1,.1,9)),
-         (skin,skin,skin,skin,skin,joint,fold,joint,skin,skin,palm),n=28)
+    loft(((9,-1,52,12,9,-47),(1,-10,45,18,14,-58),(-7,-20,38,18,14.5,-49),
+          (-14,-29,31,16,12.5,-40),(-19,-36,25,12,10,-36),(-23,-42,18,11,9.5,-29),
+          (-25,-46,14,11.8,10.6,-18),(-25,-49,10,10.8,9.5,-11),
+          (-25,-51,5,10,9,-4),(-25,-53,-1,9,8,3),(-24,-54,-6,7,6,7),
+          (-24,-54,-9,.1,.1,9)),
+         (skin,skin,skin,web,skin,skin,joint,skin,skin,palm,palm),n=36,thumb=True)
 
-    # Jacket cuff with a folded return and a continuous forearm
-    # running down to the elbow, entirely below the side glass.
-    loft(((10,24,76,25,14,-7),(10,24,74,35,24,-7),(10,25,75,37,26,-7),
-          (9,26,77,37,26,-7),(9,27,78,36,25,-7),(8,34,91,37,27,-4),
+    # Jacket cuff with a folded return. The higher grip extends the
+    # forearm while the elbow stays low, inboard of the door card.
+    loft(((10,21,69,25,14,-7),(10,21,67,35,24,-7),(10,22,68,37,26,-7),
+          (9,23,70,37,26,-7),(9,24,71,36,25,-7),(8,34,91,37,27,-4),
           (7,37,96,38,28,-1),(6,40,99,43,34,5),(4,44,107,46,37,8),
-          (3,49,114,42,33,10),(1,57,125,48,41,2),(-4,75,145,45,38,-6),
-          (-21,113,195,51,47,0),(-48,175,295,62,59,0),(-85,232,368,72,72,0)),
+          (3,49,114,42,33,10),(0,58,125,48,41,2),(-9,78,145,45,38,-6),
+          (-35,123,195,51,47,0),(-80,191,295,62,59,0),(-131,246,368,72,72,0)),
          (cuff,welt,welt,cuff,cuff,cuff)+(twill,)*8,n=28)

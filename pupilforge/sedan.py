@@ -255,15 +255,27 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             width = section(z)[0]
             arch = min((y-c)**2 for c in axles)
             swell = .008*max(0,1-arch/.46)*max(0,1-abs(z-.656)*4)
+            if merging and .24<z<.732 and 1.23<y<3.31:
+                # Draw the lower door in between the arches. A shallow
+                # rising crease returns the sky reflection above the sill.
+                span=sin(pi*(y-1.23)/2.08)
+                h=(z-.24)/.492
+                swell+=span*span*sin(pi*h)*(
+                    .017*exp(-((z-.452+.061*(y-2.2))/.052)**2)-.022)
             return (s*(width+swell+relief), y, z)
 
         rows = sorted(set(levels[levels<=.732])|{.68,.706,.715,.718,.719})
+        door_rows=rows
+        if merging:
+            door_rows=sorted(set(rows)|{.335,.390,.412,.426,.463,.491,.512,.561,.601})
         for start in (0,2,4):
             skin = []
-            for z in rows:
+            count=15 if merging and start==2 else 7
+            stations=door_rows if start==2 else rows
+            for z in stations:
                 a,b = openings(z)[start:start+2]
-                skin.append([side_point(y,z) for y in np.linspace(a,b,7)])
-            grid(skin, lambda i,j: fascia if rows[i]<.213 else coat)
+                skin.append([side_point(y,z) for y in np.linspace(a,b,count)])
+            grid(skin, lambda i,j: fascia if stations[i]<.213 else coat)
         for axle in axles:
             arc = [(axle-.381,.155), (axle-.381,.338)]
             arc += [(axle-.381*cos(a),.338+.381*sin(a)) for a in np.linspace(0,pi,21)[1:]]
@@ -276,21 +288,93 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             return side_point(a+r+f*(b-n-a-r),z,d)
         knots = [0,.035,.087,.19,.30,.391,.421,.53,.66,.82,.925,.976,1.]
         upper = levels[levels>=.732]
+        if merging:
+            upper=np.sort(np.r_[upper,.991,1.002,1.034,1.296,1.336,1.352,1.361])
         def finish(i,j):
             z = upper[i]
             if .986<=z<1.364 and j in range(1,11):
-                if merging and j in (2,3,4) and z>=1.018:
-                    return privacy
+                if merging:
+                    if j==5 or z<1.002 or z>=1.352:
+                        return black
+                    return privacy if j<5 else glass
                 return black if j in (1,5,10) or z<1.018 else glass
             return coat
-        grid([[belt(z,t) for t in knots] for z in upper],finish)
-        for z in (.986,1.364):
-            line([belt(z,f,.003) for f in (.035,.39,.66,.976)],.006,chrome)
-        for f in (.035,.976):
-            line([belt(z,f,.003) for z in upper if .986<=z<=1.364],.006,chrome)
+        if merging:
+            # Lay out the glass in car coordinates. The centre post aligns
+            # with the door cut at its foot and leans back towards the roof.
+            # The short runs at the corners roll the opening into the pillars.
+            cuts=(.986,.991,1.002,1.034,1.185,1.296,1.336,1.352,1.361,1.364)
+            aft=(.115,.090,.068,.053,.052,.063,.080,.109,.154,.210)
+            fore=(.893,.926,.947,.962,.964,.950,.926,.899,.856,.800)
+            def row(z):
+                if z<.986 or z>1.364:
+                    return [belt(z,f) for f in knots]
+                h=(z-.986)/.378
+                lo,hi=np.interp(z,cuts,aft),np.interp(z,cuts,fore)
+                _,back,nose,rear_wrap,front_wrap=section(z)
+                span=nose-front_wrap-back-rear_wrap
+                post=(1.908+.110*h-back-rear_wrap)/span
+                reach=.043/span
+                ring=[]
+                for f in knots:
+                    if f in (0,1):
+                        ring.append(belt(z,f))
+                        continue
+                    u=np.interp(f,(.035,.391,.421,.976),(lo,post-reach,post+reach,hi))
+                    # The upper edge is crowned. The belt kicks up at the rear.
+                    dz=.011*(1-h)*(1-f)**3+h*(.008-.037*(f-.5)**2)
+                    inset=.006*min(1,35*h,32*(1-h))
+                    if f in (.391,.421):
+                        inset*=.38
+                    ring.append(belt(z+dz,u,-inset))
+                return ring
+            shell=np.array([row(z) for z in upper])
+            grid(shell,finish)
+            opening=shell[(upper>=.986)&(upper<=1.364),1:-1]
+            # Extrude one continuous seal around all four corners. The soft
+            # inner lip sits on the glass, backed by a narrower rolled bead.
+            loop=np.vstack((opening[0,:-1],opening[:-1,-1],
+                            opening[-1,:0:-1],opening[:0:-1,0]))
+            tangent=np.roll(loop,-1,axis=0)-loop
+            tangent/=np.linalg.norm(tangent,axis=1,keepdims=True)
+            tangent+=np.roll(tangent,1,axis=0)
+            inward=np.stack((np.zeros(len(loop)),-tangent[:,2],tangent[:,1]),axis=1)
+            inward/=np.linalg.norm(inward,axis=1,keepdims=True)
+            inward[:,0]=-s*.47*inward[:,2]
+            profile=((-.012,-.003),(-.010,.006),(-.006,.011),
+                     (-.004,.012),(.003,.012),(.005,.010),
+                     (.007,.006),(.013,.004),(.017,-.003))
+            rails=[loop+inward*t+(s*d,0,0) for t,d in profile]
+            grid([np.vstack((p,p[0])) for p in rails],
+                 lambda i,j:(rubber,black,belt_trim,nickel,belt_trim,black,rubber,black)[i])
+            # Quarter-light divider and the two separate glass runs of the
+            # centre post. The face is satin black with polished edges.
+            for j,w in ((2,.009),(4,.005),(5,.005)):
+                rail=opening[:,j]
+                grid([rail+(s*d,t,0) for t,d in ((-w,-.001),(-w,.006),
+                      (-.60*w,.009),(.60*w,.009),(w,.006),(w,-.001))],
+                     lambda i,j:(rubber,fascia,black,fascia,rubber)[i])
+        else:
+            grid([[belt(z,t) for t in knots] for z in upper],finish)
+            for z in (.986,1.364):
+                line([belt(z,f,.003) for f in (.035,.39,.66,.976)],.006,chrome)
+            for f in (.035,.976):
+                line([belt(z,f,.003) for z in upper if .986<=z<=1.364],.006,chrome)
         for y0,y1,z0 in [(1.33,1.056,.69),(2.10,1.879,.238),(3.223,3.138,.238)]:
-            line([side_point(y0+(y1-y0)*(z-z0)/(.982-z0),z,.003)
-                  for z in np.linspace(z0,.982,10)],.0034,seam)
+            if merging:
+                # Keep the shut line on the stamping through the change of
+                # slope below the handle. A straight chord sinks into the door.
+                zs=[z0]+[z for z in door_rows if z0<z<.732]
+                zs.extend(z for z in upper if z<.982)
+                zs.append(.982)
+                edge=[(y0+(y1-y0)*(z-z0)/(.982-z0),z) for z in zs]
+                grid([[side_point(y+offset,z,lift) for y,z in edge]
+                      for offset,lift in ((-.008,-.001),(-.005,.004),(-.003,.0045),
+                                          (.003,.0045),(.005,.004),(.008,-.001))],
+                     lambda i,j:(coat,fascia,seam,fascia,coat)[i])
+            else:
+                line([side_point(y0+(y1-y0)*(z-z0)/(.982-z0),z,.003)
+                      for z in np.linspace(z0,.982,10)],.0034,seam)
         for y in (1.384,2.246):
             m.ball(side_point(y,.855,.012),(.022,.091,.018),coat,12,5)
             m.tube(side_point(y-.063,.858,.032),side_point(y+.065,.858,.032),.005,alloy,6)
@@ -298,12 +382,7 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         m.ball((s*1.012,2.973,1.091),(.121,.084,.064),coat,14,7)
         m.ball((s*1.012,2.913,1.087),(.105,.034,.048),mirror,12,6)
         if merging and s==-1:
-            # Left quarter window, pillar seals and a shallow pressed shoulder.
-            for f in (.193,.391,.421):
-                line([belt(z,f,.003) for z in upper if 1.018<=z<=1.364],
-                     .007 if f<.3 else .003,black,5)
-            ribbon([(belt(.991,f,.006),belt(1.002,f,.006))
-                    for f in knots[1:-1]],belt_trim)
+            # The pressed shoulder continues into the left rear quarter.
             ribbon([(side_point(y,.887,.002),side_point(y,.897,.004))
                     for y in (.507,.713,1.081,1.493,2.28,3.15,3.50)],coat)
             # Folded edge of the fuel flap. Follow the wheel-arch swell

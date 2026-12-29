@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) runs for **144 frames**. The commercial district (City20) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district (City21) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) runs for **144 frames**. The commercial district (City20
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City20 settings](city.md#commercial-district--city20), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City21 settings](city.md#commercial-district--city21), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -71,6 +71,8 @@ To check the overtake, hold the untextured view and compare it with the lit scen
 ```
 
 The first three rows show the held geometry. Match the frame at row two, column one with row five, column one to see how the indicator reads at frame 98. Use this preview for timing and framing. Return to `full` or request a crop to judge materials and fine highlights. Motion previews accept 1–12 frames and cannot be cropped. They stay in memory in MCP. The CLI writes a single sheet to the specified file.
+
+For steering, send `{"quality":"motion","frames":[151,157,163,167,172,176,180,183,186,188,190,192],"values":{"lens":1.098}}` on the boulevard. Inspect the hand against the stationary cluster. To check contact at the rim, use `{"frames":[177,185,192],"crop":[495,1514,585,406],"values":{"lens":1.098}}`. The frame dimensions and crop are in output pixels.
 
 ### Adjust boulevard materials
 

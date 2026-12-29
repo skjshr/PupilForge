@@ -57,6 +57,19 @@ def cached(table,key,size,make):
     return table[key]
 
 
+def _overlap(pool,views,process):
+    """Pull the next GPU view on the caller while one CPU result is pending."""
+    pending=None
+    for n,raw in views:
+        if pending is not None:
+            yield last,pending.result()
+        pending=pool.submit(process,n,raw)
+        last=n
+        del raw
+    if pending is not None:
+        yield last,pending.result()
+
+
 def contact(rows):
     sheet=np.vstack([np.hstack(row) for row in rows])
     scale=min(1,1800/sheet.shape[1],1920/sheet.shape[0])
@@ -371,6 +384,30 @@ class Engine:
             raise ValueError('Nonfinite radiance')
         return optics.resolve(b,v)
 
+    def _preview_batch(self,frames,h,v,finish,road_pass=None):
+        wet=self.world.wet
+        options=look_args(v)
+        if road_pass is not None:
+            options['road_pass']=road_pass
+
+        def prepare(n,raw):
+            rgb,z,cam=raw
+            rgb,lights=sensor.atmos(rgb,z,cam,wet=wet)
+            if wet:
+                return self._pack_glass(n,h,v,(rgb,z,lights,cam))
+            return finish(n,rgb,lights)
+
+        # Both GPU stages run on the caller. The same CPU worker handles
+        # atmosphere and development in order, even for repeated frame IDs.
+        street=((n,self.world.render(n,h,road=v['road'],lens=v['lens'],**options)) for n in frames)
+        with ThreadPoolExecutor(max_workers=1,thread_name_prefix='sensor') as pool:
+            prepared=_overlap(pool,street,prepare)
+            if not wet:
+                return [image for _,image in prepared]
+            glass=((n,self._trace_glass(h,args)) for n,args in prepared)
+            developed=_overlap(pool,glass,lambda n,raw:finish(n,*raw))
+            return [image for _,image in developed]
+
     def _prepare_proofs(self,keep,v):
         # Stage the next sheet separately. A failed trace or sensor pass
         # should leave the previous three poses available for another try.
@@ -381,22 +418,10 @@ class Engine:
         proofs={n:old[n] for n in keep if n in old and old[n][0]==pose}
         missing=[n for n in keep if n not in proofs]
         if self.backend=='hip' and self.world is not None and self.clear_city and len(missing)>1:
-            def finish(n,raw):
-                rgb,lights=sensor.atmos(*raw,wet=False)
+            def finish(n,rgb,lights):
                 return self._develop_proof(n,v,pose,rgb,lights)
 
-            # Trace on the HIP thread while one host frame develops. Join
-            # before submitting again to bound the queue and surface errors.
-            with ThreadPoolExecutor(max_workers=1,thread_name_prefix='sensor') as pool:
-                pending=None
-                for n in missing:
-                    raw=self.world.render(n,1920,road=v['road'],lens=v['lens'],**look_args(v))
-                    if pending is not None:
-                        proofs[last]=pending.result()
-                    pending=pool.submit(finish,n,raw)
-                    last=n
-                    del raw
-                proofs[last]=pending.result()
+            proofs.update(zip(missing,self._preview_batch(missing,1920,v,finish)))
         return pose,proofs
 
     @staticmethod
@@ -492,17 +517,23 @@ class Engine:
             # Keep at most three poses from this sheet, 53.4 MiB each.
             keep=list(dict.fromkeys(frames))[:3]
             pose,proofs=self._prepare_proofs(keep,opt)
-        for n in frames:
-            if clay:
-                im=self.world.clay_image(n,height,lens=opt['lens'])
-            elif road_pass is not None:
-                im=self._road_image(n,height,opt,road_pass)
-            elif n in keep:
-                panels.append(self._proof(n,opt,crop,pose,proofs))
-                continue
-            else:
-                im=self.render(n,opt,height)
-            panels.append(im[y:y+h,x:x+w].copy() if crop else im)
+        if quality=='motion' and self.backend=='hip' and not clay and len(frames)>1:
+            def finish(n,rgb,lights):
+                return sensor.develop(rgb,lights,n,opt)
+
+            panels=self._preview_batch(frames,height,opt,finish,road_pass)
+        else:
+            for n in frames:
+                if clay:
+                    im=self.world.clay_image(n,height,lens=opt['lens'])
+                elif road_pass is not None:
+                    im=self._road_image(n,height,opt,road_pass)
+                elif n in keep:
+                    panels.append(self._proof(n,opt,crop,pose,proofs))
+                    continue
+                else:
+                    im=self.render(n,opt,height)
+                panels.append(im[y:y+h,x:x+w].copy() if crop else im)
         rows=[panels]
         info=dict(**self.info(),frames=frames,values=opt,quality=quality)
         if self.world is not None:

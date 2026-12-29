@@ -1,12 +1,13 @@
 """Exercise motion sheets through the CPU sensor with no device or files."""
 import sys
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
 
-from pupilforge import metropolis
+from pupilforge import metropolis, sensor
 from pupilforge.__main__ import parser
 from pupilforge.engine import Engine
 from pupilforge.tasks import action, available
@@ -60,6 +61,36 @@ class MotionTests(unittest.TestCase):
             self.assertEqual(sheet.shape,(640,540,3))
             self.assertFalse(sheet[320:,360:].any())
             np.testing.assert_array_equal(sheet[:320,180:360],sheet[320:,:180])
+
+    def test_overlapped_sensor_matches_serial_and_preserves_hold(self):
+        gpu=SimpleNamespace(Kernel=Mock())
+        caller=threading.get_ident()
+        with patch.dict(sys.modules,{"pupilforge.gpu":gpu}), Engine("hip",city="clear") as e:
+            def glass(out,packed,*args):
+                self.assertEqual(threading.get_ident(),caller)
+                return packed[:,:,:3].copy()
+
+            def setup(n):
+                self.assertEqual(threading.get_ident(),caller)
+                return [],[],0
+
+            e.kernel.run.side_effect=glass
+            e.world.setup.side_effect=setup
+            for mode,layer in (("clear",None),("clear","mirror"),("wet",None)):
+                e.set_glass(mode)
+                args=dict(frames=[8,3,8,4,6],quality="motion",road_pass=layer,
+                          values=dict(ev=-.13,lens=1.08,density=1.09))
+                # Keep the same trace and sensor, bypass only the HIP scheduler.
+                with patch.object(e,"backend","native"):
+                    _,serial=e.preview(**args)
+                _,batch=e.preview(**args,hold=True)
+                np.testing.assert_array_equal(batch,serial)
+                with patch.object(sensor,"develop",side_effect=RuntimeError("sensor failure")):
+                    with self.assertRaisesRegex(RuntimeError,"sensor failure"):
+                        e.preview(frames=[1,2,3],quality="motion",hold=True)
+                _,pair=e.preview(**args,compare=True)
+                np.testing.assert_array_equal(pair,np.vstack([serial,serial]))
+                self.assertFalse(e.inputs or e._full_proof)
 
     def test_city_only(self):
         args=parser().parse_args(["--city","boulevard","preview","--quality","motion"])

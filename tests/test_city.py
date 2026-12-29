@@ -15,6 +15,13 @@ from pupilforge.tasks import _stream_frames, available
 
 
 class CityTests(unittest.TestCase):
+    def test_steering_assembly_fits_ray_bounds(self):
+        # Include the entire cuff in the broad-phase test used for cabin
+        # reflections. Rotation around the hub preserves this radius.
+        m=Mesh()
+        cabin.steering(m)
+        self.assertLess(np.linalg.norm(m.points,axis=2).max(),.65)
+
     def test_exposure_follows_the_camera_on_the_bend(self):
         from pupilforge.boulevard import RADIUS as radius
         from pupilforge.metropolis import camera, shutter_motion
@@ -211,6 +218,14 @@ class CityTests(unittest.TestCase):
                 # Check the final, ordered pixel stream without writing frames.
                 settings=controls({"road":.76,"ev":.06,"density":1.14})
                 if mode.startswith("boulevard"):
+                    # Isolate steering at one instant. The hand and rim
+                    # change depth in the near field with either windshield.
+                    # The skyline and traffic are independent of this pose.
+                    _,grip,_=e.world.render(177,640,spp=2,lens=1.098)
+                    with patch("pupilforge.metropolis.steering_angle",return_value=.17):
+                        _,turned,_=e.world.render(177,640,spp=2,lens=1.098)
+                    np.testing.assert_array_equal(grip[:320],turned[:320])
+                    self.assertGreater(np.count_nonzero(np.abs(grip[480:]-turned[480:])>.008),80)
                     from pupilforge.search import _city_pair
                     fixed=dict(road=.76,lens=1.098,pavement=.92,glazing=1.33,cabin=.75,clearcoat=1.19)
                     settings=e.settings({**settings,**fixed})

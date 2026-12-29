@@ -2,11 +2,11 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
-## Commercial district · City20
+## Commercial district · City21
 
 On a left bend of radius 248 m the driver checks the right mirror. A sedan approaches on the right, indicates left and cuts in. The traffic ahead brakes. The sedan starts braking at 4.80 s and the driver responds at 6.05 s. At frame 192 the modeled hood is about half a metre from the sedan. When the belt takes the load, the view dips and rebounds. The driver checks the adjacent taxi and turns back toward the stop lamps. The shot ends before contact.
 
-Use the checkout commands below on the supported HIP device. These are the settings for the [0.19 release](https://github.com/skjshr/PupilForge/releases/tag/v0.19.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
+Use the checkout commands below on the supported HIP device. These are the settings for the [0.20 release](https://github.com/skjshr/PupilForge/releases/tag/v0.20.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
 
 ```sh
 settings='{"lens":1.098,"density":1.205,"ev":0.395,"road":0.88,"pavement":0.92,"glazing":1.33,"cabin":0.75,"clearcoat":1.19}'
@@ -25,7 +25,7 @@ python run.py --backend hip --city boulevard-wet export --height 1920 --frames 1
 
 ### Check the origin of the image
 
-[Three sightlines at frame 98](https://github.com/skjshr/PupilForge/releases/download/v0.19.0/parallax.jpg) show the same instant with the same orientation. From left to right the camera is 66 cm left of the driver, at the driver's eye, then 24 cm to the right. The near pillar crosses the sedan much faster than the office windows move. Each lower panel shows the same view with neutral shading and a tighter vertical crop.
+[Three sightlines at frame 98](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/parallax.jpg) show the same instant with the same orientation. From left to right the camera is 66 cm left of the driver, at the driver's eye, then 24 cm to the right. The near pillar crosses the sedan much faster than the office windows move. Each lower panel shows the same view with neutral shading and a tighter vertical crop.
 
 The wheel includes `ljubljana.mp4` for a separate windshield example. To check the city path independently, run this in the Python environment from the [native build](native.md). Both the plate loader and the procedural test track will raise if called. The rendered arrays stay in RAM.
 
@@ -50,7 +50,7 @@ The first row shows the mesh and road in neutral lighting. The second shows the 
 
 ### Motion through the windscreen
 
-In City20, each row records 7.5 ms of light when facing forward. This rises to 12.3 ms during the glance across the darker side window. The bottom row starts about 3.9 ms after the top. The renderer samples the turning head and moving eye within that interval, including the turn of the car along the bend. Check the near A-pillar against the car park at frames 14 and 39. A hand on the wheel briefly enters the lower edge. The glass scatters light from distant objects along the paths of the two blades even when droplets are disabled. These are residual wipe marks.
+In City21, each row records 7.5 ms of light when facing forward. This rises to 12.3 ms during the glance across the darker side window. The bottom row starts about 3.9 ms after the top. The renderer samples the turning head and moving eye within that interval, including the turn of the car along the bend. Check the near A-pillar against the car park at frames 14 and 39. The right hand comes into view as the head turns, and again under braking. The glass scatters light from distant objects along the paths of the two blades even when droplets are disabled. These are residual wipe marks.
 
 At frame 98 the rear wheel, rim and tread rotate about the axle. The tyre stays on the ground as the body pitches. Look for spray in the headlights behind the wheel. The thickness of the spray depends on wheel speed and the road surface. At frame 185 the undertray is visible in the gap below the bumper. Near the end the bumper and our own hood hide most of the tyres. A softer reflection of the instrument hood crosses the vehicle shadow through the windscreen.
 
@@ -78,7 +78,13 @@ The layer of water is interrupted where stone protrudes. Deeper patches retain a
 
 ### Where the water moves
 
-[City19](https://github.com/skjshr/PupilForge/releases/tag/v0.18.0) and City20 share the same traffic clock. In the mirror glance, look above the barrier for the switchback stairs, meeting rooms and rooftop shelter. During the pass the head follows the sedan’s bearing on the curve with a 115 ms delay. The shoulder shifts toward the door a little later. At frames 108, 122 and 176 check the two tracks behind the rear axle. The tyres displace water once. Small waves in the remaining film distort the reflected lamps as the tracks refill.
+[City20](https://github.com/skjshr/PupilForge/releases/tag/v0.19.0) and City21 share the same traffic clock. At frames 83–98, compare the rubber window channel with the rolled metal strip around the side glass. Two people sit at a hotel window above the entrance, with the music shop beside it. On the road, fine aggregate breaks through water near the edge of a resurfaced patch. The coherent return is strongest on deeper patches.
+
+### Steering and braking
+
+The head follows the sedan’s bearing on the curve with a 115 ms delay. Under braking, the driver pitches forward against the belt and settles back before the final dip. The steering wheel, right hand and sleeve move as one instance about the tilted column. The instrument cluster stays fixed. Shutter time affects both the hand and its reflection.
+
+The initial angle uses a 2.71 m wheelbase, a 14.5 to 1 steering ratio and the road radius. Small corrections are scripted in `metropolis.steering_angle`. The route remains prescribed. Steering does not change the path of the car, and fingers keep their grip throughout the turn. To compare the approach and the correction, inspect frames 163, 177, 185 and 192 with `lens` set to 1.098.
 
 Surface slopes, crossfall and wheel paths vary along the road. Shallow depressions interrupt the dark tracks and return sharper reflections. From frames 96 to 129, follow the two strips behind the rear wheels as they cross the lane marker. Every two metres, `boulevard.rear_track` records the path and elapsed time of the rear axle along the curved road. Each ray hitting the road interpolates between these stations. Tyres push water aside, form rougher edges and leave a track that fades over the next 24 m. A separate volume integrates spray up to the first visible surface and picks up light from the brake lamps. Both effects follow the merging car. Two scales of expanding ripples disturb the reflection on standing water even with clear glass. They use the time of each shutter sample and a deterministic drop pattern. Other traffic uses a simpler wake. This is a local approximation of water displacement without a fluid cache.
 

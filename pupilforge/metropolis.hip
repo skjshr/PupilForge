@@ -15,6 +15,14 @@ D V rollX(V a,float angle){
     float c=cosf(angle),s=sinf(angle);
     return {a.x,c*a.y-s*a.z,s*a.y+c*a.z};
 }
+// Steering wheel, fingers and cuff share a tilted axis. Positive turns
+// bring the top of the rim to the driver's right. Keep the parameter t
+// of every ray invariant, including reflected rays on the gauge cover.
+D V steer(V v,float angle){
+    V axis=unit(V{0,.954f,-.30f});
+    float c=cosf(angle),s=sinf(angle);
+    return v*c+cross3(axis,v)*s+axis*((1.f-c)*dot(axis,v));
+}
 D V bladeAxes(V p,float angle,bool world){
     const V a={-1,0,0},b={0,-.531f,.847f},n={0,.847f,.531f};
     V x=a*cosf(angle)+b*sinf(angle),y=b*cosf(angle)-a*sinf(angle);
@@ -68,10 +76,21 @@ struct Stage {
                 h.t=d;h.tri=-2;
             }
         }
-        for(int j=0;j<(interior?2:(int)cam[18]);++j){
+        // The two fixed cabin instances come first. The boulevard wheel is
+        // immediately before the final city instance, after all traffic.
+        int count=(int)cam[18];
+        for(int slot=0;slot<(interior?(cam[25]<0?3:2):count);++slot){
+            int j=interior&&slot==2?count-2:slot;
             const float *obj=objects+12*j;
             V o=org-origin(obj),r=dir;
-            if(obj[11]==-3){
+            if(obj[11]==-5){
+                // The complete column, wheel and sleeve fit in 65 cm
+                // about the hub. Most secondary rays point away from it.
+                float dt=dot(o,dir);
+                if(dt>.65f||-dt>h.t+.65f||dot(o,o)-dt*dt>.4225f)continue;
+                float angle=-(obj[6]+obj[7]*time);
+                o=steer(o,angle); r=steer(r,angle);
+            }else if(obj[11]==-3){
                 float angle=obj[6]+obj[7]*time;
                 o=bladeAxes(o,angle,false); r=bladeAxes(r,angle,false);
             }else if(obj[11]==-2){
@@ -91,7 +110,7 @@ struct Stage {
                     // group if the line misses its conservative bounding sphere.
                     V v=o-V{0,3.f,1.42f};
                     float d=dot(v,r);
-                    if(d>4.4f||d<-h.t-4.4f||dot(v,v)-d*d>19.36f){j+=2;continue;}
+                    if(d>4.4f||d<-h.t-4.4f||dot(v,v)-d*d>19.36f){slot+=2;continue;}
                     o=rollX(o,-obj[8]);r=rollX(r,-obj[8]);
                 }
             }
@@ -186,7 +205,11 @@ struct Stage {
         V n=load(f+9)*(1-hit.u-hit.v)+load(f+12)*hit.u+load(f+15)*hit.v;
         if(dot(n,n)<1.e-6f)n=cross3(load(f+3),load(f+6));
         if(obj[11]==-4)n=incline(n,obj[8]);
-        n=unit(obj[11]==-3?bladeAxes(n,obj[6]+obj[7]*time,true):obj[11]==-2?turn(rollX(n,obj[6]+obj[7]*time),cosf(obj[8]),sinf(obj[8])):turn(obj[11]>=0?rollX(n,obj[8]):n,obj[6],obj[7]));
+        if(obj[11]==-5)n=steer(n,obj[6]+obj[7]*time);
+        else if(obj[11]==-3)n=bladeAxes(n,obj[6]+obj[7]*time,true);
+        else if(obj[11]==-2)n=turn(rollX(n,obj[6]+obj[7]*time),cosf(obj[8]),sinf(obj[8]));
+        else n=turn(obj[11]>=0?rollX(n,obj[8]):n,obj[6],obj[7]);
+        n=unit(n);
         if(dot(n,r)>0)n=n*(-1);
         return n;
     }
@@ -348,6 +371,21 @@ struct Stage {
             rough=.236f+.12f*grime+.04f*runoff+.026f*brushed;
             n=unit(n+V{.013f*streak,.026f*noise(x*1.8f,z*2),.018f*brushed+.012f*dust});
         }
+        if(k==40){
+            // Skin, nail and knuckle colour follow the moving hand. Limit
+            // pore relief to the narrow surface lobe on the back of the hand.
+            float angle=obj[6]+obj[7]*time;
+            V q=steer(p-origin(obj),-angle);
+            float u=q.x-.32f*q.z, v=q.y+.51f*q.z;
+            float freckle=noise(u*186.f,v*156.f);
+            float flush=noise(47.f*u,55.f*v);
+            float vein=expf(-sq(14.f*(noise(53.f*u,22.f*v)+.17f*freckle)));
+            c=c*V{.95f+.098f*flush-.093f*vein,.95f+.055f*flush,.93f-.01f*flush};
+            c=c*(.92f+.119f*freckle+.049f*noise(791.f*u,748.f*v));
+            rough=fmaxf(.25f,rough-.117f+.076f*freckle);
+            V grain=steer(V{noise(360*u,434*v),freckle,noise(540*u,419*v)},angle);
+            n=unit(n+grain*.048f);
+        }
         if(k==9){
             // Stamped white reflective sheeting, partly shadowed by the plate recess.
             V local=turn(p-origin(obj),obj[6],-obj[7]);
@@ -382,7 +420,8 @@ struct Stage {
             rough+=.21f*rust-.13f*sat(runoff);
         }
         if(k==5||k==6){
-            V local=turn(p-origin(obj),obj[6],-obj[7]);
+            V local=obj[11]==-5?steer(p-origin(obj),-obj[6]-obj[7]*time):
+                                turn(p-origin(obj),obj[6],-obj[7]);
             float u=local.x+local.y*.74f,v=local.z+local.y*.29f;
             if(k==5){
                 // The door card and instrument hood both have a shallow,
@@ -731,6 +770,14 @@ struct Stage {
         if(cabin){
             light=light*.85f+V{.038f,.045f,.056f};
             spec=spec*.71f;
+            if(s.k==40){
+                // The wheel shades the palm. Warm forward scatter around
+                // the edges is most visible under grazing dashboard light.
+                float edge=sq(1.f-sat(-dot(s.n,ray)));
+                float up=sat(.57f+.55f*s.n.z);
+                light=light*(.46f+.53f*up)+V{.032f,.016f,.012f}*(edge+.32f);
+                spec=spec*(.95f+.81f*edge);
+            }
             if(cam[25]<0&&s.k==5){
                 // Light admitted by the windshield and the side apertures
                 // mainly falls on the grain of the horizontal stitched pad.
@@ -973,14 +1020,27 @@ struct Stage {
         }
         // The exposed stones form a connected, jagged shoreline. A single
         // smoothness value smears bright lamps across both sides of this edge.
-        float water=0,coat=0;
+        float water=0,coat=0,chip=0,cut=0;
         if(cam[25]<0){
-            float bed=.51f*tar+.26f*gravel+.28f*rut+.23f*apron;
+            // Boundaries of milled patches cross successive wheel runs.
+            // The coarser shoulder holds less water than the compacted bed.
+            float band=noise(3.8f*x+.11f*apron,1.27f*y+.64f*weave);
+            float island=.54f*band+.37f*trough+.19f*coarse+.22f*tar;
+            float run=y*.037f+.011f*x+.0008f*tar;
+            float id=floorf(run);
+            float cross=wrap(run)-.5f;
+            float centre=rand2((int)id,801)*1.96f;
+            float width=.102f+.053f*rand2((int)id,741);
+            float border=fmaxf(fabsf(cross)-.128f-.07f*rand2((int)id,760),
+                               fabsf(x-centre-.012f*tar)*.14f-width);
+            cut=sat(1.f-fabsf(border)*184.f);
+            chip=sat(.18f+1.76f*island+.51f*cut-.46f*poolDepth+.13f*gravel);
+            float bed=.51f*tar+.26f*gravel+.28f*rut+.23f*apron+.53f*chip;
             float depth=.42f*sheet+.28f*poolDepth+.62f*wet-.05f*tracks;
             // The crown of the deck drains toward the edges. Separate
             // flooded areas from isolated wet aggregate at their boundary.
             float shallow=noise(2.22f*x+.07f*apron,y*.19f);
-            float surfaceHeight=.55f+.285f*bed+.202f*shallow+.101f*trough;
+            float surfaceHeight=.55f+.285f*bed+.15f*shallow+.083f*trough;
             water=sat(.5f+2.84f*(depth-surfaceHeight));
             coat=water*sat(.43f+.76f*sheet-.21f*trough-.71f*ridge);
             rough=rough*(1.f-.56f*coat)+.012f*(1.f-water)*cam[24];
@@ -1024,9 +1084,15 @@ struct Stage {
             float rip=.0031f*noise(x*2.2f+coarse*.09f,y*2.1f-.31f*cam[2]);
             // Keep shallow cross-ripples on the surface of deep water.
             // Pooling damps the fine grain below, not these longer slopes.
+            // Gaps between chips expose fragments of the wider specular lobe.
+            // Sample slopes per ray where the footprint spans several stones.
+            float skim=sat((-ray.z-.055f)*9.f);
+            float faceted=(.006f+.022f*chip+.018f*(1.f-water))*skim*cam[24];
             float churn=.013f*wake+.018f*ridge;
-            n=unit(V{n.x*scale+.0027f*channel+(.013f-.006f*coat+churn)*swash,
-                     n.y*scale+((.039f-.024f*coat)*chop+churn)*crest+.0032f*swash+rip,1.f});
+            n=unit(V{n.x*scale+.0027f*channel+(.013f-.006f*coat+churn)*swash+
+                     faceted*(.86f*rx+.42f*a),
+                     n.y*scale+((.039f-.024f*coat)*chop+churn)*crest+.0032f*swash+rip+
+                     faceted*(1.24f*ry+.64f*b),1.f});
         }
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
@@ -1204,7 +1270,14 @@ struct Stage {
             diffuse=diffuse*(1.f-.32f*brokenFilm*(1.f-white));
             fill*=1.f-.23f*brokenFilm;
             glitter=glitter*(1.f+.22f*coat-.32f*brokenFilm);
-            diffuse=diffuse*(1.f-.28f*water);
+            diffuse=diffuse*(1.f-.28f*water)*(.99f+.35f*chip);
+            // Irregular fines around the saw cut scatter the reflection.
+            fill*=1.f-(.28f*chip+.41f*cut)*sat(.19f+fall*4.f);
+            // On close, connected patches the coherent lobe is stronger
+            // over standing water than over the exposed stone around it.
+            fill*=1.f+sat((fall-.103f)*9.f)*(.58f*coat-.25f);
+            glitter=glitter*(1.f+sat((fall-.095f)*9.f)*(.21f+.43f*coat));
+            glitter=glitter*(1.f+.23f*chip-.37f*cut);
             mirror=mirror*V{1.021f,1.063f,.927f}*(1.f-.05f*farFilm*film)*(1.41f+.085f*sat((distance-5.f)*.12f));
         }
         V baseTerm=diffuse*lambert*(1-.65f*fres);
@@ -1325,7 +1398,7 @@ struct Stage {
     D V pane(V rgb,V eye,V dir,Hit h,float rx,float ry)const{
         // The reflected ray through a clear laminated windscreen is clipped
         // to the dashboard assembly. The first surface is inclined by 32 degrees.
-        bool interior=(h.inst==0||h.inst==1)&&h.t<1.18f;
+        bool interior=(h.inst==0||h.inst==1||(cam[25]<0&&h.inst==(int)cam[18]-2))&&h.t<1.18f;
         if(interior && (cam[25]>=0 || dir.x<.25f))return rgb;
         V normal=unit(V{.047f*dir.x,.847f,.531f+.017f*dir.z});
         float nv=dot(normal,dir);
@@ -1435,7 +1508,7 @@ struct Stage {
             result=result*(.06f+.29f*contact+.21f*arc);
             result=result+V{.017f,.019f,.022f}*(arc*contact*(.24f+.76f*rim)*(1.f-s.metal));
         }
-        if(h.t>100||s.k>=20)return result;
+        if(h.t>100||(s.k>=20&&s.k!=40))return result;
         bool paint=s.k==3, glass=s.k==4&&objects[12*h.inst+11]>=0;
         bool window=s.k>=10&&s.k<=13&&s.rough<.1f;
         float coat=paint?.067f:glass?.085f:window?.115f:s.k==18?.245f:.036f;
@@ -1443,7 +1516,9 @@ struct Stage {
         V weight=blend(base,splat(.94f),fifth(1-ndv))*(1-.88f*s.rough);
         if(cam[25]<0&&s.k==18)
             weight=blend(V{.36f,.40f,.42f},splat(.95f),sq(1-ndv))*cam[64];
-        if(s.rough<.41f||paint||glass){
+        // The hand has a broad skin sheen. A sharp secondary ray on a
+        // single knuckle can otherwise return a whole headlamp.
+        if(s.k!=40&&(s.rough<.41f||paint||glass)){
             V r=refl(ray,s.n);
             float width=paint?.0026f+.20f*sq(fmaxf(0.f,s.rough-.11f)):.25f*sq(s.rough);
             V mirror=secondary(org,r,width,rx,ry);
@@ -1459,8 +1534,8 @@ struct Stage {
                 float tint=fract2(pane[22],19);
                 // Dark backing and metal spandrels alternate behind the
                 // outer pane. Lower the diffuse fill, keeping the lamps.
-                result=s.e+(result-s.e)*(.19f+.45f*tint);
-                mirror=mirror*V{.90f+.12f*tint,.98f+.04f*tint,1.04f-.08f*tint}*(.41f+1.07f*tint);
+                result=s.e+(result-s.e)*(.128f+.41f*tint);
+                mirror=mirror*V{.90f+.12f*tint,.98f+.04f*tint,1.04f-.08f*tint}*(.31f+1.12f*tint);
             }
             if(paint){
                 V undercoat=secondary(org,r,.059f,ry,-rx);
@@ -1533,7 +1608,7 @@ struct Stage {
             result=result+mirror*weight;
         }
         bool bounce=cam[25]<0&&h.t<68&&s.k!=4&&s.k!=7&&s.k!=8&&
-                   (s.k==15||s.k==16||s.k==6||s.k==5||s.k==3||s.k==0);
+                   (s.k==15||s.k==16||s.k==6||s.k==5||s.k==40||s.k==3||s.k==0);
         if(bounce||h.t<19||((s.k==15||s.k==16)&&h.t<68)){
             V tangent=unit(cross3(s.n,fabsf(s.n.z)<.8f?V{0,0,1}:V{1,0,0}));
             V ao=unit(s.n+tangent*rx+cross3(s.n,tangent)*ry);
@@ -1545,6 +1620,7 @@ struct Stage {
             }
             Hit a=intersect(org,ao,bounce?47.f:scale);
             float occlusion=a.tri==-1?1:.33f+.67f*sat(a.t/scale);
+            if(s.k==40)occlusion=a.tri==-1?1.f:.18f+.82f*sat(a.t*13.f);
             if(cam[25]<0&&s.k==18)occlusion=.78f+.22f*occlusion;
             result=s.e+(result-s.e)*occlusion;
             if(bounce&&a.tri>=0){

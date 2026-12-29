@@ -1,5 +1,5 @@
 """A self-contained, plate-free driving shot. Retain the geometry across takes."""
-from math import sin, cos
+from math import atan, cos, radians, sin
 from pathlib import Path
 import cv2 as cv
 import numpy as np
@@ -88,6 +88,22 @@ def ego(t):
 
 def kmh(t):
     return round(ego(t)[1]*3.6)
+
+
+def steering_angle(t,radius):
+    """Handwheel radians, positive clockwise from the driver's seat."""
+    # Bicycle model with a 2.71 m wheelbase and a 14.5:1 steering ratio.
+    bend=14.5*atan(2.71/radius)
+    # Small corrections as the driver looks in the mirror and the saloon
+    # pulls alongside. Ease off the rim briefly as the belt takes the load.
+    trim=.58*sin(3.4*t+.34)+.23*sin(6.7*t-.55)
+    trim-=1.66*(smooth(t,-3.38,-2.95)-smooth(t,-2.71,-2.02))
+    trim+=1.04*(smooth(t,-.58,-.03)-smooth(t,.28,.95))
+    load=smooth(t,2.338,2.65)-smooth(t,2.66,2.92)
+    check=smooth(t,2.69,3.01)-smooth(t,3.04,3.45)
+    # The brief left input is checked when the taxi closes the escape gap.
+    brace=smooth(t,3.57,3.96)-smooth(t,3.96,4.29)
+    return bend+radians(trim+2.4*load-3.8*check+4.6*brace)
 
 
 def joint(s):
@@ -215,7 +231,8 @@ class Motorway:
         self.rotors={}
         if boulevard:
             from . import arc_deck, shuttle
-            static=[('track',arc_deck.build),('blocks',arc.buildings),('shuttle',shuttle.build)]
+            static=[('track',arc_deck.build),('steering',cabin.steering),
+                    ('blocks',arc.buildings),('shuttle',shuttle.build)]
         else:
             static=[('track',highway.build),('blocks',city.build),('bridge',railway.build),
                     ('commuter',commuter.build),('truck',truck.build)]
@@ -349,6 +366,12 @@ class Motorway:
             omega=.755*np.pi*sin(np.pi*q)/(.63 if phase<.63 else -.66)
             for pivot in (.55,-.08):
                 objects.append((*self.offsets['wiper'],pivot,1.116283,.734929,a,omega,0,velocity,0,-3))
+        if self.boulevard:
+            # Use the same curve for placement and for shutter-time motion.
+            angle=steering_angle(t,radius)
+            rate=(steering_angle(t+.001,radius)-steering_angle(t-.001,radius))*500
+            objects.append((*self.offsets['steering'],*cabin.STEERING_CENTER,
+                            angle,rate,0,velocity,0,-5))
         place('blocks',tx,ty,yaw=theta)
         for sign in (-1,1):
             lights.append((-.28+sign*.7,2.34,.68,22.,24.,26.,.158,2,0.,velocity))

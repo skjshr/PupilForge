@@ -208,9 +208,9 @@ def atmos(rgb,z,cam,wet=True):
     cv.add(rgb,smooth,dst=rgb)
     del elev,haze
     # Near cabin details fall out of focus when accommodating to the cars outside.
-    aperture=h*(.00139 if radius<0 else .00206)
+    aperture=h*(.00109 if radius<0 else .00206)
     _focus(rgb,smooth,z<1.15,aperture,aperture,.96)
-    near=h*(.00286 if radius<0 else .0037)
+    near=h*(.00138 if radius<0 else .0037)
     _focus(rgb,smooth,z<.58,near,near,.97)
     radiance=smooth
     np.subtract(rgb,.32,out=radiance)
