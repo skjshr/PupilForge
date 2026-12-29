@@ -6,6 +6,9 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
+# Keep the lazy optimizer import outside the temporary GPU module overlay.
+# Python 3.10 resolves dotted mock targets through the parent package.
+from pupilforge import search
 from pupilforge.engine import Engine
 from pupilforge.server import Session, response
 from pupilforge.tasks import action
@@ -56,7 +59,7 @@ class GlassSwitchTests(unittest.TestCase):
 
     def test_revision_is_checked_against_requested_export_mode(self):
         with Engine("hip",city="clear") as e, patch("pupilforge.tasks.encode") as encode:
-            with patch("pupilforge.search.optimize",side_effect=lambda engine:(engine.info(),None)):
+            with patch.object(search,"optimize",side_effect=lambda engine:(engine.info(),None)):
                 wet,_=action(e,"optimize",dict(glass="wet"))
             self.assertEqual(wet["scene"],"city-wet")
             args=dict(values={},revision=wet["revision"])
