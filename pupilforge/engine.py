@@ -94,7 +94,13 @@ class Engine:
         self._full_proof=None
         domain=np.exp2(np.linspace(-14,6,33,dtype='f'))
         self.lut=optics.curve(np.stack(np.meshgrid(domain,domain,domain,indexing='ij'),axis=-1)).ravel()
-        self.revision,self._fixed_sources,_=self._read_revision()
+        self.glass_modes={}
+        if self.world and self.backend=='hip':
+            self.glass_modes=({'clear':'city-boulevard','wet':'city-boulevard-wet'}
+                              if self.intro_frames else {'clear':'city-clear','wet':'city-wet'})
+        self.default_glass='clear' if self.clear_city else 'wet'
+        self._revisions,self._fixed_sources,_=self._read_revision()
+        self.revision=self._revisions[self.scene]
 
     def _read_revision(self):
         """Hash the same source snapshot that will be passed to the compiler."""
@@ -117,16 +123,43 @@ class Engine:
             digest.update(str(self.source.shape).encode())
             digest.update(memoryview(self.source))
         digest.update(self.backend.encode())
-        if self.world:
-            digest.update(self.scene.encode())
-            digest.update(self.world.art_hash)
-        return digest.hexdigest()[:16],fixed,shaders
+        # Sign both glass settings from the loaded snapshot. An unrelated
+        # edit on disk must not change the identity of resident geometry.
+        revisions={}
+        for name in self.glass_modes.values() or (self.scene,):
+            variant=digest.copy()
+            if self.world:
+                variant.update(name.encode())
+                variant.update(self.world.art_hash)
+            revisions[name]=variant.hexdigest()[:16]
+        return revisions,fixed,shaders
 
     def _clear_render_cache(self):
         self._full_proof=None
         self.inputs.clear()
         self.bases.clear()
         self.device_bases.clear()
+
+    def set_glass(self,glass,*,revision=None):
+        """Switch between clear and wet on the same HIP city, between draws.
+
+        Keep the comparison image, meshes and programs. Even after a rain
+        adjustment the wipers are geometry, so retrace the next view.
+        """
+        if self._closed or not self.glass_modes:
+            raise RuntimeError('Glass switching requires an open HIP city engine')
+        if not isinstance(glass,str) or glass not in self.glass_modes:
+            raise ValueError("Expected glass 'clear' or 'wet'")
+        target=self.glass_modes[glass]
+        if revision is not None and revision!=self._revisions[target]:
+            raise ValueError('Revision changed. Preview again.')
+        if self.scene==target:
+            return False
+        self._clear_render_cache()
+        self.world.wet=glass=='wet'
+        self.scene=target
+        self.revision=self._revisions[target]
+        return True
 
     def reload_shader(self):
         """Apply a trusted, ABI-compatible metropolis.hip edit between draws.
@@ -136,7 +169,8 @@ class Engine:
         """
         if self._closed or self.backend!='hip' or self.world is None:
             raise RuntimeError('Shader reload requires an open HIP city engine')
-        revision,fixed,shaders=self._read_revision()
+        revisions,fixed,shaders=self._read_revision()
+        revision=revisions[self.scene]
         if fixed!=self._fixed_sources:
             raise RuntimeError('Only the body of metropolis.hip may change. Restart Python for other code or ABI changes.')
         if revision==self.revision:
@@ -152,13 +186,14 @@ class Engine:
             if (rgb.shape!=(128,72,3) or depth.shape!=(128,72) or
                     not np.isfinite(rgb).all() or not np.isfinite(depth).all() or not np.any(rgb>0)):
                 raise RuntimeError('Invalid city shader preview')
-            if self._read_revision()[0]!=revision:
+            if self._read_revision()[0]!=revisions:
                 raise RuntimeError('Sources changed during shader reload. Retry with a stable checkout.')
             self.world.kernel.close()
         except BaseException:
             probe.kernel.close()
             raise
         self.world.kernel=probe.kernel
+        self._revisions=revisions
         self.revision=revision
         self._clear_render_cache()
         return True
@@ -380,9 +415,10 @@ class Engine:
             if self.world is not None:
                 info['baseline_clay']=self.anchor[3]
                 info['baseline_revision']=self.anchor[4]
+                info['baseline_scene']=self.anchor[5]
             rows.insert(0,self.anchor[1])
         if hold:
-            self.anchor=(layout,panels,opt.copy(),clay,self.revision)
+            self.anchor=(layout,panels,opt.copy(),clay,self.revision,self.scene)
         proof=contact(rows)
         info['ms']=round((perf_counter()-start)*1000,2)
         return info,proof

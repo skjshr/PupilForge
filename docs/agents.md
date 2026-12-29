@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) runs for **144 frames**. The commercial district (City15) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district (City16) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) runs for **144 frames**. The commercial district (City15
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City15 settings](city.md#commercial-district--city15), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City16 settings](city.md#commercial-district--city16), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -55,6 +55,24 @@ To separate problems with shape from problems with light, call `preview` twice i
 ```json
 {"frames":[51,84,144],"values":{"lens":1.063,"road":0.76,"ev":-0.035,"density":1.18},"compare":true}
 ```
+
+### Switch windshields
+
+In a HIP city worker, send the following two `preview` requests in order. Use the same settings, frames and crop for both. The top row of the second JPEG is the saved clear view. The bottom row shows wet glass and the moving blades.
+
+```json
+{"frames":[24,98,138],"glass":"clear","values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205},"hold":true}
+```
+
+```json
+{"frames":[24,98,138],"glass":"wet","values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205},"compare":true}
+```
+
+The worker keeps the meshes, compiled programs and held image. It discards light buffers when the mode changes. Each mode has its own revision. Compare `baseline_scene` with `scene` and `baseline_revision` with `revision`. To export the lower row, pass its `revision` and `values` and use the same `glass` in `export`. The `optimize` tool also takes `glass`. Omitting it on any request selects the worker's original launch mode, even if the previous request changed it.
+
+In Python, `engine.set_glass("wet")` persists for direct calls such as `engine.preview`. Switch back with `engine.set_glass("clear")`. HIP supports both the expressway and the commercial district. The native CPU city renderer supports clear glass only.
+
+### Compare lenses
 
 For a lens comparison in the same worker, send these two `preview` arguments in order. The second JPEG shows both framings. Choose a lens visually and pass it to every subsequent call. Only one baseline is held at a time.
 

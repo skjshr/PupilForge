@@ -29,7 +29,7 @@ def schema(name, desc, values, required=(), **props):
         additionalProperties=False, required=list(required)))
 
 
-def available(writable,max_frame=24,*,city=False):
+def available(writable,max_frame=24,*,city=False,switchable=False):
     values=CITY_VALUES if city else VALUES
     city_preview=dict(clay=dict(type="boolean",default=False,
         description="Preview bare geometry at the same lens and pose. Hold it to compare with the lit view.")) if city else {}
@@ -48,6 +48,11 @@ def available(writable,max_frame=24,*,city=False):
         tools.append(schema("export", "Write a unique silent MP4 under the host output directory. Pass revision and values from review.",
                             values, ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame, default=max_frame),
                             height=dict(type="integer", enum=[640,1280,1920])))
+    if city and switchable:
+        for tool in tools:
+            tool["inputSchema"]["properties"]["glass"]=dict(
+                type="string",enum=["clear","wet"],
+                description="Glass for this request. Omit for the launch mode. Reuse the reviewed glass and revision for export.")
     return tools
 
 
@@ -172,14 +177,17 @@ def _verify_video(path,width,height,frames):
 def action(engine, name, args, directory=None):
     if name=="preview" and engine.world is None and isinstance(args,dict) and "clay" in args:
         raise ValueError("Clay preview requires a 3D city scene. Use the hip or native backend.")
-    tools=available(directory is not None,engine.max_frame,city=engine.world is not None)
+    tools=available(directory is not None,engine.max_frame,city=engine.world is not None,
+                    switchable=bool(engine.glass_modes))
     spec=next((item["inputSchema"] for item in tools if item["name"]==name),None)
     if not spec or not isinstance(args,dict) or args.keys()-spec["properties"].keys():
         raise ValueError("Unsupported tool or arguments")
     if set(spec["required"])-args.keys() or None in args.values():
         raise ValueError("Missing or null input")
     args=args.copy()
-    if args.pop("revision",engine.revision)!=engine.revision:
+    if engine.glass_modes:
+        engine.set_glass(args.pop("glass",engine.default_glass),revision=args.pop("revision",None))
+    elif args.pop("revision",engine.revision)!=engine.revision:
         raise ValueError("Revision changed. Preview again.")
     if name=="preview":
         return engine.preview(**args)

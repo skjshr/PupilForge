@@ -1351,7 +1351,7 @@ def build(m):
     ceramic=m.mat((.482,.516,.518),.42,.223,(.026,.035,.049),16)
     spine=m.mat((.426,.511,.559),.33,.349,(.259,.347,.424),16)
     stairlight=m.mat((.294,.36,.396),.38,.086,(.882,1.105,1.243))
-    garnet=m.mat((.184,.013,.019),.272,.183,(.127,.006,.008))
+    garnet=m.mat((.173,.021,.015),.381,.197)
     onyx=m.mat((.026,.032,.043),.419,.43,kind=16)
     shaft=Face(m,49.3,19.2,-.526)
     flank=offset(shaft,-4.45,-5.82,-pi/2)
@@ -1395,14 +1395,30 @@ def build(m):
     # The lift overrun, a narrow aerial and a couple of low service lights.
     shaft.box(3.404,-4.022,29.566,.105,.111,3.197,mill)
     shaft.box(3.404,-4.022,31.191,.146,.154,.17,ruby)
-    shaft.box(2.369,.467,8.181,1.843,.831,11.531,garnet)
+    # The service lift behind the low roof. The occupied floor behind
+    # the fire doors is warm, the maintenance level above it is unlit.
+    shaft.box(2.369,.467,8.181,1.843,.831,11.531,bronze)
     for u in (1.577,3.173):
-        shaft.box(u,.892,8.147,.056,.067,11.576,steel)
-    for z in (6.531,8.212,13.416):
-        shaft.box(2.338,.94,z,1.551,.123,.077,scarlet)
+        shaft.box(u,.892,8.147,.092,.148,11.576,steel)
+    for z in (6.531,9.881,13.231):
+        shaft.box(2.338,.94,z,1.556,.196,.155,zinc)
+        shaft.box(2.338,.928,z-.87,1.313,.119,1.329,black)
+        shaft.panel(2.289,1.,z-.864,.912,1.169,cream if z==13.231 else glass)
+    shaft.panel(.037,.377,12.13,2.726,2.937,showroom)
+    for u in (-1.311,-.062,1.322):
+        shaft.box(u,.466,12.121,.099,.246,3.091,steel)
+    shaft.box(.089,.963,13.702,2.993,1.602,.221,bronze)
+    shaft.box(.089,1.568,13.561,2.839,.133,.071,strip)
+    for i in range(9):
+        shaft.box(1.119,.403,16.901-i*.326,4.609,.463,.136,mill)
+    for z in (10.449,20.494):
+        flank.box(-.331,.304,z,10.747,.556,.119,steel)
+        flank.panel(-3.193,.457,z+1.68,4.956,2.858,office)
+        for i in range(5):
+            flank.box(-5.639+1.218*i,.531,z+1.68,.094,.193,3.174,steel)
 
-    # The unlit return on the opposite bank of the lane is deliberately
-    # lower than the billboards. Its roof has a service duct and a handrail.
+    # A two-storey corner facing the service lane. The upper office is
+    # set behind the old shop beam. Its ventilation returns up the side.
     podium=Face(m,35.59,5.04,-.314)
     side=offset(podium,-4.505,-3.926,-pi/2)
     podium.box(0,-3.926,.985,9.01,7.852,13.164,onyx)
@@ -1416,18 +1432,159 @@ def build(m):
             angle(face,(u,.188,7.626),(u,.188,8.644),.052,zinc)
         for z in (8.145,8.665):
             angle(face,(-w*.5,.193,z),(w*.5,.193,z),.052,zinc)
-        face.box(0,.293,4.753,w,.62,.736,garnet)
-        face.box(0,.612,4.391,w,.127,.063,steel)
+        face.box(0,.293,4.539,w,.62,.539,terrazzo)
+        face.box(0,.614,4.807,w,.169,.074,zinc)
     podium.box(-1.238,-2.732,8.271,3.71,2.121,1.427,dark)
     podium.box(-1.238,-2.732,9.016,3.857,2.279,.148,zinc)
     for j in range(5):
         angle(podium,(-2.858,-1.614,7.827+j*.224),(.419,-1.614,7.827+j*.224),.126,steel)
     podium.box(2.009,-2.743,7.989,2.879,.889,.721,zinc)
     podium.box(3.136,-2.742,8.452,.651,.882,1.693,mill)
-    podium.panel(.376,.401,2.383,5.019,3.104,showroom)
-    shade(podium,.467,4.064,7.71,1.513,onyx,5)
-    for x in (-2.09,-.42,1.25,2.92):
-        podium.box(x,.572,2.37,.132,.312,3.23,bronze)
+    for face,u,w in ((podium,-1.328,6.187),(side,2.193,3.302)):
+        face.panel(u,.423,6.057,w,2.35,office)
+        face.box(u,.58,4.984,w+.111,.442,.298,stone)
+        for i in range(5):
+            face.box(u+w*(i/4-.5),.528,6.109,.066,.196,2.323,rim)
+    for x,w,rows in ((-3.648,1.46,5),(-1.328,3.06,13),(.981,1.472,3)):
+        for i in range(rows):
+            angle(podium,(x-w/2,.592,7.121-i*.117),(x+w/2,.592,7.121-i*.117),.079,steel)
+    # A compressor rack, cable trays and two insulated risers.
+    side.box(-1.691,.423,6.088,3.884,.583,2.301,onyx)
+    for x in (-2.64,-1.31):
+        side.box(x,1.057,5.788,1.167,.74,1.03,stone)
+        side.box(x,1.441,5.793,.897,.058,.818,black)
+        for i in range(6):
+            side.box(x,1.487,5.462+i*.128,.866,.103,.052,zinc)
+        angle(side,(x,1.417,5.211),(x,.526,4.645),.091,mill)
+    side.box(-1.957,1.104,5.231,3.08,1.04,.096,steel)
+    for x in (-.407,-.218):
+        side.box(x,.866,6.223,.13,.141,4.891,steel)
+        side.box(x,-.913,8.609,.147,3.694,.153,mill)
+    service_loop(side,(-3.748,.812,7.308),(-.237,.812,7.512),.654,.048)
+
+    # Small counter restaurant. The long frontage has stools and open
+    # timber sliders, the short return looks straight into the kitchen.
+    paper=m.mat((.593,.237,.063),.62,emit=(3.14,.742,.133))
+    for face,u,w,d in ((podium,-1.194,6.534,2.558),(side,1.629,4.589,1.684)):
+        face.box(u,1.03,.681,w+.14,2.217,.316,stone)
+        face.box(u,.319,2.386,w,.325,3.047,bronze)
+        face.panel(u,.493,2.392,w-.241,2.859,alabaster if face is podium else silk)
+        face.box(u,d*.5,3.97,w+.121,d,.371,rosewood)
+        face.box(u,d*.62,3.75,w,.68*d,.106,reed)
+        face.box(u,d+.052,3.926,w+.144,.154,.164,brass)
+        for x in (u-w*.49,u+w*.49):
+            face.box(x,d*.574,2.319,.251,d*.965,3.376,bronze)
+            angle(face,(x,.499,4.813),(x,d,4.076),.075,steel)
+        for i in range(4):
+            x=u+(i-1.5)*w*.228
+            face.box(x,.917,3.67,.66,.207,.078,strip)
+            face.box(x,.849,2.008,.956,.493,.082,rosewood)
+            for j in range(3):
+                h=.187+.064*((i+j)%3)
+                face.box(x+.212*(j-1),.918,2.041+h*.5,.127,.117,h,
+                         (bottle,porcelain,steel)[(i+j)%3])
+    podium.box(-1.154,1.629,1.325,5.942,.541,.976,rosewood)
+    podium.box(-1.154,1.645,1.819,6.073,.679,.092,reed)
+    podium.box(-1.154,1.958,1.782,6.106,.056,.076,strip)
+    podium.box(-1.154,2.336,.871,6.385,.906,.168,mill)
+    visitor(podium,-.718,1.286,.837,-1,linen,1.763)
+    for x,lean,coat in ((-3.221,1,jacket),(-2.368,-1,velvet),(.653,-1,charcoal)):
+        podium.box(x,2.252,1.211,.191,.205,.549,steel)
+        podium.box(x,2.252,1.493,.421,.411,.096,rosewood)
+        m.ball(podium.at(x,2.241,1.854),(.253,.186,.416),coat,7,4)
+        m.ball(podium.at(x+.106*lean,2.153,2.352),(.136,.156,.179),charcoal,7,4)
+        for s in (-1,1):
+            m.tube(podium.at(x+s*.227,2.211,2.02),podium.at(x+s*.298,1.884,1.909),.079,coat,5)
+    # Hand-split cotton panels hang a little unevenly under the brass rail.
+    # Keep the service gap open. Only the end panels have a woven stripe.
+    podium.box(-1.224,2.333,3.615,6.424,.054,.059,nickel)
+    for j in (0,1,2,3,4,6,7,8):
+        x=-4.278+j*.692
+        hem=2.856+.087*sin(j*2.23)
+        for a in (-1,1):
+            m.quad(podium.at(x+.317,2.274,hem-.041),podium.at(x+.317+a*.317,2.343,hem),
+                   podium.at(x+.317+a*.317,2.335,3.642),podium.at(x+.317,2.328,3.642),
+                   garnet if a>0 else velvet)
+        if j in (0,4,8):
+            podium.box(x+.339,2.354,hem+.096,.632,.024,.052,reed)
+    for face,x,d,z in ((podium,1.649,2.496,3.002),(side,3.169,1.704,2.961),
+                       (side,.116,1.704,3.211)):
+        face.box(x,d,(3.839+z)*.5,.034,.041,3.839-z,steel)
+        m.ball(face.at(x,d,z),(.264,.251,.501),paper,9,6)
+        for dz in (-.449,.449):
+            face.box(x,d,z+dz,.249,.245,.073,black)
+        for dz in (-.28,.273):
+            face.box(x,d+.212,z+dz,.232,.049,.029,bronze)
+    side.box(1.615,1.255,1.279,4.541,.63,.876,terrazzo)
+    side.box(1.615,1.263,1.744,4.634,.71,.097,nickel)
+    for i in range(6):
+        side.box(-.438+i*.794,1.422,2.746,.072,.115,2.051,rosewood)
+    side.panel(1.589,.646,3.045,3.818,.775,cream)
+    for i in range(8):
+        side.box(.048+i*.402,.681,3.031,.284,.067,.492,reed if i!=6 else velvet)
+    # The shutters of the adjacent tenancy are down. Its rain gutter,
+    # service entry, and return wall sit behind the projecting eaves.
+    for face,u,w in ((side,-2.296,3.142),(podium,3.302,2.107)):
+        face.box(u,.304,2.399,w,.473,3.573,onyx)
+        for j in range(15):
+            face.box(u,.588,1.084+j*.184,w-.413,.086,.158,mill)
+        face.box(u,.724,3.989,w+.121,.743,.402,terrazzo)
+        face.box(u,1.092,3.903,w+.11,.064,.081,steel)
+        face.box(u+w*.415,.693,2.383,.122,.137,3.92,zinc)
+    boxes(side,-1.907,.978,1.101,2.127)
+    side.box(-1.907,.803,.789,2.383,.995,.293,stone)
+    podium.box(2.408,1.207,.613,.851,.963,.407,stone)
+    palm(podium,2.408,1.357,.81,1.837)
+
+    # Reverse the light direction at the boutique opposite. The recess
+    # below the small blue sign is a staffed fitting counter. A planted
+    # divider and a half-drawn grille conceal the unused end of the bay.
+    watch.box(4.397,1.489,.861,4.349,1.367,.175,stone)
+    watch.box(4.397,1.421,3.318,4.473,1.626,.207,bronze)
+    watch.box(4.397,2.237,3.224,4.483,.107,.094,nickel)
+    watch.panel(3.898,.807,2.097,3.116,2.199,alabaster)
+    for u in (2.349,4.699,5.677,6.464):
+        watch.box(u,1.917,2.114,.092,.227,2.36,brass)
+        watch.box(u,2.044,2.114,.035,.052,2.334,rim)
+    watch.box(3.618,1.798,1.384,2.327,.547,.872,bronze)
+    watch.box(3.618,1.798,1.866,2.349,.579,.117,reed)
+    watch.box(3.618,2.083,1.817,2.287,.025,.041,strip)
+    watch.box(4.263,1.847,2.046,.104,.153,.319,steel)
+    watch.box(4.263,1.829,2.239,.519,.098,.319,black)
+    visitor(watch,3.171,1.266,.957,1,bottle,1.664)
+    watch.box(5.557,1.111,2.142,1.602,.444,2.316,onyx)
+    for i in range(9):
+        watch.box(5.552,1.744,3.107-i*.115,1.576,.191,.083,steel)
+    palm(watch,5.146,1.604,.947,1.492)
+    for u in (2.893,4.365):
+        watch.box(u,1.413,3.19,.579,.217,.039,white)
+
+    # The centre upstairs shelving used to read as three bare strips.
+    # Vary the stock by shelf and expose a shadow behind the hung display.
+    for x,z,h,finish in ((-.91,7.238,.288,velvet),(-.371,7.238,.254,reed),
+                         (-.132,7.801,.294,brass),(-.701,8.364,.327,bottle)):
+        watch.box(x,1.093,z+h/2,.347,.167,h,finish)
+        watch.box(x,1.19,z+h*.661,.104,.032,.055,nickel)
+        for s in (-1,1):
+            angle(watch,(x+s*.127,1.121,z+h),(x,1.121,z+h+.134),.029,bronze)
+    watch.box(2.847,.645,8.269,3.389,.119,2.103,rosewood)
+    watch.panel(2.537,.713,8.308,2.582,1.892,silk)
+    watch.box(2.612,1.039,8.872,2.801,.073,.068,nickel)
+    for u in (1.695,2.836,3.428):
+        watch.box(u,1.04,8.58,.036,.046,.549,copper)
+        watch.box(u,1.04,8.273,.335,.317,.176,brass)
+        watch.box(u,1.04,8.173,.298,.277,.037,strip)
+    # A smaller service stair runs behind the curved entrance. Treads
+    # and handrail ends are visible between the brass mullions.
+    for j in range(8):
+        a=(j-7.5)*pi/16
+        face=offset(watch,-7.656+2.53*sin(a),2.53*cos(a),a)
+        for base in (2.791,9.391):
+            z=base+j*.168
+            face.box(0,.068,z,.524,.127,.124,bronze)
+            face.box(0,.147,z+.051,.529,.056,.052,cream)
+            angle(face,(-.261,.144,z+.961),(.261,.145,z+1.129),.056,rim)
+            face.box(-.224,.164,z+.543,.044,.052,.916,nickel)
 
     # Two isolated streetlights viewed down the gap. Their poles start at
     # the lower street, well off the viaduct, not on the motorway shoulder.

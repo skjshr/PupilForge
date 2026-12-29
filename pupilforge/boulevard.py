@@ -55,6 +55,20 @@ def camera_pose(t):
     pitch -= .012*bend+.051*settle
     roll -= .068*bend-.052*settle
     eye = (eye[0]-.043*bend,eye[1]-.028*bend,eye[2]-.044*bend)
+    # A short belt load, then a smaller rebound. The driver starts to
+    # check the gap alongside the taxi, fixes on the brake lights and
+    # finally ducks. Translation lags the turn of the head.
+    load = _ease(t,2.338,2.68)-.76*_ease(t,2.65,3.09)
+    check = _ease(t,2.64,2.96)-_ease(t,2.98,3.41)
+    shoulder = _ease(t,2.74,3.09)-_ease(t,3.15,3.56)
+    recoil = _ease(t,3.57,4.27)
+    dip = _ease(t,3.92,4.37)
+    yaw += -.116*check+.018*shoulder-.067*recoil
+    roll += .036*load-.048*shoulder+.102*recoil+.041*dip
+    pitch -= .048*load+.022*check+.084*recoil+.069*dip
+    eye = (eye[0]-.032*shoulder+.061*recoil,
+           eye[1]+.051*load+.019*shoulder+.042*recoil,
+           eye[2]-.031*load+.008*shoulder-.052*recoil-.047*dip)
     return eye, yaw, pitch, roll
 
 

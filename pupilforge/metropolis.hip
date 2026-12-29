@@ -359,6 +359,12 @@ struct Stage {
         if(k==7 || k==8){
             float brake=2.f*(obj[11]-(int)obj[11]);
             e=e*(k==7?(.78f+2.64f*brake):(.001f+brake));
+            if(cam[25]<0&&obj[11]>=0){
+                float hot=sat(.6f*e.x);
+                // The high stop strip and the LED cores outshine the
+                // light guides. Retain separate diodes in oblique views.
+                e=e*(1.f+1.36f*hot*brake*sat(-dot(n,r)));
+            }
         }
         if(k==2&&cam[25]<0){
             // Runoff from the welded stiffeners collects in the lower flange.
@@ -946,11 +952,12 @@ struct Stage {
                 // Raised centre tray admits light from behind the car. At
                 // either side the tyres block that light before the bumper
                 // does. This gives a shorter, softer shadow between tyres.
-                float edge=.31f+.19f*sat(1.f-2.45f*x*x);
+                float edge=.39f+.17f*sat(1.f-2.45f*x*x);
                 float dz=fmaxf(edge-offset.y,0.f)+fmaxf(offset.y-fore-.22f,0.f);
-                float under=expf(-sq(dz*1.68f)-sq(fmaxf(x-.57f,0.f)*3.84f));
+                float under=expf(-sq(dz*2.28f)-sq(fmaxf(x-.59f,0.f)*4.21f));
                 float shoulder=expf(-sq((x-track)*5.33f)-sq((offset.y-aft+.27f)*1.69f));
-                occlusion*=(1.f-.90f*under)*(1.f-.99f*tyre)*(1.f-.93f*well)*(1.f-.78f*shoulder);
+                occlusion*=(1.f-.85f*under)*(1.f-.99f*tyre)*(1.f-.95f*well)*(1.f-.93f*shoulder);
+                backwash+=.28f*expf(-sq(offset.y-.206f)*3.71f-sq(x*1.93f));
                 j+=2;
                 continue;
             }
@@ -1081,10 +1088,14 @@ struct Stage {
         // extinction along its visible length, including partial segments
         // where the road or another car occludes the spray.
         V o=turn(eye-origin(obj),obj[6],-obj[7]);
+        // Water leaves the rotating contact patch at road height. The
+        // sprung body's lift changes during braking, the tyre height does not.
+        o.z=eye.z;
+        const float release=.756f;
         V d=turn(dir,obj[6],-obj[7]);
         if(d.y<.25f)return color;
         float start=fmaxf(0.f,(-5.8f-o.y)/d.y);
-        float end=fminf(limit,(.57f-o.y)/d.y);
+        float end=fminf(limit,(release-o.y)/d.y);
         if(start>=end||o.z+d.z*end>1.1f)return color;
         if(fabsf(o.x+.5f*d.x*(start+end))>2.7f+.5f*fabsf(d.x)*(end-start))return color;
         float speed=sat((obj[9]-6.f)*.044f);
@@ -1097,7 +1108,7 @@ struct Stage {
         float opacity=0,lit=0,scatter=0;
         for(int s=0;s<7;s++){
             V q=o+d*(end-(s+.5f+.49f*jitter)*step);
-            float trail=.57f-q.y;
+            float trail=release-q.y;
             // In the car's frame the wake travels rearward more slowly
             // than the pavement. Anchor the water supply to road coordinates.
             float drift=.36f*cam[30]-trail;
@@ -1114,18 +1125,23 @@ struct Stage {
             float fan=expf(-sq(dx*1.37f)-sq((q.z-.03f-.157f*trail)/(.06f+.057f*trail))-1.49f*trail);
             // The fine mist is entrained as the car speeds up. Near the
             // contact point the displaced water is still a dense sheet.
-            float density=water*body*(fine*(.32f+.44f*speed)+fan*.86f)*sat(6.34f-trail);
+            float density=water*body*(fine*(.29f+.51f*speed)+fan*.79f)*sat(6.34f-trail);
             opacity+=density;
-            lit+=density*expf(-.79f*trail);
-            scatter+=density*sat(.55f-.7f*wind+.33f*grain);
+            lit+=density*expf(-.62f*trail)*sat((trail-.53f)*2.4f);
+            // Forward beams graze the plume outside the tyre shadow.
+            scatter+=density*sat(.55f-.7f*wind+.33f*grain)*sat((trail-.21f)*1.2f);
         }
         float alpha=1.f-expf(-strength*opacity*step);
         float brake=2*(obj[11]-(int)obj[11]);
         float beam=sat((dir.y-.65f)*3.f)*sat((-dir.z-.032f)*9.f);
-        V illumination=V{.051f,.061f,.068f}+
-            (V{.139f,.156f,.165f}*(beam*scatter)+V{.34f,.021f,.004f}*
-                ((.142f+.63f*brake)*lit))*(1.f/(.0001f+opacity));
-        return blend(color,illumination,alpha);
+        // The bumper and the headlamp cut-off leave a dark region at the
+        // foot of each wheel when the following car closes the gap.
+        float nearField=sat((-o.y-2.37f)*.23f);
+        beam*=nearField;
+        V illumination=V{.022f,.026f,.029f}+
+            (V{.139f,.156f,.165f}*(beam*scatter)+V{.61f,.023f,.005f}*
+                ((.098f+.83f*brake)*lit))*(1.f/(.0001f+opacity));
+        return blend(color,illumination,alpha*(.46f+.54f*nearField));
     }
     D V spray(V color,V eye,V dir,float t,float jitter)const{
         // A short advected wake behind each axle. The cone is truncated by the
@@ -1276,9 +1292,9 @@ struct Stage {
             // the road falls off into the contact patch and inside the arch.
             float arc=sat(p.z*13.f)*sat((.39f-p.z)*4.2f);
             float rim=sat(1.1f-ndv);
-            float contact=sat((p.z-.002f)*19.f);
-            result=result*(.22f+.22f*contact+.22f*arc);
-            result=result+V{.017f,.019f,.022f}*(arc*(.24f+.76f*rim)*(1.f-s.metal));
+            float contact=sat((p.z-.012f)*11.f);
+            result=result*(.06f+.29f*contact+.21f*arc);
+            result=result+V{.017f,.019f,.022f}*(arc*contact*(.24f+.76f*rim)*(1.f-s.metal));
         }
         if(h.t>100||s.k>=20)return result;
         bool paint=s.k==3, glass=s.k==4&&objects[12*h.inst+11]>=0;
@@ -1396,6 +1412,12 @@ struct Stage {
                 }
                 result=result+s.c*power*(gain/(1.f+3.f*peak));
             }
+        }
+        if(cam[25]<0&&objects[12*h.inst+11]==-2){
+            // A tyre is curved into its contact patch. At the bottom it
+            // sees very little sky and its own reflection hides the lamp.
+            float access=sat((p.z-.009f)*6.31f);
+            result=result*(.042f+.958f*access*access*(3.f-2.f*access));
         }
         return result;
     }

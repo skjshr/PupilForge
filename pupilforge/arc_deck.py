@@ -6,6 +6,10 @@ from random import Random
 def build(m):
     """Build both shoulders. Return lamp centres before the caller bends the road."""
     rng = Random(14087)
+    weather = Random(1958)
+    soot = m.mat((.103,.089,.077),.507,kind=6)
+    rolled = m.mat((.258,.268,.247),.295,.593,kind=14)
+    aged = m.mat((.124,.139,.147),.37,.51,kind=14)
     steel = m.mat((.215,.242,.257),.341,.68)
     zinc = m.mat((.328,.357,.364),.259,.74)
     wet = m.mat((.222,.259,.269),.182,.61)
@@ -21,9 +25,9 @@ def build(m):
     plug = m.mat((.123,.124,.116),.69,kind=6)
     white = m.mat((.661,.647,.546),.48,emit=(.16,.158,.133))
     green = m.mat((.019,.126,.082),.57,emit=(.007,.047,.031))
-    amber = m.mat((.62,.185,.021),.258,emit=(2.18,1.21,.085))
-    clear = m.mat((.588,.588,.511),.248,emit=(.891,.934,.78))
-    warm = m.mat((.69,.561,.32),.271,emit=(5.75,3.15,.965))
+    amber = m.mat((.62,.185,.021),.258,emit=(.812,.401,.049))
+    clear = m.mat((.588,.588,.511),.248,emit=(.639,.647,.546))
+    warm = m.mat((.69,.561,.32),.271,emit=(2.73,1.84,.977))
 
     # Join section vertices rather than overlapping boxes along the curve.
     # A close surface such as a gutter or rail bead stays on the same chord.
@@ -67,26 +71,62 @@ def build(m):
         for i in range(1,7):
             m.tri(inner[0],inner[i],inner[i+1],plug)
 
+    def concrete_face(a,b,finish,top,expansion):
+        # Hairline seal, fan of damp concrete and a narrow discoloured toe.
+        # All edges belong to the casting itself; an overlaid texture plane
+        # would slide into the wall on the outside of the road bend.
+        offsets = (.0,.018,.052,.138,.469,1.217,2.207,b-a-.192,b-a-.045,b-a-.013,b-a)
+        bleed = weather.uniform(.004,.041)
+        pooled = weather.random()<.52
+        bands = ((wash if not expansion else plug),soot,foot if pooled else wash,
+                 wash if pooled else finish,finish,finish,finish,
+                 wash if weather.random()<.36 else finish,wash,plug)
+        def edge(offset):
+            base=.343
+            u=a+offset
+            drift=min(1.,offset*3.,(b-u)*3.)
+            toe=.391+weather.uniform(.006,.107)*drift
+            rim=top-bleed-weather.uniform(.002,.071)*drift
+            end=weather.uniform(-.1,.092)*drift
+            return ((-5.506,u,base),(-5.506-.05*(toe-base),u+end,toe),
+                    (-5.506-.05*(rim-base),u-.62*end,rim),(-5.536,u,top))
+        prev=edge(offsets[0])
+        for offset,c in zip(offsets[1:],bands):
+            line=edge(offset)
+            for j,tint in enumerate((wash if c==finish else foot,c,
+                                      wash if c==finish else plug)):
+                m.quad(prev[j],prev[j+1],line[j+1],line[j],tint)
+            prev=line
+
     def wall(a,b,expansion,close):
         finish=rng.choice(dry[1:6])
-        gap=.043 if expansion else .006
-        # Pale, nearly flush face. The darker base and ledges take the spray.
+        gap=.046 if expansion else .009
+        # Minute level changes between adjacent pours stop the narrow wet
+        # highlight running like a chrome strip across every expansion bay.
+        top=.943+weather.uniform(-.012,.009) if close and not expansion else .943
         profile=[(-5.429,-.03),(-5.429,.14),(-5.454,.202),
-                 (-5.506,.343),(-5.536,.943),(-5.562,.966),
-                 (-5.822,.966),(-5.844,.94),(-5.844,-.03)]
+                 (-5.506,.343),(-5.536,top),(-5.562,top+.023),
+                 (-5.822,top+.023),(-5.844,top-.003),(-5.844,-.03)]
         mats=(foot,wash,dry[0],finish,dry[5],wash,foot,foot)
-        run(a+gap,b-.006,profile,mats)
-        # Short returns frame a sealed joint. The black backing is well behind
-        # the face so the chamfer still picks up grazing light in motion.
-        for v,d in ((a+gap,-.003),(b-.006,.003)):
+        if close:
+            run(a+gap,b-.006,profile[:4],mats[:3])
+            concrete_face(a+gap,b-.006,finish,top,expansion)
+            run(a+gap,b-.006,profile[4:],mats[4:])
+        else:
+            run(a+gap,b-.006,profile,mats)
+        # A recessed seal stays visible as a narrow vertical shadow between
+        # weathered chamfers, even at a grazing angle.
+        for v,d in ((a+gap,-.004),(b-.006,.004)):
             for (x,z),(xx,zz),mat in zip(profile[:6],profile[1:6],mats):
                 m.quad((x,v,z),(xx,v,zz),(xx-.012,v+d,zz-.007),
                        (x-.012,v+d,z-.007),mat)
-        slab(-5.651,a-.010,a+gap+.004,.459,.169,.997,seal)
+        slab(-5.651,a-.011,a+gap+.004,.459,.169,.997,seal)
         run(a,b,[(-5.451,.197),(-5.405,.201),(-5.404,.227),
-                 (-5.417,.244),(-5.468,.247)],(seal,steel,zinc,wet))
-        m.tube((-5.445,a,.309),(-5.445,b,.309),.024,graphite,6)
-        m.tube((-5.415,a,.285),(-5.415,b,.285),.014,panel,6)
+                 (-5.417,.244),(-5.468,.247)],(seal,graphite,panel,rolled))
+        # Each lower conduit is tucked back below the live face. The hidden
+        # halves and internal endcaps don't contribute at driver eye height.
+        for x,z,r,c in ((-5.445,.309,.024,graphite),(-5.415,.285,.014,rolled)):
+            run(a,b,[(x+r*cos(t*pi/4),z+r*sin(t*pi/4)) for t in range(-2,4)],(c,)*5)
         if close:
             for y in (a+.46,b-.46):
                 tie(y,.489)
@@ -94,17 +134,23 @@ def build(m):
             slab(-5.468,a+1.237,a+1.293,.272,.114,.148,steel)
             slab(-5.403,a+1.232,a+1.296,.284,.012,.109,zinc)
             if rng.random()<.47:
-                # Damp copper-brown bleed directly under the coping joint.
                 y=a+rng.uniform(.12,.23)
                 for j in range(rng.randrange(2,6)):
                     z=rng.uniform(.474,.884)
                     x=-5.506-.05*(z-.343)+.003
-                    m.tri((-5.534,y,.943),(-5.534,y+rng.uniform(.01,.031),.943),
-                          (x,y+.011,z),wash if j else plug)
-                    y+=rng.uniform(.028,.065)
+                    m.tri((-5.534,y,top),(-5.534,y+rng.uniform(.019,.062),top),
+                          (x,y+.011,z),soot if j else plug)
+                    y+=rng.uniform(.032,.082)
+            if weather.random()<.265:
+                # Patched formwork and dark water under a failed tie.
+                y=weather.choice((a+.46,b-.46))
+                z=weather.choice((.489,.802))
+                m.tri((-5.503-.05*(z-.343),y-.028,z-.025),
+                      (-5.503-.05*(z-.343),y+.041,z-.018),
+                      (-5.505,y+.004,.373),plug)
         if expansion:
             slab(-5.505,a-.081,a+.116,.648,.024,.625,graphite)
-            slab(-5.49,a-.068,a+.090,.648,.012,.615,panel)
+            slab(-5.49,a-.068,a+.090,.648,.012,.615,rolled)
             slab(-5.631,a-.091,a+.119,.971,.298,.016,steel)
             slab(-5.434,a-.119,a+.137,.263,.086,.154,graphite)
             for z in (.401,.866):
@@ -132,30 +178,46 @@ def build(m):
         profile=[(5.602,.601),(5.591,.631),(5.491,.666),(5.463,.695),
                  (5.465,.723),(5.533,.787),(5.539,.811),(5.457,.880),
                  (5.455,.905),(5.479,.926),(5.591,.96),(5.61,.989)]
-        colour=rng.choice((panel,steel,steel,steel))
-        mats=(graphite,panel,colour,steel,wet,panel,colour,zinc,wet,steel,graphite)
+        # A pressed replacement length has a different zinc bloom to the
+        # older runs. Each splice is a physical overlap with a visible end.
+        colour=rng.choice((rolled,aged,aged,steel))
+        mats=(graphite,panel,colour,rolled,wet,panel,colour,rolled,wet,colour,graphite)
         run(a,b,profile,mats)
         run(a,b,[(5.63,.398),(5.498,.398),(5.478,.418),(5.478,.49),
-                 (5.496,.504),(5.63,.504)],(graphite,steel,panel,zinc,wet))
-        run(a,b,[(5.707,1.006),(5.592,1.006),(5.566,1.028),(5.566,1.056),
-                 (5.598,1.071),(5.741,1.071),(5.769,1.05),(5.769,1.006)],
-            (graphite,steel,zinc,wet,wet,steel,panel))
+                 (5.496,.504),(5.63,.504)],(graphite,aged,panel,rolled,aged))
+        cap=[(5.707,1.006),(5.592,1.006),(5.566,1.028),(5.566,1.056),
+             (5.598,1.071),(5.741,1.071),(5.769,1.05),(5.769,1.006)]
+        run(a,b,cap,(graphite,aged,rolled,wet,rolled,steel,panel))
         m.box((5.594,y,.798),(.113,.162,.239),graphite)
         if close:
             m.tube((5.552,y,.799),(5.513,y,.799),.027,steel,8)
             m.tube((5.516,y,.799),(5.498,y,.799),.017,zinc,6)
-        if expansion:
-            run(a-.09,a+.195,[(x-.014,z) for x,z in profile],mats)
+        # Shorter splices straddle alternating posts. A dark cut edge at the
+        # trailing end reads at speed even when the washers are sub-pixel.
+        if expansion or (close and (round((a+63)/2.8)%2)==1):
+            end=a+.197 if expansion else a+.112
+            cover=[(x-.014,z) for x,z in profile]
+            run(a-.092,end,cover,(rolled,)*11)
+            for p,q,(x,z),(xx,zz) in zip(cover,cover[1:],profile,profile[1:]):
+                m.quad((p[0],end,p[1]),(q[0],end,q[1]),(xx,end,zz),(x,end,z),shadow)
             for z in (.703,.89):
-                for v in (a-.046,a+.053,a+.149):
-                    m.tube((5.453,v,z),(5.431,v,z),.016,zinc,6)
-            m.box((5.660,a+.036,1.045),(.213,.274,.071),steel)
-            slab(5.489,a-.104,a+.174,.454,.052,.117,steel)
-            slab(5.481,a-.049,a+.107,.133,.081,.268,graphite)
+                for v in ((a-.046,a+.053,a+.149) if expansion else (a-.043,a+.055)):
+                    m.tube((5.453,v,z),(5.428,v,z),.018,zinc,6)
+            if expansion:
+                slab(5.489,a-.104,a+.174,.454,.052,.117,steel)
+                slab(5.469,a-.049,a+.107,.133,.081,.268,graphite)
+                m.box((5.661,a+.036,1.043),(.239,.338,.104),rolled)
+                slab(5.544,a+.179,a+.212,1.041,.018,.093,graphite)
         if close and rng.random()<.22:
+            # Zinc worn off under a fastening. Local winds carry the rusty
+            # runoff slightly along, rather than perfectly down, the rib.
             y=a+.326
-            m.tri((5.471,y-.025,.449),(5.472,y+.034,.451),
-                  (5.473,y+.008,.396),patina)
+            m.tri((5.471,y-.025,.477),(5.472,y+.059,.483),
+                  (5.473,y+.026,.402),patina)
+            m.tri((5.455,y-.039,.722),(5.454,y+.108,.722),
+                  (5.457,y+.041,.686),patina)
+            m.tri((5.451,y+.036,.902),(5.451,y+.611,.893),
+                  (5.451,y+.24,.883),steel)
 
     def marker(s,y,lit):
         # Low canted delineators. The left run sits just above the wall;
@@ -163,7 +225,7 @@ def build(m):
         x,z=(-5.486,1.012) if s<0 else (5.405,.56)
         yaw=-s*.37
         if s<0:
-            m.box((-5.538,y+.058,.984),(.252,.092,.037),steel)
+            m.box((-5.538,y+.058,.977),(.252,.092,.055),steel)
         else:
             m.box((5.520,y+.047,.567),(.281,.043,.057),steel)
             m.box((5.606,y+.047,.548),(.044,.154,.111),graphite)
@@ -198,6 +260,66 @@ def build(m):
         for dz in (-.081,.081):
             m.box((-5.443,y+.128,z+dz),(.192,.049,.025),steel)
 
+    def cabinet(y,height):
+        # Lockable termination box bolted to the outer coping. The armoured
+        # cable turns down the back and cannot project into the carriageway.
+        z=.964+height*.5
+        slab(-5.696,y-.339,y+.339,.987,.304,.064,graphite)
+        slab(-5.733,y-.276,y+.276,z+.047,.292,height,rolled)
+        slab(-5.733,y-.311,y+.311,z+height*.5+.068,.341,.051,aged)
+        slab(-5.577,y-.254,y+.254,z+.042,.022,height-.069,seal)
+        slab(-5.563,y-.244,y+.244,z+.042,.019,height-.084,aged)
+        slab(-5.547,y-.219,y-.185,z+.04,.025,.097,zinc)
+        slab(-5.549,y+.043,y+.209,z+.059,.013,.059,dry[6])
+        for i in range(3):
+            slab(-5.547,y+.044,y+.212,z-.008-i*.028,.022,.014,graphite)
+        for v in (y-.162,y+.166):
+            m.tube((-5.943,v,.127),(-5.943,v,1.117),.031,graphite,6)
+            m.tube((-5.943,v,1.117),(-5.866,v,1.168),.031,graphite,6)
+
+    def phone(y):
+        # A single emergency call point on the service side of the wall.
+        # The small angled green plate is legible against the dark windows.
+        x,z=-5.732,1.738
+        slab(x,y-.131,y+.178,.995,.276,.097,steel)
+        m.tube((x,y,.986),(x,y,1.758),.059,rolled,8)
+        m.box((x,y,1.291),(.289,.331,.466),aged)
+        m.box((x+.151,y,1.288),(.028,.286,.409),green)
+        m.box((x+.167,y-.079,1.286),(.014,.023,.087),zinc)
+        yaw=.508
+        co,si=cos(yaw),sin(yaw)
+        def pt(u,h,d=.055):
+            return (x+u*co+d*si,y+u*si-d*co,z+h)
+        reflect=m.mat((.705,.694,.579),.37,emit=(.124,.129,.108))
+        m.box(pt(0,0,0),(.49,.085,.497),panel,yaw)
+        m.box(pt(0,0,.041),(.466,.015,.473),reflect,yaw)
+        m.box(pt(0,0,.051),(.436,.012,.443),green,yaw)
+        # Receiver, with a flared earpiece at either end.
+        edge=[(-.149,.101),(-.075,.153),(-.018,.085),(-.058,.038),
+              (-.022,-.013),(.036,-.057),(.08,-.017),(.154,-.078),
+              (.098,-.153),(.018,-.13),(-.063,-.076),(-.127,.018)]
+        for a,b,c,d in ((0,1,2,3),(0,3,4,11),(11,4,5,10),(10,5,8,9),(5,6,7,8)):
+            m.quad(*(pt(*edge[k],.061) for k in (a,b,c,d)),reflect)
+        m.box(pt(0,.258,.041),(.508,.161,.026),rolled,yaw)
+
+    def shield(y):
+        # Short folded sheet behind the post protecting a service crossing.
+        # Keep the upper edge below the billboard sightline.
+        for a in (y,y+1.387):
+            slab(5.839,a,a+1.376,.732,.039,.918,aged)
+            for h in (.398,.679,.995,1.166):
+                slab(5.803,a,a+1.376,h,.063,.037,panel)
+        for u in (y+.037,y+1.389,y+2.74):
+            slab(5.795,u-.064,u+.064,.745,.136,.936,graphite)
+            slab(5.789,u-.104,u+.104,.284,.247,.046,steel)
+        slab(5.812,y-.013,y+2.786,1.214,.152,.051,rolled)
+
+    for y,h in ((-17.973,.364),(64.535,.443),(108.132,.298)):
+        cabinet(y,h)
+    phone(10.873)
+    for y in (-55.963,-12.263,48.918,88.543):
+        shield(y)
+
     # Append upstream spans to keep the original casting variations stable.
     from itertools import chain
     for i in chain(range(109),range(-38,0)):
@@ -209,9 +331,9 @@ def build(m):
         guard(a,b,expansion,close)
         for s in (-1,1):
             drainage(s,a,b,close and i%4==(1 if s>0 else 3))
-        if i%3==0 or (i<39 and i%3==1):
-            marker(-1,a+.71,i%15==6 or (i<39 and i%3==1))
-        if i%4==1 or (-16<a<67 and i%4==3):
+        if i%3==0 or (i<39 and i%9==4):
+            marker(-1,a+.71,i%15==6 or (i<39 and i%9==4))
+        if i%4==1 or (-16<a<67 and i%8==3):
             marker(1,a+.32,i%16==9)
     for y,digit in zip((-40,60,160),("1256","02356","023456")):
         tablet(y,digit)
