@@ -69,13 +69,23 @@ def _load_module(source,name):
 
 
 class Resident:
-    """Own a read-only float32 buffer for as long as its cached frame is live."""
+    """Own a contiguous float32 buffer on the device."""
     def __init__(self, data):
         array=np.ascontiguousarray(data,np.float32)
         self.ptr=Ptr()
         self.nbytes=array.nbytes
+        self.shape=array.shape
         check(hip.hipMalloc(ct.byref(self.ptr),ct.c_size_t(self.nbytes)))
         check(hip.hipMemcpy(self.ptr,Ptr(array.ctypes.data),ct.c_size_t(self.nbytes),1))
+
+    def write_rows(self, start, data):
+        """Replace a contiguous range of faces before dispatching the next frame."""
+        if (type(start) is not int or start < 0 or len(self.shape)!=2
+                or data.dtype!=np.float32 or not data.flags.c_contiguous
+                or data.shape[1:]!=self.shape[1:] or start+len(data)>self.shape[0]):
+            raise ValueError("Invalid resident buffer update")
+        dest=Ptr(self.ptr.value+start*self.shape[1]*4)
+        check(hip.hipMemcpy(dest,Ptr(data.ctypes.data),ct.c_size_t(data.nbytes),1))
 
     def __del__(self):
         if getattr(self,'ptr',None):

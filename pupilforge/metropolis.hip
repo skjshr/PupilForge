@@ -117,6 +117,7 @@ struct Stage {
             V rev=invvec(r);
             const float *tree=nodes+8*(int)obj[0];
             if(nearBox(tree+8,o,rev,h.t)>=h.t)continue;
+            const int firstLeaf=(int)tree[0];
             const float entryFar=h.t;
             int idx=1;
 #if defined(__HIP_DEVICE_COMPILE__)
@@ -127,8 +128,8 @@ struct Stage {
             int stack[30],sp=0;
 #endif
             while(true){
-                const float *p=tree+8*idx;
-                if(p[7]){
+                if(idx>=firstLeaf){
+                    const float *p=tree+8*idx;
                     int end=(int)obj[1]+(int)p[6]+(int)p[7];
                     for(int k=end-(int)p[7];k<end;k++){
                         const float *f=faces+k*24;
@@ -524,7 +525,19 @@ struct Stage {
                 float edgeLight=sat(1.f-50.f*edge)*sat(1.f-hit.t*.011f);
                 // Keep red and blue lettering visible next to the white LEDs.
                 float peak=fmaxf(led.x,fmaxf(led.y,led.z));
-                e=led*((.952f+.096f*block)*(1.f-.33f*edgeLight)/(1.f+.046f*peak));
+                float panel=fract2(floorf(a)+k*83,floorf(b));
+                // A louvred module loses flux first at high vertical angles.
+                // The upper row of hoods aims a few degrees below the horizon.
+                float facing=sat(-dot(r,n)+.116f*r.z);
+                float rolloff=sq(1.f-facing);
+                float louvre=fmaxf(.16f,(k==35?.961f:1.085f)-.52f*rolloff-.71f*sq(r.z-.13f));
+                float drive=.91f+.158f*block+.081f*(panel-.5f);
+                // Uneven sealing at cabinet joints and cooler replacement
+                // cabinets break up the white point, even along a bright edge.
+                float seam=1.f-edgeLight*(.31f+.45f*panel);
+                V point=panel>.96f?V{.902f,1.02f,1.17f}:V{1.f,1.f,1.f};
+                // A small background current persists under dark artwork.
+                e=(led*point+splat(.003f))*(drive*seam*louvre/(1.f+.017f*peak));
                 c=splat(.028f);rough=.245f;
             }
             if(k>=20&&k<=33){
@@ -607,7 +620,7 @@ struct Stage {
                         // Light leaking from the corridor varies by tenancy.
                         // Keep consecutive bays coherent behind the blinds.
                         float spill=fract2(suite+seed+61,j+28);
-                        level*=.42f+.83f*spill;
+                        level*=.27f+1.20f*spill;
                         if(spill<.29f)illuminant=illuminant*V{.74f,.95f,1.29f};
                         if(spill>.86f)illuminant=illuminant*V{1.12f,.98f,.85f};
                         if(k!=13&&tenant>.48f){
@@ -618,7 +631,36 @@ struct Stage {
                         }
                     }
                     if(!on||use<.122f)level=room>.87f?.022f+.063f*floor:.0005f;
-                    else level*=.55f+1.32f*occupied*occupied;
+                    else level*=.43f+2.21f*occupied*occupied;
+                    if(on&&use>.122f&&cam[25]<0&&dep>.78f){
+                        // A second partition in the depth of the room. Offset
+                        // its frame, desk lamps and computer screens in metres.
+                        float a=.78f+.71f*tenant;
+                        float x2=u0+ux*a,y2=v0+vy*a;
+                        if(dep>a&&k!=13&&group>.17f){
+                            float pitch=1.23f+.46f*tenant;
+                            float fx=wrap((x2+2.7f*group)/pitch);
+                            float fy=y2/ht;
+                            if(fx<.033f||fabsf(fy-.71f)<.025f)level*=.22f;
+                            if(fx>.16f&&fx<.50f&&fy>.45f&&fy<.64f&&use<.73f){
+                                level*=.09f;
+                                if(tint<.34f){
+                                    level+=.75f*room;
+                                    illuminant=V{.54f,1.04f,1.51f};
+                                }
+                            }
+                            // An occupant crosses behind the glass. Cull
+                            // outside the room to avoid wrapping at a jamb.
+                            float px=x2-(group*width+(cam[2]-1.f)*(.24f+.47f*tint));
+                            float py=ht-y2-1.25f;
+                            if(floor<.68f&&fabsf(px)<.32f){
+                                float lean=px+py*.12f;
+                                float head=sq(lean/.105f)+sq((py-.31f)/.147f);
+                                float coat=sq(px/.23f)+sq((py+.21f)/.441f);
+                                if(head<1.f||coat<1.f)level*=.061f;
+                            }
+                        }
+                    }
                     e=e*illuminant*level;
                     c=c*.23f;
                     rough=.067f;
@@ -1526,8 +1568,8 @@ struct Stage {
                 float tint=fract2(pane[22],19);
                 // Dark backing and metal spandrels alternate behind the
                 // outer pane. Lower the diffuse fill, keeping the lamps.
-                result=s.e+(result-s.e)*(.128f+.41f*tint);
-                mirror=mirror*V{.90f+.12f*tint,.98f+.04f*tint,1.04f-.08f*tint}*(.31f+1.12f*tint);
+                result=s.e+(result-s.e)*(.087f+.28f*tint);
+                mirror=mirror*V{.90f+.12f*tint,.98f+.04f*tint,1.04f-.08f*tint}*(.17f+1.17f*tint);
             }
             if(paint){
                 V undercoat=secondary(org,r,.059f,ry,-rx);
@@ -1613,7 +1655,7 @@ struct Stage {
             Hit a=intersect(org,ao,bounce?47.f:scale);
             float occlusion=a.tri==-1?1:.33f+.67f*sat(a.t/scale);
             if(s.k==40)occlusion=a.tri==-1?1.f:.18f+.82f*sat(a.t*13.f);
-            if(cam[25]<0&&s.k==18)occlusion=.78f+.22f*occlusion;
+            if(cam[25]<0&&s.k==18)occlusion=.47f+.53f*occlusion;
             result=s.e+(result-s.e)*occlusion;
             if(bounce&&a.tri>=0){
                 // One cosine-weighted sample toward nearby luminous windows

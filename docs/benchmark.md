@@ -1,5 +1,18 @@
 # What was measured
 
+## City23 in 0.21
+
+On the Windows RX 9070 XT system below, the 1080 × 1920 clear clip took 114.01 s to trace, develop, encode, decode for validation and hash. The previous development take City22 took 141.81 s at the same resolution and 32 scene samples per pixel. Both were single runs with concurrent local testing, excluding engine startup. The two takes have different art and lighting. No image sequence was written.
+
+To isolate one change, the following experiment switched only the BVH leaf test in two warm HIP programs. Both used the City23 geometry including the hand poses, before the final lighting and artwork pass. For each group, the programs alternated which one ran first. After one warmup, the median of five sums of `Motorway.render` wall times is shown. The sums include camera setup, trace and readback, excluding image development, encoding and comparison. The float32 colour and range outputs had matching hashes for every pair.
+
+| Frames | Resolution | Samples | Read a flag at every node | Compare index with first leaf |
+| --- | --- | ---: | ---: | ---: |
+| 24, 62, 97, 166, 192 | 360 × 640 | 5 | 109.2 ms | 87.0 ms |
+| 22, 63, 113, 180 | 1080 × 1920 | 16 | 1490.7 ms | 1182.2 ms |
+
+The heap uses a complete binary tree. Slot zero now records the first leaf so the shader can choose a child without a dependent load of the parent flag. When testing custom shaders or a CPU library, keep the geometry packer and traversal from the same version. This is an internal optimization on one GPU. It does not measure another renderer.
+
 ## Commercial district in 0.20
 
 City21 has 521,380 triangles. The preview timings use a resident engine. Preparation and compilation are listed separately. The cached preview reuses the same light buffers, so a moving camera costs more.

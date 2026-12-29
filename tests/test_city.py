@@ -22,6 +22,28 @@ class CityTests(unittest.TestCase):
         cabin.steering(m)
         self.assertLess(np.linalg.norm(m.points,axis=2).max(),.65)
 
+    def test_fingers_move_inside_shared_bounds_and_can_rewind(self):
+        from pupilforge.metropolis import grip_pressure
+        m,braced=Mesh(),Mesh()
+        cabin.steering(m)
+        cabin.steering(braced,braced=True)
+        (tree,faces,_),pose=m.pack_motion(braced)
+        self.assertLess(np.linalg.norm(braced.points,axis=2).max(),.65)
+        rest=faces.copy()
+        split=int(tree[0,0])
+        leaves=tree[split:]
+        self.assertTrue(np.all(tree[1:split,7]==0))
+        self.assertTrue(np.all(leaves[:,7]>0))
+        lo=np.repeat(leaves[:,:3],leaves[:,7].astype(int),axis=0)
+        hi=np.repeat(leaves[:,3:6],leaves[:,7].astype(int),axis=0)
+        for n in (192,145,177,1):
+            pose.apply(faces,0,grip_pressure(shot_time(n,True)))
+            for p in (faces[:,:3],faces[:,:3]+faces[:,3:6],faces[:,:3]+faces[:,6:9]):
+                self.assertTrue(np.all((lo<=p)&(p<=hi)))
+            if n==192:
+                self.assertGreater(np.max(np.abs(faces[:,:3]-rest[:,:3])),.01)
+        np.testing.assert_array_equal(faces,rest)
+
     def test_exposure_follows_the_camera_on_the_bend(self):
         from pupilforge.boulevard import RADIUS as radius
         from pupilforge.metropolis import camera, shutter_motion

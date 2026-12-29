@@ -132,7 +132,7 @@ class Mesh:
         del self.points[start:]
         del self.indices[start:]
 
-    def pack(self, *, spatial=False):
+    def _records(self):
         p=np.asarray(self.points,dtype='f')
         edges=p[:,1:]-p[:,:1]
         face=np.cross(edges[:,0],edges[:,1])
@@ -153,6 +153,10 @@ class Mesh:
             raise ValueError("Nonfinite geometry or material")
         if min(self.indices)<0 or max(self.indices)>=len(mats):
             raise ValueError("Invalid material index")
+        return p,t,mats,valid
+
+    def pack(self, *, spatial=False):
+        p,t,mats,valid=self._records()
         if valid.all():
             nodes,order=bvh(p,spatial)
         else:
@@ -160,6 +164,52 @@ class Mesh:
             nodes,order=bvh(p[keep],spatial)
             order=keep[order]
         return nodes,t[order],mats
+
+    def pack_motion(self, target):
+        """Build one conservative hierarchy for a linear blend of two poses."""
+        start,base,mats,valid=self._records()
+        end,other,finish,valid_end=target._records()
+        if (start.shape!=end.shape or not np.array_equal(base[:,18:],other[:,18:])
+                or not np.array_equal(mats,finish)):
+            raise ValueError("Motion requires matching triangles, materials and panel mapping")
+        keep=valid|valid_end
+        # Enclose both endpoints of each vertex. Every point of a linearly
+        # interpolated triangle lies in that box throughout the motion.
+        lo=np.minimum(start.min(axis=1),end.min(axis=1))[keep]
+        hi=np.maximum(start.max(axis=1),end.max(axis=1))[keep]
+        nodes,order=bvh(np.stack((lo,hi,lo),axis=1))
+        order=np.flatnonzero(keep)[order]
+        packed=base[order]
+        delta=other[order]-packed
+        return (nodes,packed,mats),PoseBlend(packed,delta)
+
+
+class PoseBlend:
+    """A single resident face range shared by all rays and shader variants."""
+    def __init__(self,faces,delta):
+        moving=np.flatnonzero(delta.any(axis=1))
+        if not len(moving):
+            raise ValueError("The two poses are identical")
+        self.start=int(moving[0])
+        active=slice(self.start,int(moving[-1])+1)
+        self.rest=faces[active].copy()
+        self.delta=delta[active].copy()
+        self.work=np.empty_like(self.rest)
+        self.weight=0.
+
+    def apply(self,faces,offset,weight):
+        if not 0<=weight<=1:
+            raise ValueError("Pose weight must be in [0, 1]")
+        if weight==self.weight:
+            return
+        np.multiply(self.delta,weight,out=self.work)
+        np.add(self.rest,self.work,out=self.work)
+        row=offset+self.start
+        if isinstance(faces,np.ndarray):
+            faces[row:row+len(self.work)]=self.work
+        else:
+            faces.write_rows(row,self.work)
+        self.weight=weight
 
 
 def bvh(points,spatial=False):
@@ -233,6 +283,9 @@ def _bvh(points,spatial,dispatch=map):
         offsets=halves
         k*=2
     offsets=offsets[:-1]
+    # Index zero precedes the root. Its first field is the leaf threshold
+    # for this complete binary tree, independent of the mesh's base offset.
+    nodes[0,0]=k
     nodes[k:,:3]=np.minimum.reduceat(lo[order],offsets)-.00005
     nodes[k:,3:6]=np.maximum.reduceat(hi[order],offsets)+.00005
     nodes[k:,6]=offsets

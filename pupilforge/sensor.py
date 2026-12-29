@@ -185,7 +185,16 @@ def atmos(rgb,z,cam,wet=True):
         cv.transform(remote,np.float32([[.52,.25,.13],[.13,.62,.16],[.12,.24,.39]]),dst=remote)
         np.minimum(remote,.221,out=remote)
         cv.multiply(remote,(.169,.202,.263),dst=remote)
-        cv.add(remote,(.039,.037,.033),dst=remote)
+        cv.add(remote,(.044,.037,.033),dst=remote)
+        # A neighbouring wall sees the coloured forward scatter from bright
+        # signs through almost the same air column. Preserve that distribution
+        # in linear radiance before exposure and the camera glare response.
+        excess=cv.subtract(reduced,(.216,.216,.216))
+        np.maximum(excess,0.,out=excess)
+        cloud=cv.GaussianBlur(excess,(0,0),max(1.2,h*.00197),borderType=cv.BORDER_CONSTANT)
+        cv.addWeighted(cloud,.58,cv.GaussianBlur(excess,(0,0),max(3.,h*.0053),borderType=cv.BORDER_CONSTANT),.42,0,dst=cloud)
+        cv.multiply(cloud,(.55,.62,.82),dst=cloud)
+        cv.add(remote,cloud,dst=remote)
     elev*=-.98
     elev+=.91
     np.clip(elev,.54,1.,out=elev)

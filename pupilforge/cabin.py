@@ -530,12 +530,16 @@ def build(m, moving=False, *, boulevard=False):
     _wheel(m,STEERING_CENTER,boulevard,hide,padded,rim,thread)
 
 
-def steering(m):
-    """Wheel, grip and sleeve in the inclined column's pivot frame."""
-    _wheel(m,(0.,0.,0.),True,*_leather(m,True))
+def steering(m, *, braced=False):
+    """One steering assembly, with corresponding vertices in both grip poses.
+
+    Pair the two meshes before BVH sorting. The column, spokes and leather
+    have identical local coordinates and therefore zero displacement.
+    """
+    _wheel(m,(0.,0.,0.),True,*_leather(m,True),braced=braced)
 
 
-def _wheel(m,center,boulevard,hide,padded,rim,thread):
+def _wheel(m,center,boulevard,hide,padded,rim,thread,*,braced=False):
     x,y,z=center
 
     def wheel(a, b, radius=.0188):
@@ -571,7 +575,7 @@ def _wheel(m,center,boulevard,hide,padded,rim,thread):
 
     if boulevard:
         _wheel_core(m,center,padded,hide)
-        _driver_grip(m, wheel)
+        _driver_grip(m, wheel, braced)
 
 
 def _wheel_core(m,center,padded,hide):
@@ -612,8 +616,8 @@ def _wheel_core(m,center,padded,hide):
         prev=row
 
 
-def _driver_grip(m, wheel):
-    """The driver's neutral grip moves with the rim and its stitching."""
+def _driver_grip(m, wheel, braced):
+    """The palm and fingers close around the same moving leather grip."""
     # Stations in mm: outward from rim, along rim towards little finger,
     # towards driver, half width, half thickness, section roll in degrees.
     # Transport the entire grip around the actual leather, including the
@@ -629,7 +633,7 @@ def _driver_grip(m, wheel):
     twill = m.mat((.029,.034,.041),.71)
     welt = m.mat((.025,.027,.030),.65)
 
-    def loft(stations, finishes, *, n=18, dorsum=False, thumb=False):
+    def loft(stations, finishes, *, n=18, dorsum=False, thumb=False, finger=False):
         # Rounded longitudinal interpolation, with shared normals across
         # material seams. Flatten the back slightly over the metacarpals.
         rows = np.asarray(stations,dtype=float)
@@ -669,6 +673,8 @@ def _driver_grip(m, wheel):
             relief+=channels*.84
             for crease in (2.16,2.55):
                 relief-=.77*np.exp(-((along-crease-.31*offset)/.15)**2-(offset/.65)**2)
+            if braced:
+                relief*=1.44
             p[:,:,0]+=np.maximum(c,0)*relief
         if thumb:
             # The flexion lines stop on the sides of the joint. Only the
@@ -676,6 +682,32 @@ def _driver_grip(m, wheel):
             along=np.arange(len(p))[:,None]/3
             lines=np.exp(-((along-6.23-.23*c)/.14)**2)+.65*np.exp(-((along-6.86-.21*c)/.17)**2)
             p[:,:,1]+=.66*lines*np.maximum(-s,0)
+        if braced:
+            # The forearm takes the load first. Carry the cuff and wrist
+            # forward together; fade to zero where the hand meets the rim.
+            u,v,d=p.transpose(2,0,1)
+            load=np.clip((d-8)/68,0,1)
+            load=load*load*(3-2*load)
+            u-=3.2*load
+            v+=4.6*load
+            d-=9.5*load+.037*np.maximum(0,d-88)
+            if thumb:
+                # Oppose the index. The joint rolls over the inner edge,
+                # the web compresses and the tip stays behind the leather.
+                joint_load=np.exp(-((along-5.2)/2.8)**2)
+                v+=3.9*joint_load
+                d-=3.5*joint_load
+                u+=1.8*np.exp(-((along-3.5)/2.3)**2)-.96*joint_load*np.maximum(-c,0)
+                v+=.45*lines*np.maximum(-s,0)
+            elif finger:
+                # Expose the proximal knuckles and draw the pads inward.
+                # The distal contacts on the far side stay planted.
+                # Use distance, not ring number, across the tightly spaced
+                # flexion creases so those triangles cannot fold backwards.
+                flex=np.exp(-((d-6)/13)**2)*np.clip((u-9)/10,0,1)
+                u+=flex*(2.4*np.maximum(c,0)-.65)
+                d-=2.7*flex
+                v-=.038*v*flex
         u,v,d=(p*.001).transpose(2,0,1)
         # Compress the pads against the elliptical grip. A small overlap
         # keeps the skin in contact between the rim's polygon vertices.
@@ -728,7 +760,8 @@ def _driver_grip(m, wheel):
               (27.1,y,-11,9.5*k,9.4*k,-22),(26.7,y,-12,9.4*k,9.1*k,-24),
               (25,y,-16,9.8*k,10*k,-37),(21,y,-20,10*k,10*k,-55),
               (10,y,-25,9*k,8*k,-76),(-4,y,-25,8*k,8*k,-102),*tip),
-             (skin,joint,joint,skin,fold,joint,joint,joint,joint,skin,skin,palm,palm,palm,palm))
+             (skin,joint,joint,skin,fold,joint,joint,joint,joint,skin,skin,palm,palm,palm,palm),
+             finger=True)
 
     # Opposed thumb, lying along the inside of the rim with its heel
     # tucked into the palm rather than hooked over the outer knuckle.

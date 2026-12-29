@@ -2,19 +2,19 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
-## Commercial district · City21
+## Commercial district · City23
 
 On a left bend of radius 248 m the driver checks the right mirror. A sedan approaches on the right, indicates left and cuts in. The traffic ahead brakes. The sedan starts braking at 4.80 s and the driver responds at 6.05 s. At frame 192 the modeled hood is about half a metre from the sedan. When the belt takes the load, the view dips and rebounds. The driver checks the adjacent taxi and turns back toward the stop lamps. The shot ends before contact.
 
-Use the checkout commands below on the supported HIP device. These are the settings for the [0.20 release](https://github.com/skjshr/PupilForge/releases/tag/v0.20.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
+Use the checkout commands below on the supported HIP device. These are the settings for the [0.21 release](https://github.com/skjshr/PupilForge/releases/tag/v0.21.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
 
 ```sh
-settings='{"lens":1.098,"density":1.205,"ev":0.395,"road":0.88,"pavement":0.92,"glazing":1.33,"cabin":0.75,"clearcoat":1.19}'
+settings='{"lens":1.098,"density":1.205,"ev":0.395,"road":0.88,"pavement":0.92,"glazing":1.09,"cabin":0.75,"clearcoat":1.19}'
 python run.py --backend hip --city boulevard preview --quality motion --values "$settings" --out motion.png
 python run.py --backend hip --city boulevard preview --frames 98 --quality full --clay --values "$settings" --out clay98.png
 python run.py --backend hip --city boulevard preview --frames 98 --quality full --values "$settings" --out clear98.png
-python run.py --backend hip --city boulevard export --height 1920 --frames 192 --values "$settings" --output-dir out
-python run.py --backend hip --city boulevard-wet export --height 1920 --frames 192 --values "$settings" --output-dir out
+python run.py --backend hip --city boulevard export --height 1920 --samples 32 --frames 192 --values "$settings" --output-dir out
+python run.py --backend hip --city boulevard-wet export --height 1920 --samples 32 --frames 192 --values "$settings" --output-dir out
 ```
 
 - **Frame 24** looks into the convex mirror. `mirrors.py` builds the optical surface and the housing. The lit renderer redirects a ray through the camera, mirror and street at one shutter time. Reflected cars use the same geometry, lights and wet road shader as the forward view. The clay pass stops at the reflector. The lit pass projects an amber warning symbol onto the mirror surface. Its brightness depends on the approaching sedan’s position in the adjacent lane. This is a visual effect for the shot. `arc_approach.py` builds the car park and station. Side window beads occupy a separate plane beyond the A-pillar and stay outside the wiper sweep.
@@ -23,28 +23,19 @@ python run.py --backend hip --city boulevard-wet export --height 1920 --frames 1
 - **Frame 138** shows the seats and passengers of a neighbourhood bus crossing above the street. `shuttle.py` builds a single rigid model. `arc_deck.crossing` follows the height and tangent of the same ramp that carries its wheels. The wheels behind the parapet and the passengers are fixed to the bus.
 - **Frames 151–192** show the light change under the flyover, followed by the reflection of brake lamps in the hood. The weathering follows the welded stiffeners on the steel girders. Some shop and office interiors use modeled furniture and people. Distant rooms use a parallax shader. Paint, spray, wet asphalt, local light spill and glass are approximations. The moving objects follow scripted trajectories.
 
-### City22 · Clear glass on the development branch
+### Export quality
 
-The traffic and driver follow City21's clock. The new road shader applies the coverage of the local water film once to each reflected lobe. Surface slopes break up the reflected image between exposed stones. The finish on the tower fins also changed. Rebuild the [native library](native.md) if you use the CPU. To reproduce the earlier clips exactly, check out [v0.20.0](https://github.com/skjshr/PupilForge/tree/v0.20.0) with its matching native build or use HIP on that tag.
+The release uses 32 samples per pixel on the 3D scene. Pass `--samples` to the export command for a city on HIP or native. The allowed range is 1 to 128. When omitted, heights of 640, 1280 and 1920 use 5, 10 and 16 samples respectively. Looking through rain adds a separate windshield pass with its own sampling. Previews and the light search retain their own budgets. A new native build is required for the changed BVH layout.
 
-Compare frames 1 and 63 for the dark streaks approaching the hood, 98 for the turn signal and 174 for the stop lamps. Set `glazing` to `1.09` in the settings above. The normal 1920-pixel export uses 16 samples per pixel. For the 32-sample evaluation take, apply the override inside a dedicated engine session with an empty frame cache. It increases tracing time without writing intermediate frames.
+### What changed since City21
 
-```python
-from functools import partial
-from pupilforge.engine import Engine
-from pupilforge.tasks import encode
+Compare frames 1 and 63 for the dark streaks approaching the hood, 98 for the turn signal and 174 for the stop lamps. Water coverage now attenuates the local reflected light once per lobe. Surface slopes break up the reflected image between stones. These adjustments started in City22 on the development branch. The clock and bank artwork is generated in Python. The new materials evaluate the signs at the viewing angle, with light scattering in the air before the camera response.
 
-values = dict(lens=1.098, density=1.205, ev=.395, road=.88, pavement=.92,
-              glazing=1.09, cabin=.75, clearcoat=1.19)
-with Engine("hip", city="boulevard") as engine:
-    engine.world.render = partial(engine.world.render, spp=32)
-    report = encode(engine, "out", values, height=1920)
-    print(report["file"], report["sha256"])
-```
+During braking the hand changes pose on the wheel. The fingers tighten before the main deceleration and ease as the driver checks the next lane. The change uses corresponding 3D vertices of two authored poses. A shared BVH encloses the paths of the vertices between poses. The engine updates the affected face range once per changed pose, with no frame cache on disk. The wrist and finger movement is scripted. The pressure stays fixed within one exposure while the wheel continues to turn.
 
 ### Check the origin of the image
 
-[Three sightlines at frame 98](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/parallax.jpg) show the same instant with the same orientation. From left to right the camera is 66 cm left of the driver, at the driver's eye, then 24 cm to the right. The near pillar crosses the sedan much faster than the office windows move. Each lower panel shows the same view with neutral shading and a tighter vertical crop.
+[Three sightlines in City21 at frame 98](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/parallax.jpg) show the same instant with the same orientation. From left to right the camera is 66 cm left of the driver, at the driver's eye, then 24 cm to the right. The near pillar crosses the sedan much faster than the office windows move. Each lower panel shows the same view with neutral shading and a tighter vertical crop.
 
 The wheel includes `ljubljana.mp4` for a separate windshield example. To check the city path independently, run this in the Python environment from the [native build](native.md). Both the plate loader and the procedural test track will raise if called. The rendered arrays stay in RAM.
 
@@ -69,7 +60,7 @@ The first row shows the mesh and road in neutral lighting. The second shows the 
 
 ### Motion through the windscreen
 
-In City21, each row records 7.5 ms of light when facing forward. This rises to 12.3 ms during the glance across the darker side window. The bottom row starts about 3.9 ms after the top. The renderer samples the turning head and moving eye within that interval, including the turn of the car along the bend. Check the near A-pillar against the car park at frames 14 and 39. The right hand comes into view as the head turns, and again under braking. The glass scatters light from distant objects along the paths of the two blades even when droplets are disabled. These are residual wipe marks.
+In City23, each row records 7.5 ms of light when facing forward. This rises to 12.3 ms during the glance across the darker side window. The bottom row starts about 3.9 ms after the top. The renderer samples the turning head and moving eye within that interval, including the turn of the car along the bend. Check the near A-pillar against the car park at frames 14 and 39. The right hand comes into view as the head turns, and again under braking. The glass scatters light from distant objects along the paths of the two blades even when droplets are disabled. These are residual wipe marks.
 
 At frame 98 the rear wheel, rim and tread rotate about the axle. The tyre stays on the ground as the body pitches. Look for spray in the headlights behind the wheel. The thickness of the spray depends on wheel speed and the road surface. At frame 185 the undertray is visible in the gap below the bumper. Near the end the bumper and our own hood hide most of the tyres. A softer reflection of the instrument hood crosses the vehicle shadow through the windscreen.
 
@@ -97,7 +88,7 @@ The layer of water is interrupted where stone protrudes. Deeper patches retain a
 
 ### Where the water moves
 
-[City20](https://github.com/skjshr/PupilForge/releases/tag/v0.19.0) and City21 share the same traffic clock. At frames 83–98, compare the rubber window channel with the rolled metal strip around the side glass. Two people sit at a hotel window above the entrance, with the music shop beside it. On the road, fine aggregate breaks through water near the edge of a resurfaced patch. The coherent return is strongest on deeper patches.
+[City20](https://github.com/skjshr/PupilForge/releases/tag/v0.19.0) and City23 share the same traffic clock. At frames 83–98, compare the rubber window channel with the rolled metal strip around the side glass. Two people sit at a hotel window above the entrance, with the music shop beside it. On the road, fine aggregate breaks through water near the edge of a resurfaced patch. The coherent return is strongest on deeper patches.
 
 ### Steering and braking
 

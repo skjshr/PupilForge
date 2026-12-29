@@ -74,6 +74,10 @@ def available(writable,max_frame=24,*,city=False,switchable=False):
         tools.append(schema("export", "Write a unique silent MP4 under the host output directory. Pass revision and values from review.",
                             values, ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame, default=max_frame),
                             height=dict(type="integer", enum=[640,1280,1920])))
+        if city:
+            tools[-1]["inputSchema"]["properties"]["samples"]=dict(
+                type="integer",minimum=1,maximum=128,
+                description="Scene samples per pixel. Omit for the resolution default. Wet glass sampling stays unchanged.")
     if city and switchable:
         for tool in tools:
             tool["inputSchema"]["properties"]["glass"]=dict(
@@ -82,11 +86,20 @@ def available(writable,max_frame=24,*,city=False,switchable=False):
     return tools
 
 
-def _stream_frames(engine, stream, values, frames, height):
+def _check_samples(engine,samples):
+    if engine.world is None or engine.backend not in ("hip","native"):
+        raise ValueError("Samples require a 3D city export with HIP or native")
+    if type(samples) is not int or not 1<=samples<=128:
+        raise ValueError("Expected an integer from 1 to 128 for samples")
+
+
+def _stream_frames(engine, stream, values, frames, height, *, samples=None):
     def write(image):
         stream.write(memoryview(image) if image.flags.c_contiguous else image.tobytes())
 
-    if engine.backend!="hip" or frames==1 or engine.world is None or height==640:
+    # Explicit sampling always traces directly, even for a single 640p frame.
+    # The preview cache intentionally contains only resolution-default traces.
+    if samples is None and (engine.backend!="hip" or frames==1 or engine.world is None or height==640):
         for n in range(1,frames+1):
             write(engine.render(n,values,height))
         return
@@ -96,14 +109,16 @@ def _stream_frames(engine, stream, values, frames, height):
     from .engine import look_args
 
     wet=engine.world.wet
-    materials=look_args(values)
+    options=look_args(values)
+    if samples is not None:
+        options["spp"]=samples
 
     def finish(n,raw):
         rgb,lights=raw if wet else sensor.atmos(*raw,wet=False)
         write(sensor.develop(rgb,lights,n,values))
 
     def trace(n):
-        return engine.world.render(n,height,road=values["road"],lens=values.get("lens",1.),**materials)
+        return engine.world.render(n,height,road=values["road"],lens=values.get("lens",1.),**options)
 
     def prepare(n,raw):
         rgb,z,cam=raw
@@ -134,7 +149,9 @@ def _stream_frames(engine, stream, values, frames, height):
         previous.result()
 
 
-def encode(engine, directory, values, frames=None, height=640):
+def encode(engine, directory, values, frames=None, height=640, *, samples=None):
+    if samples is not None:
+        _check_samples(engine,samples)
     if frames is None:
         frames=engine.max_frame
     if type(frames)!=int or not 1<=frames<=engine.max_frame or type(height)!=int or height not in (640,1280,1920):
@@ -161,7 +178,7 @@ def encode(engine, directory, values, frames=None, height=640):
         pending=Path(workspace)/"render.partial.mp4"
         cmd+=["-f","mp4",str(pending)]
         with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL) as process:
-            _stream_frames(engine,process.stdin,values,frames,height)
+            _stream_frames(engine,process.stdin,values,frames,height,samples=samples)
             process.stdin.close()
             if process.wait():
                 raise RuntimeError("Encoding failed. Check libx264 support.")
@@ -172,6 +189,8 @@ def encode(engine, directory, values, frames=None, height=640):
                 digest.update(block)
         report=dict(**engine.info(),file=dest.name,values=values,width=width,height=height,
                     frames=frames,fps=24,sha256=digest.hexdigest())
+        if samples is not None:
+            report["samples"]=samples
         # Publish only verified takes. Both operations refuse an existing name
         # and leave the encoded bytes in place on the destination volume.
         if os.name=="nt":
@@ -215,6 +234,9 @@ def action(engine, name, args, directory=None):
     args=args.copy()
     if engine.glass_modes:
         glass=args.pop("glass",engine.default_glass)
+        if "samples" in args:
+            # Fail before a glass switch invalidates the reviewed frame cache.
+            _check_samples(engine,args["samples"])
         if name=="preview":
             engine._preview_frames(args.get("frames"),args.get("quality","fast"),args.get("crop"))
         if "values" in args:

@@ -90,6 +90,14 @@ def kmh(t):
     return round(ego(t)[1]*3.6)
 
 
+def grip_pressure(t):
+    """An early squeeze on seeing the stop lamps, then brace and regrip."""
+    warning=.16*smooth(t,1.36,1.63)
+    brake=.78*smooth(t,2.20,2.58)
+    release=.31*(smooth(t,2.78,3.14)-smooth(t,3.39,3.78))
+    return warning+brake-release+.06*smooth(t,3.84,4.13)
+
+
 def steering_angle(t,radius):
     """Handwheel radians, positive clockwise from the driver's seat."""
     # Bicycle model with a 2.71 m wheelbase and a 14.5:1 steering ratio.
@@ -262,7 +270,13 @@ class Motorway:
                 self.billboards=list(light_boxes(mesh))
             if name in ('blocks','track'):
                 wrap_deck(mesh,self.radius)
-            models.append(mesh.pack(spatial=boulevard and name in ('blocks','track')))
+            if name=='steering':
+                pressed=Mesh()
+                cabin.steering(pressed,braced=True)
+                model,self.grip=mesh.pack_motion(pressed)
+                models.append(model)
+            else:
+                models.append(mesh.pack(spatial=boulevard and name in ('blocks','track')))
             self.rotors[name]=list(mesh.rotors)
             if name in ('saloon','taxi','van','truck','estate') and len(mesh.rotors)!=2:
                 raise ValueError('The traffic accelerator requires two axles per vehicle')
@@ -438,6 +452,7 @@ class Motorway:
         t=shot_time(frame,self.boulevard)
         velocity=ego(t)[1]
         if self.boulevard:
+            self.grip.apply(self.arrays[1],self.offsets['steering'][1],grip_pressure(t))
             motion=shutter_motion(frame,h,velocity,self.radius)
             omega=np.cross(motion[:3],cam[12:15])
         else:

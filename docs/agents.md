@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) runs for **144 frames**. The commercial district (City21) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district (City23) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) runs for **144 frames**. The commercial district (City21
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City21 settings](city.md#commercial-district--city21), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City23 settings](city.md#commercial-district--city23), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -150,6 +150,16 @@ For a lens comparison in the same worker, send these two `preview` arguments in 
 ```
 
 Set the client timeout above 300 seconds for the city, for example `tool_timeout_sec = 360` in Codex. The server still stops a city request after 300 seconds. Use the CLI for long exports, especially full-resolution CPU takes.
+
+### Sampling the final take
+
+For a city, `samples` is an optional integer from 1 to 128 at the top level of the `export` arguments. An explicit setting retraces the scene even when a default preview is cached. Omit it to keep the resolution default. The windshield pass uses its own sampling. For example, after a clear boulevard preview, copy its revision and values into this request and run it on the same worker with export enabled.
+
+```json
+{"revision":"REPLACE_WITH_PREVIEW_REVISION","values":{"glazing":1.09},"height":1920,"frames":2,"samples":32}
+```
+
+If you switched glass during review, repeat that `glass` setting on export. An export starts at frame 1. Inspect the resulting count, `samples` and SHA-256. For extended takes and large sample counts use the [CLI](city.md#export-quality) to avoid the worker deadline.
 
 ### Give the agent a review task
 

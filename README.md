@@ -8,9 +8,11 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 Look right into the convex door mirror. The car in the reflection passes you, signals left and crosses into your lane. Look for the amber blink in the water, then follow the queue braking under the flyover. The camera, traffic and buildings are 3D. The road is an analytic surface. Both city scenes work without the sample dashcam file.
 
-[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/City21-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/City21-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/City21-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city21)
+[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city23)
 
-Compare the final second with [City20](https://github.com/skjshr/PupilForge/releases/tag/v0.19.0). Watch the driver's grip move against the speedometer as the taxi cuts off an escape. Earlier, at 3.5 seconds, look through the sedan's side glass and into the hotel across the guard rail.
+At 3.5 seconds, look for the watch advertisement and the red light moving across the rear glass of the passing sedan. During the last two seconds, follow the thumb squeezing the rim, then the cuff moving as the belt tightens. [City21](https://github.com/skjshr/PupilForge/releases/tag/v0.20.0) uses the same steering path with a fixed grip.
+
+Add `--samples 32` to a [city export](docs/city.md#export-quality) for the sampling used in these two portrait videos. A running agent can keep using a 12-frame motion preview at two samples per pixel.
 
 [Check motion](docs/agents.md#check-motion) in a single 12-frame preview. [Change four materials](docs/agents.md#adjust-boulevard-materials) in a running worker without recompiling. [Isolate road reflections](docs/agents.md#inspect-the-road) in a preview with clear glass. With a HIP worker you can [switch between clear and wet glass](docs/agents.md#switch-windshields) without loading the city twice. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
 

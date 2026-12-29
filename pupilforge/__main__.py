@@ -42,6 +42,8 @@ def parser():
     video=cmds.add_parser("export")
     video.add_argument("--output-dir",type=Path,default=Path("out"))
     video.add_argument("--height",type=int,default=640)
+    video.add_argument("--samples",type=int,metavar="1..128",
+                       help="3D city export only. Override scene samples per pixel, leaving wet glass unchanged.")
     video.add_argument("--frames",type=int,help="Frame count, default is the entire scene")
     video.add_argument("--from-report",type=Path,help="Use a checked optimize JSON report")
     for cmd in [preview,opt,video]:
