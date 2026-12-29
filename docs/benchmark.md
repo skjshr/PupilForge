@@ -1,5 +1,25 @@
 # What was measured
 
+## 3D expressway in 0.5
+
+City06, same hardware as 0.4, one Windows session, after scene construction. This is a 144-frame shot with 298,254 packed triangles. Reproduce the first four rows with `pupilforge --backend hip --city clear benchmark --count 512`. The remaining rows use the [example settings](city.md).
+
+| Operation | Observed time |
+| --- | ---: |
+| First three clear previews at 360 × 640 | 180 ms |
+| Same frames, median of three repeats | 15.60 ms |
+| Score 512 settings on a prepared basis | 10.67 ms |
+| End-to-end optimization and checks | 1.20 s |
+| First full-resolution crop on frame 137 | 557 ms |
+| Move crop on the same frame, median of 11 calls | 0.07 ms |
+| Adjust exposure and return the crop, median of 11 calls | 58.06 ms |
+| Trace, develop, encode and verify the clear MP4 | 44.52 s |
+| Trace, develop, encode and verify the wet MP4 | 78.30 s |
+
+The crop experiment follows the 0.4 procedure below. Parallel development of three full-size clear frames (51, 84, 144) matched a direct call to `sensor.image` followed by `sensor.grain` and 8-bit conversion. Only the current frame's random generator checkpoints are retained for regrading. The linear light buffers and output use the same bounded preview cache as 0.4.
+
+The lens control changes primary rays. On the native CPU backend the three fast previews of frames 51, 84 and 144 took 3.04–3.29 seconds to render at a new focal length in this run. A return to the original framing after cache eviction produced identical pixels. Measurements exclude compilation and MCP transport. The camera, materials and geometry changed since 0.4, so the timings are different workloads. These tests do not establish an engine ranking.
+
 ## 3D expressway in 0.4
 
 City05 runs for 144 frames at 24 fps. The scene contains 295,782 packed triangles including shared assemblies and instrument variants. The measurements below come from one Windows workstation with an RX 9070 XT, Ryzen 9 5900X, ROCm 7 and Python 3.12. They exclude process startup, shader compilation and geometry construction.

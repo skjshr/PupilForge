@@ -39,7 +39,7 @@ def parser():
     video.add_argument("--frames",type=int,help="Frame count, default is the entire scene")
     video.add_argument("--from-report",type=Path,help="Use a checked optimize JSON report")
     for cmd in [preview,opt,video]:
-        cmd.add_argument("--values",type=json.loads,help="JSON object of optical controls")
+        cmd.add_argument("--values",type=json.loads,help='JSON optical controls. City lens scales focal length from 0.92 to 1.23, e.g. {"lens":1.1}')
         cmd.add_argument("--revision")
     return cli
 

@@ -1,6 +1,7 @@
 """Sensor response shared by the unoccluded and through-glass city views."""
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from os import cpu_count
 import cv2 as cv
 import numpy as np
 from .optics import blur
@@ -39,6 +40,43 @@ def scatter_kernel(h):
     return dust/dust.sum()
 
 
+def _flare(radiance):
+    h,w=radiance.shape[:2]
+    # Narrow LED streaks and a weak, inverted internal reflection. Retain
+    # vertical resolution when reducing the long horizontal filter.
+    streak=cv.resize(radiance,(w//6,h),interpolation=cv.INTER_AREA)
+    streak=cv.GaussianBlur(streak,(0,0),h*.017/6,sigmaY=max(.55,h*.00079))
+    oblique=cv.resize(radiance,(w//5,h//5),interpolation=cv.INTER_AREA)
+    cv.filter2D(oblique,-1,scatter_kernel(h),dst=oblique,borderType=cv.BORDER_CONSTANT)
+    ghost=cv.resize(radiance,(w//8,h//8),interpolation=cv.INTER_AREA)
+    ghost=cv.GaussianBlur(ghost,(0,0),h*.00158)
+    ghost=cv.warpAffine(ghost,np.float32([[-.72,0,.86*ghost.shape[1]],[0,-.72,.86*ghost.shape[0]]]),ghost.shape[1::-1])
+    cv.multiply(ghost,(.00072,.00258,.00199),dst=ghost)
+    return streak,oblique,ghost
+
+
+def _scatter(radiance):
+    h,w=radiance.shape[:2]
+    # Compute the three scales independently, then sum in the original order.
+    # Reuse the broadest halo as scratch for each upsampled flare.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        flare=pool.submit(_flare,radiance)
+        middle=pool.submit(blur,radiance,h*.007)
+        bleed=blur(radiance,h*.00165)
+        cv.addWeighted(bleed,.18,middle.result(),.103,0,dst=bleed)
+        del middle
+        scratch=blur(radiance,h*.040)
+        cv.addWeighted(bleed,1.,scratch,.096,0,dst=bleed)
+        streak,oblique,ghost=flare.result()
+    cv.resize(streak,(w,h),dst=scratch)
+    cv.addWeighted(bleed,1.,scratch,.010,0,dst=bleed)
+    cv.resize(oblique,(w,h),dst=scratch)
+    cv.addWeighted(bleed,1.,scratch,.036,0,dst=bleed)
+    cv.resize(ghost,(w,h),dst=scratch)
+    cv.add(bleed,scratch,dst=bleed)
+    return bleed
+
+
 def atmos(rgb,z,cam,wet=True):
     h,w=z.shape
     yy,xx=np.ogrid[:h,:w]
@@ -74,27 +112,12 @@ def atmos(rgb,z,cam,wet=True):
     cv.add(rgb,smooth,dst=rgb)
     del elev,haze
     # Near cabin details fall out of focus when accommodating to the cars outside.
-    _focus(rgb,smooth,z<1.15,h*.00122,h*.00122,.86)
+    _focus(rgb,smooth,z<1.15,h*.00206,h*.00206,.96)
+    _focus(rgb,smooth,z<.58,h*.0037,h*.0037,.97)
     radiance=smooth
     np.subtract(rgb,.32,out=radiance)
     np.maximum(radiance,0,out=radiance)
-    # Energy above display white leaks into adjacent sensor sites and lens surfaces.
-    bleed=blur(radiance,h*.00165)
-    cv.addWeighted(bleed,.18,blur(radiance,h*.007),.103,0,dst=bleed)
-    cv.addWeighted(bleed,1.,blur(radiance,h*.040),.096,0,dst=bleed)
-    # Narrow LED streaks and a weak, inverted internal reflection. Retain
-    # vertical resolution when reducing the long horizontal filter.
-    streak=cv.resize(radiance,(w//6,h),interpolation=cv.INTER_AREA)
-    streak=cv.GaussianBlur(streak,(0,0),h*.017/6,sigmaY=max(.55,h*.00079))
-    cv.addWeighted(bleed,1.,cv.resize(streak,(w,h)),.010,0,dst=bleed)
-    oblique=cv.resize(radiance,(w//5,h//5),interpolation=cv.INTER_AREA)
-    cv.filter2D(oblique,-1,scatter_kernel(h),dst=oblique,borderType=cv.BORDER_CONSTANT)
-    cv.addWeighted(bleed,1.,cv.resize(oblique,(w,h)),.036,0,dst=bleed)
-    ghost=cv.resize(radiance,(w//8,h//8),interpolation=cv.INTER_AREA)
-    ghost=cv.GaussianBlur(ghost,(0,0),h*.00158)
-    ghost=cv.warpAffine(ghost,np.float32([[-.72,0,.86*ghost.shape[1]],[0,-.72,.86*ghost.shape[0]]]),ghost.shape[1::-1])
-    cv.multiply(ghost,(.00072,.00258,.00199),dst=ghost)
-    cv.add(bleed,cv.resize(ghost,(w,h)),dst=bleed)
+    bleed=_scatter(radiance)
     if not wet:
         lights=(None,bleed,None)
         return rgb,_Preview(lights) if h==640 else lights
@@ -127,12 +150,20 @@ def maps(h):
     return coords,1-.40*r2
 
 
+_WHITE=(1.,1.042,1.021)
+_STRIP=112
+
+
+def _grain_mix(mono,color):
+    return cv.addWeighted(cv.cvtColor(mono,cv.COLOR_GRAY2RGB),.0118,color,.0031,0,dst=color)
+
+
 def grain(h,n):
     w=h*9//16
     rng=np.random.default_rng(932+n)
     mono=rng.standard_normal((h,w),dtype='f')
     color=rng.standard_normal((h,w,3),dtype='f')
-    return cv.addWeighted(cv.cvtColor(mono,cv.COLOR_GRAY2RGB),.0118,color,.0031,0,dst=color)
+    return _grain_mix(mono,color)
 
 
 # Only the small comparison frames are revisited by the interactive preview.
@@ -143,7 +174,7 @@ def optical(linear,out=None):
     h=linear.shape[0]
     coords,shade=maps(h)
     channels=[]
-    for i,weight in enumerate((1.,1.042,1.021)):
+    for i,weight in enumerate(_WHITE):
         plane=cv.extractChannel(linear,i)
         cv.multiply(plane,shade,scale=weight,dst=plane)
         channels.append(cv.remap(plane,*coords[i],cv.INTER_LINEAR))
@@ -166,6 +197,10 @@ def image(rgb,lights,c):
     else:
         linear=cv.addWeighted(rgb,ev,lights[1],ev*density,0)
         signal=optical(linear,out=linear)
+    return _tone(signal,linear,h)
+
+
+def _tone(signal,linear,h):
     # Bounded highlight shoulder, with a small luminance-dependent white component.
     energy=cv.cvtColor(signal,cv.COLOR_RGB2GRAY)
     np.minimum(energy,2.,out=energy)
@@ -185,15 +220,92 @@ def image(rgb,lights,c):
     return signal
 
 
+def _bands(rgb,lights,c,worker):
+    """Build complete source planes before sampling across strip boundaries."""
+    h=rgb.shape[0]
+    ev=2.**c['ev']
+    coords,shade=maps(h)
+    linear=np.empty_like(rgb)
+    planes=tuple(np.empty_like(shade) for _ in range(3))
+
+    def split(start):
+        rows=slice(start,start+_STRIP)
+        cv.addWeighted(rgb[rows],ev,lights[1][rows],ev*c['density'],0,dst=linear[rows])
+        cv.split(linear[rows],[p[rows] for p in planes])
+        for p,weight in zip(planes,_WHITE):
+            cv.multiply(p[rows],shade[rows],scale=weight,dst=p[rows])
+    list(worker.map(split,range(0,h,_STRIP)))
+
+    # At 1920 the two Gaussian kernels reach 3 and 7 rows. Include both
+    # margins before discarding each strip's overlap.
+    def stripe(start):
+        end=min(start+_STRIP,h)
+        top=max(0,start-12)
+        rows=slice(top,end+12)
+        channels=[cv.remap(p,a[rows],b[rows],cv.INTER_LINEAR)
+                  for p,(a,b) in zip(planes,coords)]
+        buf=cv.merge(channels)
+        del channels
+        signal=cv.GaussianBlur(buf,(0,0),max(.42,h*.000365))
+        linear[start:end]=_tone(signal,buf,h)[start-top:end-top]
+
+    list(worker.map(stripe,range(0,h,_STRIP)))
+    return linear
+
+
+@lru_cache(maxsize=1)
+def _grain_plan(h,n):
+    # Hold just the RNG states for the last frame, no full-resolution image.
+    return {}
+
+
+def _noise(worker,h,n):
+    w=h*9//16
+    data=np.empty((4,h,w),'f')
+    blocks=data.reshape(8,-1)
+    plan=_grain_plan(h,n)
+
+    # Keep the mono plane followed by interleaved RGB in one stream. Read
+    # exact states on the first pass since normal draws consume varying bits.
+    def first():
+        rng=np.random.default_rng(932+n)
+        snapshots=[]
+        for part in blocks:
+            snapshots.append(rng.bit_generator.state)
+            rng.standard_normal(part.shape,dtype='f',out=part)
+        plan['states']=tuple(snapshots)
+
+    def repeat(part,state):
+        rng=np.random.default_rng(932+n)
+        rng.bit_generator.state=state
+        rng.standard_normal(part.shape,dtype='f',out=part)
+
+    if 'states' in plan:
+        jobs=[worker.submit(repeat,part,s) for part,s in zip(blocks,plan['states'])]
+    else:
+        jobs=[worker.submit(first)]
+    return data,jobs
+
+
 def develop(rgb,lights,n,c):
     h=rgb.shape[0]
-    if h==640:
+    if h not in (1280,1920):
         signal=image(rgb,lights,c)
-        noise=preview_grain(h,n)
-    else:
-        # Full frames are not cached. Generate the frame's grain alongside the ISP.
-        with ThreadPoolExecutor(max_workers=1) as worker:
-            future=worker.submit(grain,h,n)
-            signal=image(rgb,lights,c)
-            noise=future.result()
-    return cv.addWeighted(signal,255.,noise,255.,0,dtype=cv.CV_8U)
+        noise=(preview_grain if h==640 else grain)(h,n)
+        return cv.addWeighted(signal,255.,noise,255.,0,dtype=cv.CV_8U)
+
+    with ThreadPoolExecutor(max_workers=min(cpu_count() or 1,6)) as worker:
+        data,jobs=_noise(worker,h,n)
+        signal=_bands(rgb,lights,c,worker)
+        for job in jobs:
+            job.result()
+        noise=data[1:].reshape(signal.shape)
+        out=np.empty(signal.shape,'uint8')
+
+        def finish(start):
+            rows=slice(start,start+_STRIP)
+            grain_rgb=_grain_mix(data[0,rows],noise[rows])
+            cv.addWeighted(signal[rows],255.,grain_rgb,255.,0,dst=out[rows],dtype=cv.CV_8U)
+
+        list(worker.map(finish,range(0,h,_STRIP)))
+        return out

@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use the 3D expressway
 
-City05 runs for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+City06 runs for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -44,6 +44,16 @@ City05 runs for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` 
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for `city-clear` or `city-wet` and `max_frame` 144. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) requires HIP and a source checkout.
 
+For a lens comparison in the same worker, send these two `preview` arguments in order. The second JPEG shows both framings. Choose a lens visually and pass it to every subsequent call. Only one baseline is held at a time.
+
+```json
+{"frames":[51,84,144],"values":{"lens":1.0},"hold":true}
+```
+
+```json
+{"frames":[51,84,144],"values":{"lens":1.15},"compare":true}
+```
+
 Set the client timeout above 300 seconds for the city, for example `tool_timeout_sec = 360` in Codex. The server still stops a city request after 300 seconds. Use the CLI for long exports, especially full-resolution CPU takes.
 
 ### Give the agent a review task
@@ -51,10 +61,10 @@ Set the client timeout above 300 seconds for the city, for example `tool_timeout
 > Call preview with frames [12, 51, 134] in the city or [1, 12, 21] on the short track and hold true. Inspect the JPEG. Can you distinguish the vehicle silhouette from the road reflections? Call optimize with count 512, focus road and the preview revision. Compare the lower row with the upper row for lost reflections and clipped lights. Call preview again with compare true, the original frames, the returned options as values and the same revision. Keep the better settings and tell me which frame drove your choice. If export is enabled and requested, try 3 frames at height 640 first.
 
 - `preview` accepts 1–6 frames numbered 1–144 in the city or 1–24 elsewhere. Quality defaults to `fast`. A crop [x,y,width,height] selects `full` quality at 1080 × 1920. One baseline is held. Match the frame order, quality and crop for `compare`.
-- For repeated detail checks, request a single frame such as `{"frames":[137],"crop":[300,500,480,480]}`. With `--city clear`, the worker keeps its last full preview in RAM (about 53.4 MiB). Change the crop to reuse the image or adjust `ev` and `density` to reuse the traced light. Another full frame or a change to `road` requires a new trace. A new CLI process starts cold. Export renders independently.
+- For repeated detail checks, request a single frame such as `{"frames":[137],"crop":[300,500,480,480]}`. With `--city clear`, the worker keeps its last full preview in RAM (about 53.4 MiB). Change the crop to reuse the image or adjust `ev` and `density` to reuse the traced light. Another full frame or a change to `road` or `lens` requires a new trace. A new CLI process starts cold. Export renders independently.
 - `optimize` accepts count 64–4096 and focus `glass`, `road` or `balanced`. The city search uses frames 12, 50 and 108, checks 65–67 and 136–138, then tests a proposed change at full resolution on frame 137. Read `columns` for the comparison order. Inspect `status`, `checks` and `full`. With `scout: true` you only get an unverified proposal. CLI export rejects scout reports.
 - `export` requires the reviewed `revision` and `values`. Pass the chosen `options` as `values`. The `frames` argument is a count starting at frame 1. Omitting it exports the full silent take, 144 frames in the city and 24 elsewhere. Height defaults to 640 and also accepts 1280 or 1920. Export needs FFmpeg with libx264 on PATH.
-- `values` accepts film, sparkle, reflection, density and road (0–3, default 1) and ev (−2 to 3, default 0). Road stays fixed during optimization. Clear mode ignores film, sparkle and reflection.
+- `values` accepts film, sparkle, reflection, density and road (0–3, default 1) and ev (−2 to 3, default 0). The city scenes also accept `lens` from 0.92 to 1.23 (default 1). Lower values give a wider view. Both road and lens stay fixed during optimization. Clear mode ignores film, sparkle and reflection.
 - The revision covers renderer sources, backend, decoded input and city sign artwork where applicable. Restart the server after changing code, fonts, native library or footage. Preview again to get the current revision.
 
 For a CLI review, use `optimize --out comparison.jpg --report checked.json`, then `export --from-report checked.json --output-dir out` with the same global flags. Choose unused filenames for both the image and JSON. Repeating the command with shell redirection can erase an earlier report before the renderer starts.

@@ -37,9 +37,10 @@ def command(values,ev):
     return a
 
 class Search:
-    def __init__(self,studio,road):
+    def __init__(self,studio,road,lens=1.):
         self.p=studio
         self.road=road
+        self.lens=lens
         self.curve=np.concatenate((studio.lut,np.arange(256,dtype='f')))
         if studio.kernel:
             from .gpu import Resident
@@ -47,10 +48,11 @@ class Search:
 
     def basis(self,n):
         p=self.p
+        key=(n,self.road,self.lens)
         if not p.kernel:
-            return p.basis(n,self.road)
+            return p.basis(*key)
         from .gpu import Resident
-        return cached(p.device_bases,(n,self.road),3,lambda:Resident(p.basis(n,self.road)))
+        return cached(p.device_bases,key,3,lambda:Resident(p.basis(*key)))
 
     def evaluate(self,n,values,step=1,fresh=False):
         p=self.p
@@ -60,7 +62,7 @@ class Search:
         if fresh:
             if step!=1:
                 raise ValueError('Retrace uses every pixel')
-            scene,params,cells,beads,pool=p.hip_args(n,640,settings(dict(road=self.road)))
+            scene,params,cells,beads,pool=p.hip_args(n,640,settings(dict(road=self.road,lens=self.lens)))
             params[22]=1  # Search always scores display-referred pixels, even for a linear render.
             params=np.concatenate((params,np.arange(256,dtype='f')))
             result=[]
@@ -102,9 +104,12 @@ def cpu_scores(basis,opts,step):
             result[idx:idx+len(l),j]=np.stack([l.mean(1),l.std(1),(l>=210).mean(1),(l>=250).mean(1)],axis=1)
     return result
 
-def controls(vec,road):
+def controls(vec,road,lens=None):
     # Keep user-supplied controls identical in proposals, validation and replay.
-    return dict(road=road,**dict(zip(KEYS,vec.tolist())))
+    result=dict(road=road,**dict(zip(KEYS,vec.tolist())))
+    if lens is not None:
+        result['lens']=lens
+    return result
 
 def candidates(count,seed=8331):
     rng=np.random.default_rng(seed)
@@ -114,13 +119,13 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     t0=time.perf_counter()
     if type(count)!=int or not 64<=count<=4096:
         raise ValueError('Set count from 64 to 4096')
-    opt=settings({} if values is None else values)
+    opt=p.settings({} if values is None else values)
     if type(scout) is not bool or focus not in ("balanced","glass","road"):
         raise ValueError("Expected scout boolean and balanced, glass or road focus")
     weights={'balanced':[.9,1.1,1.1,.65],'glass':[2,.6,.6,.25],'road':[.5,.8,2,.4]}[focus]
     target=reference()
-    road=opt['road']
-    search=Search(p,road)
+    fixed={k:opt[k] for k in ('road','lens') if k in opt}
+    search=Search(p,**fixed)
     seed=np.array([opt[k] for k in KEYS])
     rng=np.random.default_rng(302)
     fit=(12,50,108) if p.world else FIT
@@ -162,13 +167,13 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
     # Independently recompute the rays for unseen frame triplets. Quantify loss of
     # detail and added temporal change relative to the same motion at baseline.
     def render(n,vec,full=False):
-        return p.render(n,controls(vec,road),1920 if full else 640)
+        return p.render(n,controls(vec,**fixed),1920 if full else 640)
 
     if scout:
         # This row is a proposal only. Never substitute it for held-out validation.
         best=int(order[0])
         rows=[np.hstack([render(n,v) for n in fit]) for v in (seed,pool[best])]
-        return dict(**p.info(),status='unverified',columns=fit,initial=opt,proposal=controls(pool[best],road),
+        return dict(**p.info(),status='unverified',columns=fit,initial=opt,proposal=controls(pool[best],**fixed),
                     count=count,focus=focus,ms=dict(search=round((t2-t1)*1000,2),
                     total=round((time.perf_counter()-t0)*1000,2))),np.vstack(rows)
     def measure(images):
@@ -221,7 +226,7 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
                 focus=focus,count=count,distinct=len(np.unique(pool,axis=0)),fit_frames=fit,
                 reranked=len(dense),screen_stride=16 if p.kernel else None,device_MiB=round(sum(b.nbytes for b in p.device_bases.values())/1048576,2),
                 validation_frames=check,columns=columns,checks=checks,full=full_check,
-                chosen=winner,options=controls(pool[winner],road),initial=opt,
+                chosen=winner,options=controls(pool[winner],**fixed),initial=opt,
                 ms=dict(prepare=round((t1-t0)*1000,2),search=round((t2-t1)*1000,2),
                         validation=round((t3-t2)*1000,2),total=round((end-t0)*1000,2)))
     return result,sheet

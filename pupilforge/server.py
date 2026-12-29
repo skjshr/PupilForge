@@ -97,7 +97,8 @@ def response(session,message):
     elif method=="ping":
         out["result"]={}
     elif method=="tools/list":
-        out["result"]=dict(tools=available(session.config[2] is not None,CITY_FRAMES if session.config[3] else 24))
+        city=session.config[3] is not None
+        out["result"]=dict(tools=available(session.config[2] is not None,CITY_FRAMES if city else 24,city=city))
     elif method=="tools/call":
         out["result"]=session.call(args)
     else:

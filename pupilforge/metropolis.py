@@ -121,7 +121,7 @@ def camera(frame,h):
     brace=smooth(t,3.31,4.21)
     yaw-=.147*brace
     yaw+=.00114*sin(21*t)+.00058*sin(t*46.4)+.006*sin(t*7.18)
-    pitch=.032+.008*sin(t*4.79)+.00104*sin(t*31)+.0041*shock
+    pitch=.009+.008*sin(t*4.79)+.00104*sin(t*31)+.0041*shock
     # A brief head raise toward the passing carriage, then a lower fixation
     # through the opening under the bridge. The horizontal scan leads the nod.
     pitch+=.025*(smooth(t,.03,.37)-smooth(t,.48,.79))
@@ -129,13 +129,13 @@ def camera(frame,h):
     pitch-=.032*smooth(t,2.09,2.26)+.044*forward-.046*smooth(t,2.69,2.97)
     pitch-=.123*brace-.014*smooth(t,3.98,4.25)
     roll=.007+.049*brace+.019*sin(2.48*t+.91)-.014*glance+.0034*sin(11.45*t)-.019*forward
-    eye=[.029*sin(3*t)-.048*glance-.014*forward+.037*brace,.048+.088*forward+.044*brace,
-         1.369+.007*sin(6.65*t)+.002*sin(11*t)+.001*sin(57*t)+.011*shock-.018*forward-.033*brace]
+    eye=[.026+.029*sin(3*t)-.048*glance-.014*forward+.037*brace,.048+.088*forward+.044*brace,
+         1.348+.007*sin(6.65*t)+.002*sin(11*t)+.001*sin(57*t)+.011*shock-.018*forward-.033*brace]
     right=np.array([cos(yaw),-sin(yaw),0])
     look=[sin(yaw)*cos(pitch),cos(yaw)*cos(pitch),sin(pitch)]
     up=np.cross(right,look)
     rt=right*cos(roll)+up*sin(roll)
-    return np.array([h*9//16,h,t-.46,*eye,*rt,*np.cross(rt,look),*look,h*.663,12,.00117],'f')
+    return np.array([h*9//16,h,t-.46,*eye,*rt,*np.cross(rt,look),*look,h*.595,12,.00117],'f')
 
 
 def blade(m):
@@ -209,6 +209,9 @@ class Motorway:
                 if -27<l[1]-distance<120]
         lights.extend((*curve(l[0],l[1]-distance),*l[2:]) for l in self.billboards
                       if -28<l[1]-distance<94 and l[2]<26)
+        # Static lamps have zero velocity. Move vehicle lamps at the same
+        # shutter instant as the corresponding body, even at close range.
+        lights=[(*lamp,0.,0.) for lamp in lights]
         def place(model,x,d,speed=0,paint=-1,yaw=0,pitch=0,lift=0,lateral=0):
             objects.append((*self.offsets[model],x,d,lift,cos(yaw),sin(yaw),pitch,speed,lateral,paint))
         place('inside',0,0,velocity)
@@ -260,13 +263,13 @@ class Motorway:
                 dx,z=dict(truck=(.756,.756),taxi=(.717,1.128),saloon=(.635,.82),van=(.694,1.056),estate=(.701,.935))[model]
                 for sign in (-1,1):
                     lights.append((x+sign*dx*cos(yaw),y-.025+sign*dx*sin(yaw),z+lift,
-                                   1.7+5.7*braking,.033+.088*braking,.009,.192,0))
+                                   1.7+5.7*braking,.033+.088*braking,.009,.192,0,vx,vy))
                 # A paired low-beam source at the nose of each vehicle.
                 reach=front+(.97 if model!='truck' else 1.32)
                 gain=(1.,.74,.91,.8,.82,.71,.75,.88,.72,.76)[index]
                 tint=(1.,.77,.52) if index in (1,4,6,8) else (.77,.89,1.)
                 lights.append((x-sin(yaw)*reach,y+cos(yaw)*reach,.79 if model=='truck' else .63,
-                               *(np.asarray(tint)*63.*gain),.57,5.+yaw))
+                               *(np.asarray(tint)*63.*gain),.57,5.+yaw,vx,vy))
         # A rigid crossing in the instantaneous vehicle frame.
         bx,by=curve(0,railway.CHAINAGE-distance)
         angle=railway.SKEW-(railway.CHAINAGE-distance)/RADIUS
@@ -277,7 +280,7 @@ class Motorway:
                   speed=railway.SPEED*sin(angle),yaw=angle,lift=railway.TOP,
                   lateral=railway.SPEED*cos(angle))
         for along in (-4.26,3.61):
-            lights.append((bx+along*cos(angle),by+along*sin(angle),6.284,14.,23.,19.,.63,1))
+            lights.append((bx+along*cos(angle),by+along*sin(angle),6.284,14.,23.,19.,.63,1,0.,0.))
         if self.wet:
             phase=(t-.46)%1.43
             q=phase/.63 if phase<.63 else max(0,(1.29-phase)/.66)
@@ -287,11 +290,15 @@ class Motorway:
                 objects.append((*self.offsets['wiper'],pivot,1.116283,.734929,a,omega,0,velocity,0,-3))
         place('blocks',tx,ty,yaw=theta)
         for sign in (-1,1):
-            lights.append((-.28+sign*.7,2.34,.68,22.,24.,26.,.158,2))
+            lights.append((-.28+sign*.7,2.34,.68,22.,24.,26.,.158,2,0.,velocity))
         return np.asarray(objects,'f'),np.asarray(lights,'f'),distance
 
-    def render(self,frame,h,spp=None,road=1.):
+    def render(self,frame,h,spp=None,road=1.,lens=1.):
+        """Trace a new view. Lens scales the focal length before ray generation."""
+        if not .92<=lens<=1.23:
+            raise ValueError("Lens must be between 0.92 and 1.23")
         cam=camera(frame,h)
+        cam[15]*=lens
         objects,lights,y=self.setup(frame)
         velocity=ego(shot_time(frame))[1]
         omega=(camera(frame+.02,h)[12:15]-camera(frame-.02,h)[12:15])*600

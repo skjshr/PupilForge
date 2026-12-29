@@ -14,32 +14,36 @@ NAMES = ("film", "sparkle", "reflection", "ev", "density", "road")
 VALUES = dict(type="object", additionalProperties=False, properties={
     name: dict(type="number", minimum=-2 if name=="ev" else 0, maximum=3) for name in NAMES
 })
+CITY_VALUES = dict(VALUES, properties=dict(VALUES["properties"],lens=dict(
+    type="number", minimum=.92, maximum=1.23, default=1.,
+    description="Focal length multiplier. Lower is wider. Optimization keeps this value fixed.")))
 BOOL = dict(type="boolean")
 REVISION = dict(type="string", description="Reject changes of renderer, backend or plate since preview.")
 
 
-def schema(name, desc, required=(), **props):
+def schema(name, desc, values, required=(), **props):
     return dict(name=name, description=desc, annotations=dict(
         readOnlyHint=name!="export",destructiveHint=False,openWorldHint=False),
         inputSchema=dict(
-        type="object", properties=dict(values=VALUES, revision=REVISION, **props),
+        type="object", properties=dict(values=values, revision=REVISION, **props),
         additionalProperties=False, required=list(required)))
 
 
-def available(writable,max_frame=24):
+def available(writable,max_frame=24,*,city=False):
+    values=CITY_VALUES if city else VALUES
     tools = [
         schema("preview", "Render ordered frames to an inline JPEG. Hold stores a baseline. Compare shows it above a matching new view. Crop uses full-resolution x,y,w,h.",
-               frames=dict(type="array", minItems=1, maxItems=6,
+               values, frames=dict(type="array", minItems=1, maxItems=6,
                            items=dict(type="integer", minimum=1, maximum=max_frame)),
                hold=BOOL, compare=BOOL, quality=dict(type="string", enum=["fast","full"]),
                crop=dict(type="array", minItems=4, maxItems=4, items=dict(type="integer", minimum=0))),
         schema("optimize", "Search lighting. Review top (original) vs bottom (selected). Use options for export. scout=true only proposes unverified values.",
-               count=dict(type="integer", minimum=64, maximum=4096),
+               values, count=dict(type="integer", minimum=64, maximum=4096),
                focus=dict(type="string", enum=["balanced","glass","road"]), scout=BOOL)
     ]
     if writable:
         tools.append(schema("export", "Write a unique silent MP4 under the host output directory. Pass revision and values from review.",
-                            ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame, default=max_frame),
+                            values, ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame, default=max_frame),
                             height=dict(type="integer", enum=[640,1280,1920])))
     return tools
 
@@ -69,7 +73,7 @@ def _stream_frames(engine, stream, values, frames, height):
         previous=None
         for n in range(1,frames+1):
             raw=(engine.hip_linear(n,height,values) if wet
-                 else engine.world.render(n,height,road=values["road"]))
+                 else engine.world.render(n,height,road=values["road"],lens=values.get("lens",1.)))
             if previous is not None:
                 previous.result()
             previous=pool.submit(finish,n,raw)
@@ -77,12 +81,11 @@ def _stream_frames(engine, stream, values, frames, height):
 
 
 def encode(engine, directory, values, frames=None, height=640):
-    from .engine import controls
     if frames is None:
         frames=engine.max_frame
     if type(frames)!=int or not 1<=frames<=engine.max_frame or type(height)!=int or height not in (640,1280,1920):
         raise ValueError("Invalid duration or resolution")
-    values=controls(values)
+    values=engine.settings(values)
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg:
         raise ValueError("Install FFmpeg with libx264 to export")
@@ -146,7 +149,8 @@ def _verify_video(path,width,height,frames):
 
 
 def action(engine, name, args, directory=None):
-    spec=next((item["inputSchema"] for item in available(directory is not None,engine.max_frame) if item["name"]==name),None)
+    tools=available(directory is not None,engine.max_frame,city=engine.world is not None)
+    spec=next((item["inputSchema"] for item in tools if item["name"]==name),None)
     if not spec or not isinstance(args,dict) or args.keys()-spec["properties"].keys():
         raise ValueError("Unsupported tool or arguments")
     if set(spec["required"])-args.keys() or None in args.values():

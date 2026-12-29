@@ -53,14 +53,17 @@ extern "C" __global__ void clay(float *out,const float *nodes,const float *faces
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--frame",type=int,choices=range(1,CITY_FRAMES+1),default=51)
+    p.add_argument("--lens",type=float,default=1.,help="Focal length multiplier (0.92 to 1.23)")
     p.add_argument("--out",type=Path,default=Path("clay.png"))
     args=p.parse_args()
+    if not .92<=args.lens<=1.23:
+        p.error("--lens must be between 0.92 and 1.23")
     renderer=Motorway()
     renderer.kernel.close()
     renderer.wet=False
     renderer.kernel=Kernel((ROOT/"camera.hip").read_bytes()+b"\n"+
                            (ROOT/"metropolis.hip").read_bytes()+CLAY,b"clay")
-    rgb,_,_=renderer.render(args.frame,1920,spp=32)
+    rgb,_,_=renderer.render(args.frame,1920,spp=32,lens=args.lens)
     renderer.kernel.close()
     from pupilforge.sensor import maps
     coords,_=maps(1920)

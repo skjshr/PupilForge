@@ -266,7 +266,7 @@ def build(m, moving=False):
         ca, sa = cos(a), sin(a)
         r=.178+radius*cos(b)
         h=.91*radius*sin(b)
-        return offset-.005+r*sa, .369+.30*r*ca-.954*h, .826+.954*r*ca+.30*h
+        return offset-.005+r*sa, .393+.30*r*ca-.954*h, .838+.954*r*ca+.30*h
 
     def surface(a, b):
         cb, sb = cos(b), sin(b)/.91

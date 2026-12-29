@@ -948,3 +948,145 @@ def build(m):
             for dx in (-.92,0,.92):
                 lobby.box(u+dx,.56,2.19,.103,.23,3.48,bronze)
             lobby.box(u,.54,4.24,2.23,.14,.26,amber)
+
+    # Details facing the last bend. Thin valances, slats and cabinet doors are
+    # single panels. Reserve solid geometry for the returns and overhangs that
+    # read in silhouette from the road or shift visibly against a back wall.
+    smoked_oak=m.mat((.13,.076,.028),.49,.09,(.038,.014,.005))
+    plaster=m.mat((.53,.39,.28),.83,.02,(.19,.092,.034))
+    frosted=m.mat((.32,.31,.28),.35,.13,(.085,.094,.092))
+    linen=m.mat((.57,.46,.39),.77,.01,(.27,.182,.09))
+    meeting=m.mat((.039,.052,.065),.21,.22,(.47,.374,.268),10)
+
+    def supper_club(f,top):
+        # A small counter restaurant above the lower arcade. Shelves and
+        # hanging lamps sit behind the front mullions and the customers.
+        z=top-2*FLOOR
+        u=5.63
+        f.panel(u,.397,z+1.62,6.35,3.14,plaster)
+        f.box(u,.91,z+.09,6.63,1.67,.26,smoked_oak)
+        f.box(u,.87,z+3.13,6.87,1.93,.28,bronze)
+        f.panel(u,.46,z+1.87,5.83,1.32,smoked_oak)
+        for x in (u-3.18,u+3.18):
+            f.box(x,.96,z+1.59,.13,1.41,3.09,bronze)
+        for j in range(2):
+            h=z+1.24+.62*j
+            f.box(u,.64,h,5.89,.48,.086,black)
+            f.panel(u,.74,h+.54,5.72,.051,warm)
+            for k in range(19):
+                if (k+j)%7 in (1,3):
+                    continue
+                x=u-2.67+.292*k
+                b=.24+.056*((j+k*5)%4)
+                f.panel(x,.59,h+.042+b/2,.137,b,(patina,copper,ivory)[(k+j)%3])
+                f.panel(x,.61,h+.082+b,.061,.11,opaque)
+        f.box(u,1.01,z+1.09,6.18,.62,.13,tile)
+        f.panel(u,1.32,z+.61,6.18,.87,smoked_oak)
+        for j in (0,1,3,4):
+            x=u+(j-2)*1.19
+            f.panel(x,1.092,z+2.67,.033,.78,black)
+            f.box(x,1.08,z+2.28,.42,.34,.26,table_lamp if j!=3 else lit_ceiling)
+            f.panel(x,1.26,z+2.14,.32,.066,practical)
+        for x,h in ((u-1.96,1.41),(u+.39,1.56),(u+1.18,1.5)):
+            f.box(x,1.43,z+h-.36,.388,.316,.53,screen)
+            m.ball(f.at(x-.063,1.38,z+h),(.13,.16,.173),screen,segments=6,rings=4)
+        for i in range(5):
+            f.box(u+(i-2)*BAY,1.619,z+1.59,.077,.092,3.06,patina)
+        f.box(u,1.61,z+.87,6.31,.104,.086,alloy)
+        # Partially lowered fabric shades in the room above the dining floor.
+        for j,drop in enumerate((1.24,1.29,2.07,.58)):
+            x=u+(j-1.5)*BAY
+            f.panel(x,.29,top-.33-drop/2,1.46,drop,linen if j<2 else frosted)
+            f.panel(x,.31,top-.33-drop,1.49,.061,bronze)
+            for i in range(3):
+                f.panel(x,.32,top-.47-i*.121,1.46,.039,smoked_oak)
+
+    def broadcast_tower(f,depth,top):
+        # The transmitter building steps back over a double-height lobby.
+        # Fit out the two sides separately so the corner reads across the bend.
+        x,y,_=f.at(2.31,-depth*.11,0)
+        tower=Face(m,x,y,f.yaw)
+        x,y,_=f.at(10.11,-depth*.52,0)
+        side=Face(m,x,y,f.yaw+pi/2)
+        z=top+FLOOR*4
+        for wall,w in ((tower,15.6),(side,depth*.78)):
+            wall.panel(0,.51,z+FLOOR,w,2*FLOOR,meeting)
+            wall.box(0,.48,z,w+.93,1.17,.54,bronze)
+            wall.box(0,.49,z+2*FLOOR,w+1.02,1.16,.69,black)
+            wall.panel(0,1.11,z+2*FLOOR-.29,w+.88,.113,warm_sill)
+            for j in range(6):
+                u=(j/5-.5)*w
+                wall.box(u,.78,z+FLOOR,.18,.58,2*FLOOR,bronze)
+                if j<5:
+                    wall.panel(u+w/10,.798,z+5.99,w*.134,.141,
+                               opal if j in (2,3) else warm)
+            wall.panel(0,.834,z+1.06,w,.83,opaque)
+            wall.panel(0,.855,z+1.51,w,.113,copper)
+        # A few suites have roller blinds. The lower floors also have a
+        # differently pitched transom and a continuous service gallery.
+        for j,start,n in ((1,0,3),(3,5,5),(7,1,4),(8,6,3),(10,0,2)):
+            z=top+FLOOR*j+2.83
+            for k in range(n):
+                u=(start+k-4.5)*BAY
+                drop=.37+.39*((j+k*3)%5)
+                tower.panel(u,.39,z-drop/2,1.46,drop,porthole if k%3 else warm_sill)
+                tower.panel(u,.41,z-drop,1.46,.097,alloy)
+        for h in (top-6*FLOOR,top-3*FLOOR):
+            f.panel(2.21,.28,h+FLOOR*.5,17.05,FLOOR,lounge if h<top-12 else meeting)
+            f.box(2.21,.438,h,17.58,.78,.57,patina)
+            for j in range(5):
+                f.panel(-5.73+3.66*j,.57,h+2.85,1.05,.128,service if j==3 else warm_sill)
+        # Atop the mast the asymmetric service deck supports a short antenna
+        # cluster and a single sheltered equipment cabinet beside the ladder.
+        z=top+FLOOR*11
+        f.box(5.48,-7,z+4.04,6.63,2.57,.302,steel)
+        f.box(3.54,-7,z+5.21,1.86,1.66,2.18,galvanized)
+        for x,length in ((2.61,6.9),(3.47,4.02),(8.42,9.81)):
+            f.box(x,-6.81,z+4.19+length/2,.117,.116,length,steel)
+            f.box(x,-6.81,z+3.36+length,.341,.28,1.63,alloy)
+
+    for f,flank,w,depth,base,top,side,y in extras:
+        if y==129:
+            supper_club(f,top)
+        if y==173:
+            # The customer lifts are set behind etched glass. Normal office
+            # glazing continues past the lobby on the long elevation.
+            u=w*.5-2.28
+            f.box(u,.327,top*.51,3.21,.654,top*1.023,patina)
+            for i in range(11):
+                z=top-(i+.5)*FLOOR
+                f.panel(u,.674,z,2.74,2.33,frosted if i%4 else warm_sill)
+                f.panel(u,.698,z,.081,2.38,steel)
+                if i in (1,4,5,9):
+                    f.panel(u,.708,z+.94,1.49,.131,warm)
+            for n in (2,6,9):
+                z=top-FLOOR*n
+                flank.panel(-1.41,.38,z+FLOOR*.5,12.4,FLOOR,lounge if n==6 else meeting)
+                flank.box(-1.41,.39,z,12.67,.76,.42,concrete)
+        if y==208:
+            broadcast_tower(f,depth,top)
+
+    # The gap beyond the flyover reveals a narrower, lower block in the
+    # next street. Its upper floors peek past the tower only at the end.
+    annex=Face(m,-14.82,236.31,-.087)
+    top=FLOOR*12
+    annex.box(0,-4.28,top/2-2.,12.4,8.56,top+4.,concrete)
+    x,y,_=annex.at(6.2,-4.28,0)
+    return_wall=Face(m,x,y,annex.yaw+pi/2)
+    for wall,w in ((annex,12.4),(return_wall,8.56)):
+        wall.panel(0,.031,top/2,w,top,meeting)
+        for j in (2,4,6,7,10,12):
+            z=FLOOR*j
+            wall.box(0,.23,z,w+.38,.55,.52,patina)
+            if j in (7,12):
+                wall.panel(0,.52,z-.24,w+.21,.144,service)
+        wall.panel(0,.23,top-3.5*FLOOR,w,FLOOR,lounge)
+    annex.box(-1.74,-4.26,top+2.17,6.27,4.82,4.34,steel)
+    for x,h in ((-3.31,4.2),(-2.54,6.8),(.27,3.27)):
+        annex.box(x,-3.71,top+4.34+h/2,.159,.162,h,black)
+        annex.box(x,-3.72,top+3.55+h,.54,.48,1.59,alloy)
+    for j in (3,6,9):
+        z=FLOOR*j
+        annex.box(4.54,.59,z,3.41,1.25,.37,concrete)
+        annex.panel(4.54,1.23,z+.61,3.41,.91,opaque)
+        annex.panel(4.54,1.27,z+1.14,3.41,.092,alloy)

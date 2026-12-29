@@ -216,13 +216,19 @@ struct Stage {
                 int i=(int)sx,j=(int)sy,seed=(int)f[22];
                 float x=wrap(sx),y=wrap(sy);
                 float dx=fminf(x,1-x);
-                float group=fract2(i/3+seed,j);
+                // Vary tenant widths, vacancies and blind heights by floor.
+                float tenant=fract2(j+913,seed-143);
+                int unitSize=k==13?2:2+(int)(tenant*5.f);
+                int suite=(i+(int)(fract2(seed+11,j)*unitSize))/unitSize;
+                float group=fract2(suite+seed,j);
+                float occupied=fract2(suite-seed,719+j);
+                float tint=fract2(suite+seed,j+351);
                 float room=fract2(i+seed,j+135);
                 float floor=fract2(j,seed);
                 float m0=k==12?.208f:(k==10?.10f:.074f);
                 float m1=k==11?.82f:k==13?.76f:.72f;
                 bool inner=dx>.025f&&y>m0&&y<m1;
-                bool on=group*.61f+floor*.39f>(k==10?.42f:k==12?.48f:k==13?.6f:.5f);
+                bool on=occupied*.58f+floor*.32f+room*.1f>(k==10?.42f:k==12?.51f:k==13?.63f:.50f);
                 if(inner){
                     // Trace a room behind the glazing. The panel basis is common
                     // to both triangles, so parallax is continuous across the seam.
@@ -237,11 +243,15 @@ struct Stage {
                     float dep=fminf(4.15f,fminf(side,horiz));
                     float xx=u0+dep*ux,yy=v0+dep*vy;
                     float furniture=0;
-                    float use=fract2(i/4+seed*2,j+71);
+                    float use=fract2(suite+seed*2,j+71);
                     float level=(.10f+.51f*room+.37f*floor)*(.62f+.705f*use);
                     if(dep==horiz){
                         level*=vy<0?1.12f:.18f;
-                        if(vy<0&&fabsf(wrap(xx/1.55f)-.48f)<.31f&&fabsf(wrap(dep*.66f)-.31f)<.064f)level+=use>.12f?1.62f+3.8f*group:0.f;
+                        float grid=use>.61f?1.55f:2.72f;
+                        float module=wrap(xx/grid+tenant);
+                        float strip=wrap(dep*(.34f+.38f*group)+tenant);
+                        if(vy<0&&fabsf(module-.5f)<(tint<.35f?.045f:.32f)&&fabsf(strip-.5f)<(tint<.35f?.33f:.055f))
+                            level+=use>.12f?1.39f+5.8f*group:0.f;
                     }else{
                         level*=.19f+.55f*sat(1-yy/ht);
                         if(dep==side&&wrap(dep*1.3f)<.045f)level*=.20f;
@@ -255,9 +265,14 @@ struct Stage {
                         float fold=.72f+.18f*cosf(x*33)+.10f*cosf(x*74);
                         if(x<.19f+room*.48f||x>.7f+group*.26f)level=.25f*fold;
                     }
-                    if(room<.13f&&y<.48f+.22f*floor)level*=.27f+.076f*cosf(y*78);
-                    V illuminant=blend(V{1.38f,.837f,.424f},V{.68f,.94f,1.17f},group);
-                    if(!on||use<.122f)level=(room>.87f?.049f:.0005f);
+                    // A partially dropped roller blind conceals the ceiling lights.
+                    float drop=.08f+.86f*fract2(suite+seed*3,j+321)+.15f*(room-.5f);
+                    if(use>.56f&&(y-m0)<drop*(m1-m0)){
+                        level=(.051f+.15f*level)*(.89f+.11f*cosf(y*79));
+                    }
+                    V illuminant=blend(V{1.38f,.837f,.424f},V{.68f,.94f,1.17f},tint);
+                    if(!on||use<.122f)level=room>.87f?.022f+.063f*floor:.0005f;
+                    else level*=.55f+1.32f*occupied*occupied;
                     e=e*illuminant*level;
                     c=c*.23f;
                     rough=.067f;
@@ -271,6 +286,9 @@ struct Stage {
         }
         return {c,e,n,rough,metal,k};
     }
+    D V lampDelta(const float *l,V p)const{
+        return load(l)+V{l[8]*time,l[9]*time,0}-p;
+    }
     D float beamWeight(V l,float type,float d2)const{
         // l points *toward* the emitter. Use a dipped beam with the higher
         // shoulder on the left, horizontal hot spot and a soft penumbra.
@@ -282,10 +300,14 @@ struct Stage {
         float forward=l.x*yaw-l.y;
         if(forward<=.25f)return 0;
         float cut=.014f-.108f*sat((-across-.055f)*2.31f);
-        float penumbra=sat(.47f+24.f*(l.z-cut));
+        float penumbra=sat(.47f+38.f*(l.z-cut));
         float axis=1/(1+sq(across*3.4f)+sq((l.z-.059f)*8.15f));
         float nose=sat((.39f-l.z)*5.3f);
-        return sat((forward-.25f)*1.87f)*nose*(.016f+.12f*axis+penumbra*(.122f+1.72f*axis));
+        // Low, wide secondary lobe from the reflector. It illuminates the
+        // bottom of the crash barrier but falls off below the line of sight.
+        float skirt=sat(l.z*34.f+.30f)*sat((.114f-l.z)*19.f);
+        float shoulder=type==2?.81f*skirt*sat((fabsf(across)-.13f)*5.f):0.f;
+        return sat((forward-.25f)*1.87f)*nose*(.011f+.10f*axis+penumbra*(.122f+1.72f*axis)+shoulder);
     }
     D V shadeSimple(const Surface &s,V p,V ray,float occ)const{
         V skyTint=blend(V{.019f,.021f,.026f},V{.082f,.096f,.122f},sat(.45f+.55f*s.n.z));
@@ -293,8 +315,8 @@ struct Stage {
         bool cabin=s.k==5||(p.y<1.2f&&fabsf(p.x)<1.5f);
         if(p.z<21&&fabsf(lateral(p))<22){
             for(int i=0;i<(int)cam[19];i++){
-                const float *l=lights+8*i;
-                V delta=load(l)-p;
+                const float *l=lights+10*i;
+                V delta=lampDelta(l,p);
                 float d2=dot(delta,delta);
                 if(d2>1000)continue;
                 V dir=delta*rsqrtf(.00001f+d2);
@@ -314,6 +336,9 @@ struct Stage {
                 // projector footprint limits irradiance at bumper distance.
                 float footprint=l[7]==2?5.5f:0.f;
                 V power=load(l+3)*(beam/(d2+l[6]*l[6]+footprint));
+                if(l[7]==2&&s.k==6){
+                    power=power*V{2.55f,4.71f,5.21f};
+                }
                 light=light+power*angle;
                 V halfway=unit(dir-ray);
                 float cs=sat(dot(halfway,s.n)),a2=fmaxf(.002f,sq(sq(s.rough))+.27f*sq(l[6])/(1+d2));
@@ -342,7 +367,10 @@ struct Stage {
         if(b.tri==-2)return {.018f,.022f,.028f};
         V pos=p+dir*b.t;
         Surface other=surface(b,pos,dir);
-        V distant=other.e+other.c*V{.12f,.13f,.145f};
+        // A tail lamp has a dedicated extended specular term on the road.
+        // Retain a small sharp component on the film without counting it twice.
+        float direct=(p.z<.0015f&&(other.k==7||other.k==8))?.105f:1.f;
+        V distant=other.e*direct+other.c*V{.12f,.13f,.145f};
         return blend(skyColor,distant,expf(-.006f*b.t));
     }
     D V asphalt(V p,V ray,float distance,float rx,float ry)const{
@@ -352,28 +380,41 @@ struct Stage {
         float tar=noise(x*13.2f,y*3.3f)+.51f*noise(x*44.f,y*25.f);
         float coarse=noise(x*1.18f,y*.63f)+.40f*noise(x*4.65f,y*1.76f);
         float lane=fabsf(x-3.45f*roundf(x/3.45f));
-        float track=lane-.79f+.036f*noise(x*.4f,y*.29f);
-        float paths=expf(-sq(track*4.46f));
-        float tracks=paths*(.67f+.22f*noise(x*48,y*.56f))+.21f*expf(-sq(track*14));
+        float weave=noise(x*.41f,y*.104f);
+        float track=lane-.79f+.038f*weave;
+        float path=expf(-sq(track*5.6f));
         float rut=noise(28*x+.35f*coarse,.58f*y);
+        float tracks=path*(.81f+.12f*rut+.14f*noise(x*48,y*.48f));
         float resurfaced=sat(20.f*(.58f-fabsf(x-1.04f-.011f*coarse)))*sat(4*(.38f+noise(1,.088f*y)));
         float apron=noise(2.93f*x,.31f*y);
-        float head=.461f-.39f*tracks+.44f*coarse+.082f*tar+.111f*rut+.19f*resurfaced+.115f*apron;
-        float puddle=sat(4.6f*(head-.44f));
-        float wet=sat(head+.12f);
-        float broken=wrap((y+2.1f)/10)<.385f?1.f:0.f;
-        float white=(lane>1.65f+.008f*gravel&&fabsf(x)<4.9f)?broken:0;
+        // Water pools on long, shallow depressions alongside the tyre tracks.
+        // Small stones protrude through a thin film in the wheel paths.
+        float trough=noise(6.1f*x+.85f*weave,y*.21f);
+        float head=.542f-.395f*tracks+.185f*coarse+.05f*tar+.073f*rut+.119f*resurfaced+.084f*apron+.13f*trough;
+        float puddle=sat(5.6f*(head-.46f));
+        float wet=sat(head+.057f);
+        bool exitLane=x<0&&y>40.f&&y<155.f;
+        float broken=exitLane?(wrap((y-3.f)/4.5f)<.51f):(wrap((y+2.1f)/10)<.385f);
+        float white=(lane>(exitLane?1.598f:1.65f)+.008f*gravel&&fabsf(x)<4.9f)?broken:0;
         if(fabsf(fabsf(x)-5.035f)<.094f)white=1;
-        white*=sat(.80f+.23f*gravel+.29f*tar+.24f*coarse);
+        float stripe=y-48.4f;
+        if(stripe>=0&&stripe<14.6f&&lane<.67f&&x<1.62f&&x>-5.0f){
+            float u=(x+(x< -1.72f?3.45f:0.f))/.67f*.5f+.5f;
+            int row=(int)((1.f-stripe/14.6f)*511);
+            white=atlas[(x< -1.72f?14:15)*512*512+row*512+(int)(sat(u)*511)];
+        }
+        white*=sat(.844f+.22f*gravel+.28f*tar+.24f*coarse-.32f*tracks);
         float seam=sat(1-fabsf(x-1.51f-.04f*coarse)*72);
         float crack=sat(1-fabsf(x+1.23f+.11f*noise(y*4,x*.3f)+.17f*coarse)*103);
         float j=fabsf(wrap(y/22)-.64f);
         float bevel=.00081f+.00025f*noise(8*x,y*.7f);
         float joint=j<bevel?.27f:j<.00191f?.54f:j<.0031f?1.19f:1.f;
-        float rough=(.0023f+(.0135f+.014f*(1-wet))*(1-.91f*puddle)+white*.013f)*cam[24];
+        float rough=(.0037f+(.011f+.019f*(1-wet))*(1-.896f*puddle)+white*.012f)*cam[24];
         float a=noise(x*21,y*6)+gravel*.48f,b=noise(x*30,y*14)+.47f*gravel;
-        float ripple=noise(x*5.5f,y*8.4f)*.0042f;
-        V n=unit({(a+.60f*rx)*rough*.56f+ripple,(b+.89f*ry)*rough+ripple,1});
+        float ripple=noise(x*5.5f,y*8.4f)*.0021f;
+        // Narrow flow lines and a much shallower large-scale crossfall.
+        float crown=.006f*sat(fabsf(x)/4.2f)*(x>0?1.f:-1.f);
+        V n=unit({crown+(a+.75f*rx)*rough*.74f+ripple,(b+.73f*ry)*rough*.78f+.52f*ripple,1});
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
         V mirror=secondary(p+V{0,0,.001f},reflected,.00071f,rx,ry);
@@ -400,8 +441,8 @@ struct Stage {
         }
         V lambert={.12f,.14f,.17f},glitter={};
         for(int i=0;i<(int)cam[19];i++){
-            const float *l=lights+8*i;
-            V delta=load(l)-p;
+            const float *l=lights+10*i;
+            V delta=lampDelta(l,p);
             float d2=dot(delta,delta);
             if(d2>2000.f)continue;
             V L=delta*rsqrtf(.00001f+d2);
@@ -418,19 +459,24 @@ struct Stage {
             // distance angular size of the emitter widens the reflection nearby.
             V halfVector=unit(L-ray);
             float radius=l[6]*rsqrtf(d2+.03f);
-            float across=.012f+radius*.51f+rough*.61f;
-            float along=.038f+radius*.71f+rough*1.9f;
+            // Project a rectangular emitter onto the half-vector slopes.
+            // At grazing incidence the transverse extent grows with
+            // 1/|L-ray|, unlike the longitudinal extent.
+            float width=l[7]==0?.57f:.31f;
+            float extent=radius*rsqrtf(dot(L-ray,L-ray)+.001f);
+            float across=.012f+extent*width+rough*.61f;
+            float along=.039f+radius*.36f+rough*1.68f;
             float dx=(halfVector.x-n.x)/across;
             float dy=(halfVector.y-n.y)/along;
             float lobe=1/sq(1+dx*dx+dy*dy);
-            float spec= lobe*fres/(.00008f+across*along*.83f)*(l[7]==1?.022f:.027f);
+            float spec= lobe*fres/(.00008f+across*along*.83f)*(l[7]==1?.028f:.067f);
             glitter=glitter+flux*spec;
         }
-        float texture=fmaxf(.09f,.79f+.53f*gravel+.27f*tar-.21f*tracks+.14f*rut+.17f*apron);
-        float paintScatter=.53f+.36f*noise(149*x,y*16);
-        V diffuse=V{.033f,.034f,.032f}*texture*(1-.49f*wet)+V{.481f,.465f,.407f}*(white*paintScatter);
-        float fill=(.20f+.915f*wet+.32f*puddle)*(1-.63f*white);
-        V value=diffuse*lambert*(1-.63f*fres)+mirror*(fill*fres)+glitter*((.47f+.45f*wet)*(1-.39f*white)*texture);
+        float texture=fmaxf(.09f,.79f+.42f*gravel+.19f*tar-.16f*tracks+.094f*rut+.13f*apron);
+        float paintScatter=.66f+.27f*noise(149*x,y*16);
+        V diffuse=V{.029f,.029f,.028f}*texture*(1-.51f*wet)+V{.481f,.465f,.407f}*(white*paintScatter);
+        float fill=(.099f+.77f*wet+.175f*puddle)*(1-.76f*white);
+        V value=diffuse*lambert*(1-.65f*fres)+mirror*(fill*fres)+glitter*((.33f+.62f*wet)*(1-.51f*white)*texture);
         value=value+V{.018f,.019f,.022f}*(backwash*texture);
         return value*(occlusion*joint*(1-.45f*seam-.73f*crack));
     }

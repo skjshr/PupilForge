@@ -12,15 +12,19 @@ from . import CITY_FRAMES, optics, scene, rain, sensor, scene_mode
 
 HERE=Path(__file__).parent
 DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
+CITY_DEFAULTS=dict(DEFAULTS,lens=1.)
 cv.setNumThreads(2)
 
 
-def controls(values):
-    if not isinstance(values,dict) or values.keys()-DEFAULTS.keys():
-        raise ValueError('Expected an object with controls: '+', '.join(DEFAULTS))
-    v={**DEFAULTS,**values}
+def controls(values,*,city=None):
+    # Standalone callers can supply a lens. An engine always specifies its scene.
+    allowed=DEFAULTS if city is False else CITY_DEFAULTS
+    if not isinstance(values,dict) or values.keys()-allowed.keys():
+        raise ValueError('Expected an object with controls: '+', '.join(allowed))
+    v=dict(CITY_DEFAULTS if city else DEFAULTS,**values)
     for name,value in v.items():
-        if type(value) not in (float,int) or not math.isfinite(value) or not (-2 if name=='ev' else 0)<=value<=3:
+        low,high=(.92,1.23) if name=='lens' else (-2 if name=='ev' else 0,3)
+        if type(value) not in (float,int) or not math.isfinite(value) or not low<=value<=high:
             raise ValueError('Invalid control: '+name)
     return v
 
@@ -127,14 +131,17 @@ class Engine:
                     note=self.reason,scene=self.scene,
                     revision=self.revision,max_frame=self.max_frame)
 
-    def inputs_for(self,n,h=640,road=1.):
+    def settings(self,values):
+        return controls(values,city=self.scene in ('city-clear','city-wet'))
+
+    def inputs_for(self,n,h=640,road=1.,lens=1.):
         if self._closed:
             raise RuntimeError('Engine is closed')
         if type(n) is not int or n<1 or n>self.max_frame or h not in (640,1280,1920):
             raise ValueError('Invalid frame or height for this scene.')
         def build():
             if self.world:
-                rgb,z,cam=self.world.render(n,h,road=road)
+                rgb,z,cam=self.world.render(n,h,road=road,lens=lens)
                 rgb,lights=sensor.atmos(rgb,z,cam,wet=self.world.wet)
                 return rgb,z,lights,cam
             rgb,z=scene.environment(n,h,self.source)
@@ -150,11 +157,11 @@ class Engine:
                 cam[17]=.00165
             scene.sweep(rgb,z,cam)
             return rgb,z,lights,cam
-        key=(n,road) if self.world else n
+        key=(n,road,lens) if self.world else n
         return cached(self.inputs,key,6,build) if h==640 else build()
 
     def hip_args(self,n,h,v,bake=False):
-        rgb,z,pool,cam=self.inputs_for(n,h,v['road'])
+        rgb,z,pool,cam=self.inputs_for(n,h,v['road'],v.get('lens',1.))
         p=np.r_[cam,np.array([v['road'],v['film'],v['sparkle'],v['reflection'],
                               2 if bake else int(h==640),2**v['ev'],v['density']],'f'),self.lut]
         if self.world:
@@ -166,20 +173,20 @@ class Engine:
         drops=rain.wind(self.grid,(n-1)/24) if self.world else self.grid
         return np.dstack([rgb,z]),p,*drops,pool
 
-    def basis(self,n,road):
+    def basis(self,n,road,lens=1.):
         def make():
             if self.scene=='city-clear':
-                rgb,_,lights,_=self.inputs_for(n,640,road)
+                rgb,_,lights,_=self.inputs_for(n,640,road,lens)
                 out=np.zeros((640,360,19),'f')
                 out[:,:,:3]=rgb
                 out[:,:,12:15]=lights[1]
                 out[:,:,18]=1.
                 return out
             if self.kernel:
-                v=controls(dict(road=road,film=0,sparkle=0,reflection=0))
+                v=controls(dict(road=road,lens=lens,film=0,sparkle=0,reflection=0))
                 return self.kernel.run(np.empty((640,360,19),'f'),*self.hip_args(n,640,v,True))
             return optics.cpu_basis(*self.inputs_for(n),self.grid[1],road)
-        return cached(self.bases,(n,road),3,make)
+        return cached(self.bases,(n,road,lens),3,make)
 
     def hip_linear(self,n,h,v):
         args=self.hip_args(n,h,v)
@@ -189,9 +196,9 @@ class Engine:
         return linear,args[-1]
 
     def render(self,n,values,h=640):
-        v=controls(values)
+        v=self.settings(values)
         if self.scene=='city-clear':
-            rgb,z,lights,cam=self.inputs_for(n,h,v['road'])
+            rgb,z,lights,cam=self.inputs_for(n,h,v['road'],v['lens'])
             return sensor.develop(rgb,lights,n,v)
         if self.kernel:
             linear,lights=self.hip_linear(n,h,v)
@@ -214,11 +221,11 @@ class Engine:
     def _clear_proof(self,n,v):
         # One 1080x1920 clear preview: two float32 RGB layers plus the last
         # uint8 image (53.4 MiB). No depth, camera, or export frames retained.
-        pose=(self.revision,n,v['road'])
+        pose=(self.revision,n,v['road'],v['lens'])
         grade=(v['ev'],v['density'])
         if self._full_proof is None or self._full_proof[0]!=pose:
             self._full_proof=None
-            rgb,_,lights,_=self.inputs_for(n,1920,v['road'])
+            rgb,_,lights,_=self.inputs_for(n,1920,v['road'],v['lens'])
         else:
             _,rgb,lights,last_grade,image=self._full_proof
             if last_grade==grade:
@@ -244,7 +251,7 @@ class Engine:
             if min(x,y)<0 or min(w,h)<1 or x+w>1080 or y+h>1920:
                 raise ValueError('Crop must fit 1080x1920')
             quality='full'
-        opt=controls({} if values is None else values)
+        opt=self.settings({} if values is None else values)
         layout=(tuple(frames),quality,tuple(crop) if crop else None)
         if compare and (not self.anchor or self.anchor[0]!=layout):
             raise ValueError('Hold a preview with matching frames and crop first')

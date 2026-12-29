@@ -38,7 +38,7 @@ class RenderTests(unittest.TestCase):
 
     def test_bounds(self):
         for args in [dict(frames=[0]),dict(frames=[True]),dict(crop=[0,0,1081,4]),
-                     dict(values=dict(ev=float("nan"))),dict(values=dict(road=4)),
+                     dict(values=dict(ev=float("nan"))),dict(values=dict(road=4)),dict(values=dict(lens=1.1)),
                      dict(revision="stale"),dict(path="../x"),dict(values={"code":1})]:
             with self.subTest(args=args), self.assertRaises(ValueError):
                 action(self.e,"preview",args)
@@ -72,13 +72,15 @@ class RenderTests(unittest.TestCase):
             self.assertLess(darker.mean(),full.mean())
             _,dim=e.preview([1],values=dict(ev=-1,density=0),quality="full")
             self.assertLess(dim.mean(),darker.mean())
-            trace.assert_called_once_with(1,1920,1.)
+            trace.assert_called_once_with(1,1920,1.,1.)
             # Ordinary rendering bypasses the interactive cache.
             np.testing.assert_array_equal(dim,e.render(1,dict(ev=-1,density=0),1920))
             e.preview([1],values=dict(road=.8),quality="full")
             e.preview([2],values=dict(road=.8),quality="full")
             e.preview([1],values=dict(road=.8),quality="full")
-            self.assertEqual(trace.call_count,5)
+            e.preview([1],values=dict(road=.8,lens=1.1),quality="full")
+            trace.assert_called_with(1,1920,.8,1.1)
+            self.assertEqual(trace.call_count,6)
         self.assertIsNone(e._full_proof)
 
     def test_search(self):
@@ -135,6 +137,8 @@ class RenderTests(unittest.TestCase):
             specs={t["name"]:t["inputSchema"]["properties"] for t in tools}
             self.assertEqual(specs["preview"]["frames"]["items"]["maximum"],limit)
             self.assertEqual(specs["export"]["frames"]["default"],limit)
+            for spec in specs.values():
+                self.assertEqual("lens" in spec["values"]["properties"],backend!="cpu")
 
         # Stamp frame numbers into pixels to check the layout without a GPU.
         def frame(n,v,h):
@@ -143,6 +147,7 @@ class RenderTests(unittest.TestCase):
             world.return_value.art_hash=b"test"
             with Engine("native") as e, patch.object(e,"render",frame):
                 info,first=e.preview(hold=True)
+                self.assertEqual(info["values"]["lens"],1.)
                 self.assertEqual(info["frames"],[12,51,134])
                 self.assertEqual(info["max_frame"],CITY_FRAMES)
                 _,both=e.preview(compare=True,values=dict(ev=1))
@@ -152,12 +157,39 @@ class RenderTests(unittest.TestCase):
                     e.preview([CITY_FRAMES+1])
                 with patch("pupilforge.search.Search") as search:
                     search.return_value.evaluate.side_effect=lambda n,b,s:np.zeros((len(b),4,4))
-                    report,sheet=action(e,"optimize",dict(count=64))
+                    args=dict(count=64,values=dict(lens=1.126))
+                    report,sheet=action(e,"optimize",args)
+                    scout,_=action(e,"optimize",dict(args,scout=True))
+                    search.assert_called_with(e,road=1.,lens=1.126)
+                self.assertEqual(report["options"]["lens"],1.126)
+                self.assertEqual(scout["proposal"]["lens"],1.126)
                 self.assertEqual(report["fit_frames"],(12,50,108))
                 self.assertEqual(report["validation_frames"],(65,66,67,136,137,138))
                 self.assertIn(137,report["columns"])
                 stamps=[n+80 if n==137 else n for n in report["columns"]]
                 np.testing.assert_array_equal(sheet[::640,::360,0],[stamps,stamps])
+
+    def test_lens_change_retraces_the_same_frame(self):
+        from pupilforge.metropolis import camera
+        from pupilforge.search import Search
+        def trace(n,h,road,lens):
+            return np.full((h,h*9//16,3),lens-.9,"f"),np.full((h,h*9//16),9,"f"),camera(n,h)
+        with patch("pupilforge.metropolis.Motorway") as world:
+            world.return_value.art_hash=b"test"
+            world.return_value.render.side_effect=trace
+            with Engine("native") as e:
+                for lens in (True,.919,1.231,float("nan")):
+                    with self.assertRaises(ValueError):
+                        e.preview([1],values=dict(lens=lens))
+                _,wide=e.preview([1],values=dict(lens=.92),hold=True)
+                info,pair=e.preview([1],values=dict(lens=1.23),compare=True)
+                self.assertEqual(info["baseline"]["lens"],.92)
+                np.testing.assert_array_equal(wide,pair[:640])
+                self.assertGreater(pair[640:].mean(),wide.mean())
+                a=Search(e,1.,.92).basis(1)
+                b=Search(e,1.,1.23).basis(1)
+                self.assertGreater(b[0,0,0],a[0,0,0])
+                self.assertEqual(world.return_value.render.call_count,2)
 
     def test_worker_restart(self):
         s=Session("cpu",None,None)

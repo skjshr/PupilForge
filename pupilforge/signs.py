@@ -258,16 +258,37 @@ def _direction(exit_left):
     return s
 
 
+def _lane(exit_left):
+    """High-aspect pavement stencil. The arrow points along the lane."""
+    s=np.zeros((1536,320),'u1')
+    if exit_left:
+        arrow=[(23,19),(213,19),(213,82),(116,82),(188,233),
+               (188,508),(133,508),(133,256),(80,136),(80,242),(23,242)]
+    else:
+        arrow=[(160,18),(284,213),(239,238),(186,152),
+               (186,507),(134,507),(134,152),(81,238),(36,213)]
+    cv.fillPoly(s,[np.asarray(arrow,"i")],255)
+    if _font('gothic'):
+        for i,kanji in enumerate("銀座" if exit_left else "上野"):
+            y=574+i*477
+            _label(s,(30,y,290,y+430),kanji)
+    else:
+        _label(s,(22,609,298,1408),"EXIT" if exit_left else "UENO",style="roman")
+    return s
+
+
 def atlas():
-    """Return 14 contiguous float coverage maps, in material order 20..33."""
-    output = np.empty((14,512,512),"f")
+    """Fourteen sign designs plus two pavement stencils."""
+    output = np.empty((16,512,512),"f")
     for k, layer in enumerate(output):
         if k < 6:
             design = _commercial(k)
         elif k < 12:
             design = _vertical(k-6)
-        else:
+        elif k < 14:
             design = _direction(k==12)
+        else:
+            design = _lane(k==14)
         layer[:] = cv.resize(design,(512,512),interpolation=cv.INTER_AREA)
     output *= 1/255
     return output

@@ -68,13 +68,18 @@ def build(m, paint=(.032, .044, .059)):
     signal = m.mat((.26, .006, .002), .16, .14, (.52, .0025, .0015))
     guide = m.mat((.32, .012, .01), .19, .12, (5.8, .044, .012),kind=7)
     led = m.mat((.68, .024, .017), .23, .09, (16., .38, .18),kind=7)
-    stop = m.mat((.09, .002, .002), .2, .14, (10.,.13,.032),kind=8)
+    # This unit is viewed through the sloped backlight. Its emitters sit in
+    # reflector cups behind a continuous, unlit lens when the brake is off.
+    stop = m.mat((.12, .002, .002), .2, .14, (34.,.36,.074),kind=8)
+    stop_glow = m.mat((.07, .002, .002), .21, .11, (7.6,.052,.008),kind=8)
     pearl = m.mat((.318, .352, .31), .73, .015, (.042, .052, .042),kind=9)
     white = m.mat((.59, .65, .75), .15, .36, (.37, .40, .51))
     smoked = m.mat((.025, .031, .033), .283, .52)
-    seating = m.mat((.062, .055, .047), .79)
+    seating = m.mat((.052, .046, .042), .79)
+    bolster = m.mat((.108, .089, .073), .78)
+    piping = m.mat((.027, .024, .023), .76)
     shoulder = m.mat((.018, .023, .032), .87)
-    heater = m.mat((.176, .071, .025), .54, .21)
+    heater = m.mat((.187, .082, .041), .54, .21)
     mirror = m.mat((.48, .50, .52), .049, .95)
     machined = m.mat((.255, .254, .24), .216, .69)
     ruby = m.mat((.082, .0012, .0015), .14, .16, (.21, .0013, .0006))
@@ -202,49 +207,99 @@ def build(m, paint=(.032, .044, .059)):
     # Rear ceramic frit, embedded electrical leads and a flush perimeter seal.
     # The width samples follow the breakpoints of the loft, including the bend
     # at its lower corners.  Straight chords would float off the curved pane.
-    glass_widths = [u for u in widths if abs(u)<=.817]
+    glass_widths = [-.804]+[u for u in widths if abs(u)<=.785]+[.804]
+    def trace(u,z):
+        # 12.5 mm along Y gives 3.6–5.6 mm normal clearance on the raked
+        # pane, including the upper edge where the roof turns toward level.
+        return end(u,z,False,-.0125)
+    def print_line(z,us,half_height=.00029):
+        ribbon([(trace(u,z-half_height),trace(u,z+half_height))
+                for u in us],heater)
     for s in (-1, 1):
         line([end(s*.844,z,False,.002) for z in levels if .986<=z<=1.397],.005,smoked,5)
-        line([end(s*.805,z,False,.002) for z in levels if 1.018<=z<=1.364],.0026,heater,4)
+        ribbon([(trace(s*.799,z),trace(s*.810,z)) for z in
+                (1.032,1.098,1.185,1.259,1.302)],heater)
         line([end(s*u,z,False,.003) for u,z in
               ((.75,1.018),(.784,1.024),(.803,1.039),(.817,1.063))],.004,black,5)
-    for z in np.linspace(1.045,1.336,12):
-        ribbon([(end(u,z-.00035,False,.0013),end(u,z+.00035,False,.0013))
-                for u in glass_widths],heater)
+    # Screen-printed on the inner face at constant pitch measured along the
+    # glass, not in projected height. Upper traces are a separate radio aerial.
+    zs=np.array([1.039,1.098,1.185,1.259,1.296])
+    curve=np.array([end(0,z) for z in zs])
+    arc=np.r_[0,np.cumsum(np.linalg.norm(np.diff(curve,axis=0),axis=1))]
+    for z in np.interp(np.linspace(0,arc[-1],12),arc,zs):
+        print_line(z,glass_widths)
+    print_line(1.319,glass_widths[1:-1],.00021)
+    print_line(1.339,glass_widths[3:-1],.00021)
+    ribbon([(trace(.783,z),trace(.785,z))
+            for z in (1.319,1.339)],heater)
 
     # A parcel shelf and seat backs provide real occlusion for the rays that
     # pass through the tinted rear pane. Leave the centre aisle and upper
     # windshield unobstructed so passing light is visible from behind.
-    m.box((0,.979,.957),(1.342,.612,.059),seating)
-    m.box((0,.913,.986),(.462,.153,.039),rubber)
+    m.box((0,.979,.957),(1.342,.612,.059),piping)
+    # Rear-facing lamp in the parcel shelf. A light trap under the glass
+    # shields the front seats; the pitch and brake animation stay on the car.
+    def housing(x,y,z):
+        return x,y+.009*(x/.19)**2,z
+    hood=[(-.207,.992),(-.191,1.032),(-.169,1.063),(-.144,1.069),
+          (0,1.070),(.144,1.069),(.169,1.063),(.191,1.032),(.207,.992)]
+    grid([[housing(x*scale,y,.984+(z-.984)*height) for x,z in hood]
+          for y,scale,height in ((.742,1,1),(.783,1,1),(.842,.986,.91),
+                                 (.902,.97,.52),(.961,.937,.015))],rubber)
+    ribbon([(housing(x,.752,.982),housing(x,.752,z)) for x,z in hood],black)
+    def light_strip(xs,lo,hi,y,material):
+        ribbon([(housing(x,y,lo),housing(x,y,hi)) for x in xs],material)
+    light_strip(np.linspace(-.158,.158,15),1.031,1.057,.750,lens)
+    light_strip(np.linspace(-.151,.151,15),1.035,1.054,.748,stop_glow)
+    for i in range(-6,7):
+        x=i*.023
+        light_strip((x-.009,x+.009),1.037,1.052,.746,stop)
     def cushion(x,y,z,width,depth,height):
-        # Rounded rectangular head restraints with a softly tapered upper edge.
+        # Sculpted cloth returns and a recessed rear insert. Separate the rear
+        # and driver-side headrests in projection without widening the cabin.
         loop=np.linspace(0,2*pi,17)
         def point(t,s,a):
             u,v=cos(a),sin(a)
             return (x+width*s*np.sign(u)*sqrt(abs(u)),
-                    y+depth*s*np.sign(v)*sqrt(abs(v))+.017*t,z+height*t)
-        stations=((-1,.04),(-.995,.72),(-.86,.93),(-.58,1),(.45,.95),
-                  (.78,.89),(.96,.71),(1,.42),(1,.04))
-        grid([[point(t,s,a) for a in loop] for t,s in stations],seating)
+                    y+depth*s*np.sign(v)*sqrt(abs(v))+.018*t+.013*u*u,z+height*t)
+        stations=((-1,.03),(-.995,.68),(-.86,.93),(-.58,1),(.33,.97),
+                  (.68,.912),(.86,.81),(.89,.79),(.96,.68),(1,.36),(1,.03))
+        def cover(i,j):
+            if i==6:
+                return piping
+            return bolster if i>6 or j in (8,9,14,15) else seating
+        grid([[point(t,s,a) for a in loop] for t,s in stations],cover)
     for s in (-1,1):
-        x = s*.413
-        m.ball((x,.979,.987),(.121,.078,.006),rubber,14,4)
-        for y,height,rest in ((1.348,1.019,1.115),(2.079,1.044,1.169)):
+        m.ball((s*.413,.979,.987),(.121,.078,.006),rubber,14,4)
+        for x,y,height,rest in ((s*.441,1.348,1.019,1.086 if s==1 else 1.118),
+                                (s*.382,2.079,1.044,1.172 if s==1 else 1.137)):
             m.ball((x,y,.816),(.271,.099,height-.816),seating,16,10)
             m.ball((x,y,height-.061),(.221,.078,.076),seating,16,8)
-            cushion(x,y-.008,rest,.127,.076,.083)
+            cushion(x,y-.008,rest,.123,.076,.081)
             for dx in (-.063,.063):
                 m.tube((x+dx,y,height-.02),(x+dx,y,rest-.055),.006,machined,6)
         m.box((s*.712,1.99,.984),(.04,.095,.492),black)
         m.tube((s*.647,1.406,1.185),(s*.581,1.351,.929),.012,shoulder,6)
     m.ball((0,1.342,.857),(.29,.081,.128),seating,12,6)
-    cushion(0,1.34,1.041,.105,.051,.060)
-    # Compact right-hand drive silhouette. Only the upper contour is seen.
-    m.ball((.389,2.241,.948),(.236,.119,.189),shoulder,14,8)
-    m.ball((.386,2.262,1.144),(.072,.071,.097),shoulder,12,6)
-    m.ball((.382,2.263,1.222),(.098,.112,.128),rubber,16,10)
-    m.ball((.38,2.244,1.268),(.104,.109,.084),seam,14,8)
+    cushion(0,1.34,1.016,.111,.057,.052)
+    # Right-hand drive. The driver's slightly forward lean exposes one ear
+    # and the nape beside the headrest, keeping a natural asymmetric contour.
+    skin=m.mat((.206,.109,.069),.71)
+    hair=m.mat((.019,.014,.012),.83)
+    m.ball((.352,2.261,.968),(.228,.124,.207),shoulder,14,8)
+    m.tube((.338,2.260,1.096),(.314,2.304,1.212),.068,skin,10)
+    m.ball((.311,2.335,1.220),(.089,.106,.118),skin,16,10)
+    for sign in (-1,1):
+        m.ball((.311+sign*.087,2.31,1.203),(.014,.022,.032),skin,9,6)
+        elbow=(.338+.209*sign,2.487,.896)
+        m.tube((.342+.163*sign,2.29,1.062),elbow,.059,shoulder,9)
+        m.tube(elbow,(.382+.132*sign,2.681,1.014),.046,shoulder,9)
+    hairline=[(1.158,.056,.069),(1.209,.086,.095),(1.241,.097,.119),
+              (1.284,.100,.118),(1.319,.086,.096),(1.343,.052,.069),
+              (1.348,.016,.029),(1.349,.001,.001)]
+    grid([[(.305+rx*cos(a)-.128*(z-1.255),2.313+ry*sin(a)+.201*(z-1.255),
+            z+.14*rx*cos(a)+max(0,1.265-z)*max(0,sin(a)))
+           for a in np.linspace(0,2*pi,19)] for z,rx,ry in hairline],hair)
     m.box((0,2.907,.893),(1.40,.548,.167),rubber)
     m.box((0,2.643,1.249),(.232,.039,.057),black)
     m.tube((0,2.632,1.274),(0,2.596,1.396),.011,black,6)
@@ -344,9 +399,9 @@ def build(m, paint=(.032, .044, .059)):
         strip([(u,.909,.913) for u in half if u<.93],fascia,.003)
         # Body-coloured lip with tapered tips and an undercut. The crease is
         # defined by its surfaces so glints can run across the boot in motion.
-        edge=[u for u in half if u<=.817]
+        edge=[u for u in half if u<.664]+[.644,.664]
         def flange(u,dz,lift):
-            taper=max(.06,1-(u/.817)**4)
+            taper=max(.025,1-(u/.664)**6)
             x,y,_=end(u,.91)
             return (s*x,y-lift*taper,.91+dz*taper)
         grid([[flange(u,dz,depth) for u in edge] for dz,depth in
@@ -355,10 +410,15 @@ def build(m, paint=(.032, .044, .059)):
         line([flange(u,.003,.008) for u in edge],.0019,rubber,4)
         # Small catches of satin finish on the underside of the boot latch.
         strip([(u,.727,.733) for u in half if .115<=u<=.54],machined,.007)
+        # Sample every change in deck slope so the seam does not vanish
+        # behind the lip. The two ends meet the parting line in the lens.
         line([end(s*u,z,False,.004) for u,z in
-              ((0,.556),(.40,.556),(.50,.559),(.57,.578),(.601,.617),
-               (.621,.704),(.634,.752),(.664,.882),(.68,.916),(.69,.937),(.71,.965))],
-             .0028,seam)
+              ((0,.556),(.205,.556),(.282,.556),(.365,.556),(.47,.557),
+               (.518,.562),(.557,.573),(.586,.596),(.601,.624),(.61,.646),
+               (.624,.701),(.631,.717),(.638,.732),(.644,.755))],.0022,seam)
+        line([end(s*u,z,False,.004) for u,z in
+              ((.644,.857),(.65,.870),(.658,.890),(.665,.909),(.67,.922),
+               (.686,.939),(.706,.950),(.742,.966),(.763,.986))],.0023,seam)
         # Signature two-level wraparound light. Each lens follows the quarter panel.
         stations=[(.173,.821,.832),(.335,.792,.837),(.47,.781,.844),
                   (.535,.764,.85),(.62,.755,.858),(.672,.752,.86),(.75,.751,.862),
@@ -408,7 +468,6 @@ def build(m, paint=(.032, .044, .059)):
             strip([(u,z,z+.011) for u in half if u<.5],steel,.019,True)
         strip([(u,.652,.758) for u in half if .47<=u<=.934],black,.024,True)
         strip([(u,.695,.752) for u in half if .54<=u<=.898],white,.029,True)
-    strip([(u,1.032,1.046) for u in widths if abs(u)<=.206],stop,.006)
     # Small dimensional marque, model and trim castings.
     m.ball((0,.030,.796),(.057,.012,.034),black,16,7)
     mark=[(.053*cos(a),.016,.797+.031*sin(a)) for a in np.linspace(0,2*pi,21)]
