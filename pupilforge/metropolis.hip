@@ -1143,7 +1143,9 @@ struct Stage {
         mirror=V{fminf(3.3f+4.f*coat,mirror.x),fminf(3.2f+4.f*coat,mirror.y),fminf(3.1f+4.f*coat,mirror.z)};
         float fall=sat(-ray.z),fres=fresnel(sat(-dot(ray,n)),1.333f);
         float occlusion=1,backwash=0;
-        for(int j=3;j+2<(int)cam[18];j++){
+        // An exterior rig replaces the first three interior slots with a
+        // road vehicle, so its contact patches also occlude the wet deck.
+        for(int j=objects[11]>=0.f?0:3;j+2<(int)cam[18];j++){
             const float *obj=objects+j*12;
             if(obj[11]<0)continue;
             V offset=turn(p-origin(obj),obj[6],-obj[7]);
@@ -1430,6 +1432,9 @@ struct Stage {
         return color;
     }
     D V pane(V rgb,V eye,V dir,Hit h,float rx,float ry)const{
+        // Exterior views put a complete vehicle in slot zero instead of
+        // the cabin. Its windscreen is already part of the traced mesh.
+        if(objects[11]>=0.f)return rgb;
         // The reflected ray through a clear laminated windscreen is clipped
         // to the dashboard assembly. The first surface is inclined by 32 degrees.
         bool interior=(h.inst==0||h.inst==1||(cam[25]<0&&h.inst==(int)cam[18]-2))&&h.t<1.18f;

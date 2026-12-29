@@ -54,7 +54,10 @@ def build(m):
     brake=m.mat((.129,.001,.001),.17,.055,emit=(13.7,.189,.048),kind=8)
     prism=m.mat((.214,.219,.228),.176,.35)
     amber=m.mat((.49,.106,.009),.195,.19)
-    lamp=m.mat((.556,.531,.478),.234,.08,emit=(4.45,3.97,2.90))
+    lamp=m.mat((.556,.531,.478),.166,.08,emit=(9.8,9.26,7.87))
+    reflector=m.mat((.23,.221,.219),.152,.57,emit=(.33,.306,.24))
+    guide=m.mat((.381,.399,.402),.164,.24,emit=(1.28,1.40,1.45))
+    graphite=m.mat((.041,.044,.049),.267,.61)
     enamel=m.mat((.55,.53,.46),.436,.037,emit=(.082,.079,.063))
     ink=m.mat((.003,.031,.013),.53)
     blue=m.mat((.013,.13,.209),.495)
@@ -215,16 +218,65 @@ def build(m):
         ribbon([(.244,.752,.906),(.267,.744,.916),(.28,.761,.923)],red,.009)
         for u in (.369,.778):
             m.tube(tail(s*u,.39,.005),tail(s*u,.39,.007),.011,black,8)
-        # Warm projector pod and a short nose grille.
-        def fascia(us,low,high,d,mat):
-            strip([(nose(s*u,low,d),nose(s*u,high,d)) for u in us],mat)
-        fascia(half[:7],.548,.73,.009,black)
-        fascia(half[:7],.266,.407,.012,black)
-        for z in (.575,.614,.653,.692,.728):
-            fascia(half[:7],z,z+.009,.013,chrome)
-        fascia(half[6:16],.587,.715,.012,prism)
-        fascia(half[8:12],.608,.692,.019,lamp)
-        fascia(half[12:15],.614,.668,.019,amber)
+        # The two air openings curve around the bumper, with a painted
+        # bridge wide enough to take the plate between them.
+        def grille(rows,face):
+            loft([[nose(s*f*w,z,d) for f in (0,.29,.57,.79,.94,1)]
+                  for z,w,d in rows],face)
+        grille(((.496,.412,.008),(.506,.444,.017),(.525,.464,.012),
+                (.642,.514,.010),(.694,.552,.014),(.708,.561,.026),
+                (.718,.575,.023),(.729,.594,.003)),
+               lambda i,j:(graphite,black,shadow,shadow,graphite,satin,silver)[i])
+        grille(((.213,.617,.002),(.236,.599,.019),(.251,.581,.013),
+                (.329,.546,.013),(.349,.504,.020),(.363,.491,.002)),
+               lambda i,j:(black,graphite,shadow,black,silver)[i])
+        for z,width in ((.264,.573),(.302,.542),(.546,.47),(.596,.49),(.646,.517)):
+            grille(((z,width,.014),(z+.003,width,.028),(z+.010,width,.029),
+                    (z+.017,width,.014)),
+                   lambda i,j:satin if i==1 and z>.5 else graphite)
+        strip([(nose(s*w,z,.026),nose(s*(w+.017),z,.019)) for z,w in
+               ((.506,.439),(.525,.464),(.642,.514),(.694,.552),(.708,.561))],satin)
+
+        # Recessed optics with a swept running light and two dished reflectors.
+        outline=((.514,.605,.681),(.559,.567,.703),(.644,.552,.711),
+                 (.742,.559,.722),(.833,.575,.736),(.91,.607,.739),
+                 (.962,.657,.735),(.986,.695,.726))
+        loft([[nose(s*u,lo+(hi-lo)*v,d) for u,lo,hi in outline]
+              for v,d in ((-.048,.006),(.036,.023),(.14,.025),(.21,.016),
+                          (.83,.015),(.953,.026),(1.03,.005))],
+             lambda i,j:(black,satin,graphite,shadow,black,rubber)[i])
+        strip([(nose(s*u,hi-.018,.042),nose(s*u,hi-.008,.038))
+               for u,lo,hi in outline[:-1]],guide)
+        strip([(nose(s*u,lo+.012,.033),nose(s*u,hi-.022,.034))
+               for u,lo,hi in outline[-3:]],amber)
+        for centre,z,r,material in ((.626,.629,.037,prism),(.78,.643,.046,lamp)):
+            def ring(scale,d):
+                return [nose(s*(centre+1.14*r*scale*cos(a)),z+r*scale*sin(a),d)
+                        for a in np.linspace(0,tau,17)]
+            loft([ring(k,d) for k,d in ((1.29,.016),(1.18,.038),(.97,.043),
+                  (.81,.030),(.68,.044),(.36,.053),(.03,.055))],
+                 lambda i,j:(black,satin,reflector,reflector,material,material)[i])
+        # Outboard brake duct and its body-coloured rolled edge.
+        duct=((.639,.265,.323),(.678,.248,.358),(.824,.257,.365),
+              (.893,.283,.363),(.937,.324,.355))
+        loft([[nose(s*u,lo+(hi-lo)*v,d) for u,lo,hi in duct]
+              for v,d in ((-.19,.001),(0,.022),(.15,.014),(.82,.012),
+                          (1,.023),(1.12,.002))],
+             lambda i,j:(silver,black,shadow,graphite,silver)[i])
+        line([nose(s*u,z,.003) for u,z in
+              ((.485,.723),(.56,.757),(.611,.815),(.638,.847),(.68,.876))],shadow,.003)
+
+    # Same oval and split chevron as the hatch, over the upper slats.
+    oval=np.linspace(0,tau,21)
+    loft([[(.074*k*cos(a),y,.615+.046*k*sin(a)) for a in oval]
+          for k,y in ((1,4.509),(1,4.555),(.9,4.564),(.77,4.561),(.01,4.562))],
+         lambda i,j:(black,satin,chrome,black)[i])
+    line([(-.047,4.566,.625),(.004,4.566,.598),(.041,4.566,.632)],chrome,.006)
+    m.box((0,4.566,.424),(.37,.047,.194),black)
+    m.box((0,4.591,.424),(.347,.009,.177),satin)
+    m.box((0,4.598,.424),(.33,.006,.165),enamel)
+    for x in (-.107,.107):
+        m.tube((x,4.600,.483),(x,4.605,.483),.007,graphite,6)
 
     # Upper hatch return, wiper pivot, blade, defrost conductors and inspection seals.
     strip([(tail(u,1.387,.018),tail(u,1.424,.076)) for u in grid[3:-3]],silver)
@@ -255,6 +307,10 @@ def build(m):
         for bit in bars:
             dx,dz,w,l=bits[int(bit)]
             m.box((x+dx*k,.092,z+dz*k),(w*k,.003,l*k),ink)
+            # The front registration reads the same way from the opposite end.
+            u,v=-(x+dx*k),z+dz*k-.198
+            m.quad(*[(u+a*w*k,4.602,v+b*l*k)
+                     for a,b in ((-.5,-.5),(-.5,.5),(.5,.5),(.5,-.5))],ink)
     for x,num in zip((-.084,-.031,.066,.117),("012","02356","1256","01346")):
         stamp(x,.598,num,.034)
     stamp(.017,.601,"6",.015)
@@ -267,7 +323,7 @@ def build(m):
     # Cargo blind, overnight bag and a blanket visible through the backlight.
     bag=m.mat((.112,.044,.017),.852)
     wool=m.mat((.076,.089,.102),.924)
-    skin=m.mat((.262,.127,.083),.67)
+    skin=m.mat((.103,.055,.036),.74)
     hair=m.mat((.018,.013,.009),.84)
     m.box((0,1.58,.479),(1.345,2.736,.212),shadow)
     m.box((0,1.617,1.412),(1.251,2.155,.021),cloth)
@@ -287,8 +343,40 @@ def build(m):
             m.ball((x,y,top),(.142,.074,.104),cloth,12,6)
     m.ball((.411,2.624,.903),(.217,.137,.27),wool,12,7)
     m.tube((.412,2.610,1.064),(.427,2.593,1.192),.068,skin,9)
-    m.ball((.422,2.628,1.208),(.092,.118,.129),skin,13,7)
-    m.ball((.426,2.594,1.247),(.099,.111,.118),hair,14,7)
+    # Low cabin fill under the roof. The eyes sit below the brow and the
+    # cheeks catch more light than the chin when viewed through the glass.
+    shade=m.mat((.044,.023,.016),.79)
+    cheek=m.mat((.131,.074,.047),.73)
+    brow=m.mat((.023,.012,.009),.83)
+    def face(x,y,z):
+        return .414+x+.05*y,2.612+y-.05*x,1.205+z-.038*x
+    sections=((-.107,.023,.072),(-.086,.058,.101),(-.062,.067,.112),
+              (-.043,.074,.108),(-.022,.081,.117),(.002,.085,.116),
+              (.014,.087,.109),(.024,.088,.108),(.037,.087,.119),
+              (.064,.086,.112),(.091,.077,.089),(.117,.055,.068),(.133,.015,.031))
+    def head(i,j):
+        if j<4 or j>15 or i>9:
+            return hair
+        if i<3 or i in (5,6):
+            return shade
+        return cheek if i==4 and 7<=j<=12 else skin
+    loft([[face(w*sin(t),d*cos(t),z) for t in np.linspace(-tau/2,tau/2,21)]
+          for z,w,d in sections],head)
+    loft([[face(k*w,d+(.016 if not k else 0.),z) for k in (-1,0,1)]
+          for w,d,z in ((.015,.118,-.022),(.018,.121,-.013),
+                        (.010,.116,.017),(.012,.114,.035))],
+         lambda i,j:shade if i==0 else cheek)
+    for sign in (-1,1):
+        m.ball(face(sign*.086,.002,-.003),(.012,.024,.031),shade,8,4)
+        m.ball(face(sign*.032,.103,.013),(.015,.006,.005),brow,8,4)
+        line([face(sign*x,y,z) for x,y,z in
+              ((.011,.119,.026),(.033,.112,.031),(.059,.09,.025))],brow,.004)
+    line([face(-.022,.108,-.057),face(0,.114,-.055),face(.022,.108,-.057)],shade,.002)
+    m.ball(face(0,-.033,.053),(.098,.093,.101),hair,12,6)
+    # Mirror shroud and socket against the upper windscreen.
+    m.tube((0,2.796,1.267),(0,2.775,1.379),.013,rubber,7)
+    m.box((0,2.787,1.256),(.217,.04,.062),black,.13)
+    m.ball((0,2.807,1.256),(.101,.014,.023),rubber,9,5)
     line([(.417+.168*cos(a),3.037-.05*sin(a),.929+.154*sin(a))
           for a in np.linspace(0,tau,17)],black,.016)
     for s in (-1,1):

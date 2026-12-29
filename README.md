@@ -10,6 +10,8 @@ Look right into the convex door mirror. The car in the reflection passes you, si
 
 [Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city23)
 
+From a source checkout, [inspect the same instant from the opposite side of the sedan](docs/city.md#inspect-one-instant-from-multiple-directions). The example moves from inside the car to the road surface, around the side of the passing sedan and out in front of its headlights. This development feature requires the current source and a fresh build if using the CPU backend.
+
 At 3.5 seconds, look for the watch advertisement and the red light moving across the rear glass of the passing sedan. During the last two seconds, follow the thumb squeezing the rim, then the cuff moving as the belt tightens. [City21](https://github.com/skjshr/PupilForge/releases/tag/v0.20.0) uses the same steering path with a fixed grip.
 
 Add `--samples 32` to a [city export](docs/city.md#export-quality) for the sampling used in these two portrait videos. A running agent can keep using a 12-frame motion preview at two samples per pixel.

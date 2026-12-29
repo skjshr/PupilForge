@@ -174,6 +174,44 @@ def camera(frame,h,boulevard=False):
     return np.array([h*9//16,h,t-.46,*eye,*rt,*np.cross(rt,look),*look,h*(.515 if boulevard else .595),12,.00117],'f')
 
 
+class CityView:
+    """An inspection camera fixed to the moving car's local frame, in metres.
+
+    X points right, Y points forward and Z points up from the road. The focal
+    length is in units of image height. This rig is independent of the driver's
+    head and glass. It is for inspecting the 3D boulevard without the rain pass.
+    """
+    def __init__(self, eye, target, focal=.75, *, exterior=False):
+        eye, target = np.asarray(eye, dtype=float), np.asarray(target, dtype=float)
+        if (eye.shape != (3,) or target.shape != (3,) or
+                not np.isfinite([eye, target]).all() or np.abs([eye, target]).max() > 1e4):
+            raise ValueError("Expected two finite 3D points within the city")
+        if type(focal) not in (int, float) or not .1 <= focal <= 10.:
+            raise ValueError("Focal length must be between 0.1 and 10 image heights")
+        look = target - eye
+        right = np.array([look[1], -look[0], 0.])
+        if np.linalg.norm(right) < 1.e-6:
+            raise ValueError("The viewing direction needs a horizontal component")
+        look /= np.linalg.norm(look)
+        right /= np.linalg.norm(right)
+        if type(exterior) is not bool:
+            raise ValueError("exterior must be a boolean")
+        self.exterior = exterior
+        self.eye = tuple(eye)
+        self.focal = focal
+        self._axes = (*right, *np.cross(right, look), *look)
+
+    def _camera(self, frame, height):
+        return np.array([height*9//16, height, shot_time(frame, True)-.46, *self.eye,
+                         *self._axes, height*self.focal, 12, .00117], 'f')
+
+    def _motion(self, velocity, radius):
+        # The off-axis origin also sweeps an arc during exposure.
+        spin = -velocity / radius
+        x, y, _ = self.eye
+        return np.array([0., 0., spin, -spin*y, spin*x, 0.], 'f')
+
+
 def shutter_motion(frame, height, velocity, radius):
     """World angular velocity and cabin-relative eye velocity, per second."""
     before=camera(frame-.02,height,True)[3:15].reshape(4,3)
@@ -299,7 +337,7 @@ class Motorway:
         self.art_hash=hashlib.sha256(atlas).digest()
         return arrays,atlas
 
-    def setup(self,frame):
+    def setup(self,frame,*,exterior=False):
         t=shot_time(frame,self.boulevard)
         distance,velocity=ego(t)
         radius=self.radius
@@ -313,13 +351,25 @@ class Motorway:
         lights=[(*lamp,0.,0.) for lamp in lights]
         def place(model,x,d,speed=0,paint=-1,yaw=0,pitch=0,lift=0,lateral=0):
             objects.append((*self.offsets[model],x,d,lift,cos(yaw),sin(yaw),pitch,speed,lateral,paint))
-        place('inside',0,0,velocity)
-        place(('gauge',kmh(t)),0,0,velocity)
+        if exterior:
+            if self.wet or not self.boulevard:
+                raise ValueError("Exterior rig requires the boulevard with clear glass")
+            # Swap the close-up dashboard, gauge and steering inserts for an
+            # exterior body and its two spinning axles. The street moves to
+            # the steering slot, keeping the lead sedan at instance three.
+            place('estate',-.39,-2.49,velocity,paint=2)
+            for axle,wheel in self.rotors['estate']:
+                objects.append((*self.offsets['estate',(axle,wheel)],-.39,axle-2.49,wheel,
+                                -distance/wheel,-velocity/wheel,0.,velocity,0.,-2))
+        else:
+            place('inside',0,0,velocity)
+            place(('gauge',kmh(t)),0,0,velocity)
         # Rotate the fixed world into the car's tangent frame about the
         # common centre of curvature. The glass stays in vehicle coordinates.
         theta=distance/radius
         tx,ty=curve(0,-distance,radius)
-        place('track',tx,ty,yaw=theta)
+        if not exterior:
+            place('track',tx,ty,yaw=theta)
         # Independent lane offsets, steering corrections, wheel and body response.
         for index,state in enumerate(self._traffic(t)):
             model,paint,lane,s,ds,cross,travel,speed,decel,braking=state
@@ -380,7 +430,9 @@ class Motorway:
             omega=.755*np.pi*sin(np.pi*q)/(.63 if phase<.63 else -.66)
             for pivot in (.55,-.08):
                 objects.append((*self.offsets['wiper'],pivot,1.116283,.734929,a,omega,0,velocity,0,-3))
-        if self.boulevard:
+        if exterior:
+            place('track',tx,ty,yaw=theta)
+        elif self.boulevard:
             # Use the same curve for placement and for shutter-time motion.
             angle=steering_angle(t,radius)
             rate=(steering_angle(t+.001,radius)-steering_angle(t-.001,radius))*500
@@ -427,7 +479,7 @@ class Motorway:
         clay=cv.remap(rgb,*coords[1],cv.INTER_LINEAR)
         return np.clip(clay*255,0,255).astype(np.uint8)
 
-    def render(self,frame,h,spp=None,road=1.,lens=1.,clay=False,*,width=None,road_pass=None,look=None):
+    def render(self,frame,h,spp=None,road=1.,lens=1.,clay=False,*,width=None,road_pass=None,look=None,view=None):
         """Trace a new view. Lens scales the focal length before ray generation."""
         # Four host uniforms follow the boulevard's two motion vectors.
         # Keep the expressway's shorter parameter block unchanged.
@@ -442,18 +494,23 @@ class Motorway:
             probe=ROAD_PASSES.index(road_pass)+1
         if not .92<=lens<=1.23:
             raise ValueError("Lens must be between 0.92 and 1.23")
-        cam=camera(frame,h,self.boulevard)
+        if view is not None and (self.wet or not self.boulevard or not isinstance(view,CityView)):
+            raise ValueError("CityView requires the boulevard with clear glass")
+        cam=view._camera(frame,h) if view is not None else camera(frame,h,self.boulevard)
         if width is not None:
             if type(width) is not int or not 1<=width<=2*h:
                 raise ValueError("Expected a positive film width up to twice the height")
             cam[0]=width
         cam[15]*=lens
-        objects,lights,y=self.setup(frame)
+        exterior=view is not None and view.exterior
+        objects,lights,y=self.setup(frame,exterior=True) if exterior else self.setup(frame)
         t=shot_time(frame,self.boulevard)
         velocity=ego(t)[1]
         if self.boulevard:
-            self.grip.apply(self.arrays[1],self.offsets['steering'][1],grip_pressure(t))
-            motion=shutter_motion(frame,h,velocity,self.radius)
+            if not exterior:
+                self.grip.apply(self.arrays[1],self.offsets['steering'][1],grip_pressure(t))
+            motion=(view._motion(velocity,self.radius) if view is not None else
+                    shutter_motion(frame,h,velocity,self.radius))
             omega=np.cross(motion[:3],cam[12:15])
         else:
             omega=(camera(frame+.02,h)[12:15]-camera(frame-.02,h)[12:15])*600

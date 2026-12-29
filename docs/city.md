@@ -33,6 +33,33 @@ Compare frames 1 and 63 for the dark streaks approaching the hood, 98 for the tu
 
 During braking the hand changes pose on the wheel. The fingers tighten before the main deceleration and ease as the driver checks the next lane. The change uses corresponding 3D vertices of two authored poses. A shared BVH encloses the paths of the vertices between poses. The engine updates the affected face range once per changed pose, with no frame cache on disk. The wrist and finger movement is scripted. The pressure stays fixed within one exposure while the wheel continues to turn.
 
+### Inspect one instant from multiple directions
+
+From the current source checkout, [inspect_boulevard.py](../inspect_boulevard.py) holds the traffic clock at frame 98 (4.04 seconds). Follow the rear indicator along the ground, pass the left doors and look back at the headlights. The wheel, light and shutter samples still cover the original exposure. The camera follows a separate spline between images. This is a diagnostic view of the scene. The two vertical videos use the driver's head motion throughout.
+
+```sh
+python inspect_boulevard.py --at .37 --out low.png
+python inspect_boulevard.py --at .37 --clay --out low-geometry.png
+python inspect_boulevard.py --at 1 --out looking-back.png
+python inspect_boulevard.py --height 1080 --samples 32 --out inspection.mp4
+```
+
+The first three commands render one still each. The last streams 192 frames to FFmpeg at 24 fps. Use `--backend native` for CPU rendering after [building the library](native.md) from this checkout. The 0.21.0 wheel and its native library predate this feature. To change a viewpoint directly, move the camera in metres relative to the car. X points right, Y points forward and the road is at Z=0.
+
+```python
+from pupilforge.metropolis import CityView, Motorway
+
+world = Motorway(boulevard=True)  # add native=True for CPU
+try:
+    world.wet = False
+    camera = CityView((4.22, 2.70, .39), (3.11, 6.30, .88), focal=.72, exterior=True)
+    rgb, depth, params = world.render(98, 720, width=1280, spp=8, view=camera)
+finally:
+    world.kernel.close()
+```
+
+The two points are the eye and target. The focal length is relative to image height. The raw RGB values are linear. See the script for exposure and display conversion. The cabin uses a detailed dashboard insert. Once the camera clears the hood, `exterior=True` swaps that insert for a touring wagon with a complete body and rolling wheels, and disables the driver's windshield reflection. The passing sedan, surrounding traffic, street and sky stay in place. Some distant façades and the road beyond the shot have limited coverage. This interface supports the clear boulevard only.
+
 ### Check the origin of the image
 
 [Three sightlines in City21 at frame 98](https://github.com/skjshr/PupilForge/releases/download/v0.20.0/parallax.jpg) show the same instant with the same orientation. From left to right the camera is 66 cm left of the driver, at the driver's eye, then 24 cm to the right. The near pillar crosses the sedan much faster than the office windows move. Each lower panel shows the same view with neutral shading and a tighter vertical crop.

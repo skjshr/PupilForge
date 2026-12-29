@@ -54,6 +54,83 @@ _SECTIONS = np.array([
 ])
 
 
+def _driver_face(m, grid, ribbon, centre):
+    """Head loft in millimetres, with +Y looking down the road."""
+    # Height, half width, front and back at the jaw, cheekbones and temples.
+    # The upper rings tuck into the existing swept hairline.
+    sections=np.array([
+        (1115,18,65,46),(1120,35,81,10),(1136,56,90,-27),
+        (1148,64,88,-46),(1155,67,91,-54),(1162,70,92,-60),
+        (1171,73,89,-66),(1181,76,90,-73),(1190,78,93,-78),
+        (1198,80,94,-82),(1207,81,95,-86),(1215,82,95,-88),
+        (1224,83,95,-89),(1231,84,96,-90),(1239,85,97,-91),
+        (1246,85,97,-92),(1261,85,96,-92),(1274,84,92,-93),
+        (1293,78,81,-90),(1311,64,64,-77),(1328,37,36,-56)])
+    heights=sections[:,0]
+    def point(z,angle,relief=0):
+        width,front,back=(np.interp(z,heights,p) for p in sections.T[1:])
+        x=width*sin(angle)
+        c=cos(angle)
+        y=.5*(front+back+(front-back)*np.sign(c)*abs(c)**.69)
+        if c>0:
+            a=abs(x)
+            def mound(u,v,w,h):
+                return exp(-((a-u)/w)**2-((z-v)/h)**2)
+            # Eye sockets, supraorbital ridge, malar pad and nasal bridge.
+            y+=(-9*mound(32,1224,19,10)+5*mound(31,1239,27,7)
+                +5*mound(43,1205,20,14)+12*mound(0,1215,10,24)
+                +20*mound(0,1198,11,11)+6*mound(12,1191,8,6)
+                +3*mound(0,1164,21,7)-4*mound(42,1165,16,19))
+        # A small turn towards the bend, with the chin behind the brow.
+        return (centre+.001*(x-.067*y-.03*(z-1220)),
+                2.331+.001*(y+.067*x+relief),.001*(z+.04*x))
+
+    # Transmission through the windscreen reads the first material beneath
+    # the glass. Keep the cabin fill low in the sockets and below the jaw.
+    skin=[m.mat((.118*k,.067*k,.047*k),.77) for k in (.23,.36,.47,.62,.78,.92,1.08)]
+    angles=np.radians([-180,-149,-122,-97,-79,-65,-54,-46,-39,-33,-28,-23,
+                       -19,-15,-11,-7,-3,0,3,7,11,15,19,23,28,33,39,46,54,65,79,97,122,149,180])
+    def tone(i,j):
+        z=(heights[i]+heights[i+1])*.5
+        a=abs((angles[j]+angles[j+1])*.5)
+        if a>1.39 or z<1136:
+            return skin[1]
+        if 1215<=z<1231 and .14<a<.76:
+            return skin[1 if z>1224 else 2]
+        if 1181<z<1198 and a<.26:
+            return skin[2]
+        if z<1181 or a>1.03:
+            return skin[2 if a>.49 else 3]
+        if a<.14 or (1198<=z<1215 and .35<a<.69):
+            return skin[6]
+        return skin[4 if a>.71 or z>1246 else 5]
+    rings=[[point(z,a) for a in angles] for z in heights]
+    grid(rings,tone)
+    for a,b in zip(rings[0],rings[0][1:]):
+        m.tri((centre,2.381,1.114),a,b,skin[1])
+    for a,b in zip(rings[-1],rings[-1][1:]):
+        m.tri((centre,2.321,1.332),b,a,skin[0])
+
+    # The brow, partly shaded sclera and lids follow the recessed surface.
+    brow=m.mat((.017,.011,.009),.86)
+    sclera=m.mat((.105,.089,.075),.53)
+    lip=m.mat((.071,.027,.023),.72)
+    for sign in (-1,1):
+        def band(path,material,depth):
+            ribbon([(point(z-h,sign*a,depth),point(z+h,sign*a,depth))
+                    for a,z,h in path],material)
+        band([(.13,1236,1),(.22,1238,3),(.4,1241,3.4),(.56,1241,2.6),
+              (.71,1237,.5)],brow,2.3)
+        band([(.21,1223,.2),(.29,1225,2),(.4,1226,2.7),(.5,1225,1.9),
+              (.58,1224,.2)],sclera,2.8)
+        band([(.32,1226,.3),(.36,1225,3.4),(.42,1225,3.4),(.46,1226,.3)],brow,4)
+        band([(.19,1223,.3),(.32,1228,1.2),(.42,1229,1.3),
+              (.51,1227,1.2),(.61,1224,.3)],brow,4.4)
+        band([(.06,1188,.2),(.12,1188,1.6),(.17,1190,.4)],skin[0],2)
+        band([(0,1161,3),(.08,1162,4),(.22,1160,2),(.32,1159,.2)],lip,2.2)
+        band([(0,1161,1.1),(.13,1161,.9),(.29,1159,.3)],skin[0],3.2)
+
+
 def build(m, paint=(.032, .044, .059), *, merging=False):
     coat = m.mat(paint, .195, .31, kind=3)
     seam = m.mat((.0025, .003, .004), .76)
@@ -586,12 +663,17 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     # and the nape beside the headrest, keeping a natural asymmetric contour.
     skin=m.mat((.168,.091,.059) if merging else (.206,.109,.069),.71)
     hair=m.mat((.019,.014,.012),.83)
-    lean=.079 if merging else 0.
+    lean=.047 if merging else 0.
     m.ball((.352,2.261,.968),(.228,.124,.207),shoulder,14,8)
     m.tube((.338,2.260,1.096),(.314-lean,2.304,1.212),.068,skin,10)
-    m.ball((.311-lean,2.335,1.220),(.089,.106,.118),skin,16,10)
+    ear=skin
+    if merging:
+        _driver_face(m,grid,ribbon,.311-lean)
+        ear=m.mat((.083,.039,.031),.78)
+    else:
+        m.ball((.311,2.335,1.220),(.089,.106,.118),skin,16,10)
     for sign in (-1,1):
-        m.ball((.311-lean+sign*.087,2.31,1.203),(.014,.022,.032),skin,9,6)
+        m.ball((.311-lean+sign*.087,2.31,1.203),(.014,.022,.032),ear,9,6)
         elbow=(.338+.209*sign,2.487,.896)
         m.tube((.342+.163*sign,2.29,1.062),elbow,.059,shoulder,9)
         m.tube(elbow,(.382+.132*sign,2.681,1.014),.046,shoulder,9)
@@ -610,7 +692,7 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
               for rx,ry,z in ((.204,.111,1.016),(.166,.117,1.071),(.105,.096,1.111),
                               (.097,.090,1.151),(.092,.083,1.154),(.079,.084,1.114))],
              lambda i,j:(shoulder,weave,shadow_fabric,collar,collar)[i])
-        m.ball((.311-lean-.085,2.303,1.207),(.016,.024,.033),skin,10,6)
+        m.ball((.311-lean-.085,2.303,1.207),(.016,.024,.033),ear,10,6)
         m.ball((.311-lean-.084,2.288,1.211),(.009,.011,.021),temple,8,5)
     def hair_material(i,j):
         if i==0 or j<7 or j>16:
@@ -638,6 +720,16 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                                 (.104,-.033),(-.104,-.033),(-.115,-.026),(-.119,.017))]
         grid([mirror_edge(k,d) for k,d in ((.91,.031),(1,.005),(.98,-.004),(.88,-.004),(.86,-.002))],
              lambda i,j:(black,fascia,rubber,black)[i])
+        # The exterior sees the convex ABS back, not the silvered glass.
+        # Roll the existing rear rim towards the socket at the mount.
+        rear=np.array(mirror_edge(.91,.031))
+        hub=np.array((0.,2.649,1.249))
+        grid([hub+(rear-hub)*k+(0,d,0) for k,d in
+              ((1.,0.),(.93,.006),(.73,.010),(.42,.013),(.14,.014))],
+             lambda i,j:rubber if i==0 else black)
+        cap=hub+(rear-hub)*.14+(0,.014,0)
+        for a,b in zip(cap,cap[1:]):
+            m.tri(hub+(0,.014,0),a,b,black)
         inner=mirror_edge(.86,-.002)
         for a,b in zip(inner,inner[1:]):
             m.tri((0,2.616,1.249),a,b,mirror_face)
@@ -662,9 +754,6 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                 p=wheel(sign*(.734+j*.111))
                 m.tube((p[0],p[1]-.009,p[2]+.016),
                        (p[0],p[1]+.019,p[2]+.007),.009,skin,5)
-        # A restrained profile, with a chin, sideburn and nose bridge.
-        m.ball((.309-lean,2.379,1.166),(.065,.049,.052),skin,10,5)
-        m.ball((.302-lean,2.432,1.204),(.019,.023,.022),skin,8,4)
         m.ball((.229-lean,2.336,1.228),(.009,.024,.029),hair,8,4)
 
     m.box((0, 2.354, .177), (1.300, 4.046, .095), seam)
