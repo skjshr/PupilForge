@@ -2,6 +2,21 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City28 · braking at night
+
+![Crops from the driver's clear view during braking, passing the restaurant and following the sedan.](city28.jpg)
+
+The [clear](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-clear.mp4) and [wet](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-wet.mp4) movies use the [same settings](#city24--wet-pavement-and-car-reflections). The source packs 597,786 triangles, including gauge variants, plus an analytic road. Rebuild the [native library](native.md) when upgrading. Rain requires HIP.
+
+- At frame 24 the driver checks the right mirror. The shutter integrates for up to 18.3 ms during the glance and 13.8 ms when facing the road. The sensor readout takes 3.9 ms. Motion comes from sub-frame camera and object transforms.
+- At frame 98 the amber indicator and light from the shop windows move across the turn. The bonnet keeps a fine layer of water in both movies. Clear glass removes the windshield droplets and wipers.
+- At frame 157 a pendant lantern passes on the left. Look for the reader inside the bookshop at frame 178. The people are posed models.
+- At frame 192 the sedan's plate sits in a pressed recess with a mounting surface and camera. The rear glass transmits light from the seats and a weaker view through the opposite pane. The stop lamp casts a short red reflection over the boot lid.
+
+The [exterior movie](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-geometry.mp4) uses a half-frame shutter for the shaded row. Compare the taxi driver's profile and grip at 2.00 seconds with the geometry below. The clay row freezes the exposure at the centre of each frame. See [the camera commands](#follow-a-moving-taxi).
+
+For the previous shots, see [City27 source](https://github.com/skjshr/PupilForge/tree/f604a9e22fdc3976e0d9c1db17741545326128cc) and the [City23 movies](https://github.com/skjshr/PupilForge/releases/tag/v0.21.0).
+
 ## City27 · headlights on wet asphalt
 
 ![Two cars approach the exterior camera with separate headlight reflections. Below, a view into the clock shop and the driver's hand on the wheel.](city27.jpg)

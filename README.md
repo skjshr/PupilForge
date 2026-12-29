@@ -4,30 +4,25 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 ## Night boulevard · the cut-in
 
-![A hand steering toward a braking sedan on a wet bend, from the same driver's eye point with clay shading, clear glass and moving rain](docs/boulevard.jpg)
+[Watch with clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-wet.mp4) · [Exterior lighting and geometry](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-geometry.mp4) · [Render settings](docs/city.md#city28--braking-at-night)
 
-Look right into the convex door mirror. The car in the reflection passes you, signals left and crosses into your lane. Look for the amber blink in the water, then follow the queue braking under the flyover. The camera, traffic and buildings are 3D. The road is an analytic surface. Both city scenes work without the sample dashcam file.
+![The sedan braking close to the driver's bonnet, a restaurant near the flyover and the sedan signalling as it overtakes.](docs/city28.jpg)
 
-[City27 in the source checkout](docs/city.md#city27--headlights-on-wet-asphalt) lights the wet asphalt with separate left and right projectors on the sedan and taxi. Water pushed out by the tyres breaks up the reflections. Look through the curved shop windows to see the staircase and a technician at work. [Follow the taxi in lit and geometry views](docs/city.md#follow-a-moving-taxi) with a single command. In a trusted Python session you can [replace one traffic model](docs/agents.md#replace-a-traffic-model-in-python) without rebuilding the street. On City26 a taxi change and two small previews took [266 ms at the median](docs/benchmark.md#city26--replacing-a-vehicle) on an RX 9070 XT. A resident HIP worker can [preview changes to the road](docs/agents.md#repeat-a-road-adjustment) without retracing every pixel. See the [measurements](docs/benchmark.md#city24--revising-wet-pavement) for the tested setup.
+Look right into the door mirror. The sedan passes on the right, signals left and crosses into your lane. The queue brakes under the flyover. Watch the high stop lamp reflect off the boot lid and the bonnet. The last shot ends just short of contact. Both eight-second POV movies use the same 3D traffic and camera at 24 fps. The four-second [exterior inspection](docs/city.md#follow-a-moving-taxi) pairs the shaded street with the bare geometry at the same instant. All three movies are silent.
 
-City23 videos from the tagged release
+[City28](docs/city.md#city28--braking-at-night) uses original geometry and an analytic road. No dashcam footage is loaded by the city renderer. The separate short windshield example uses a [credited clip](pupilforge/CREDITS.txt).
 
-[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.21.0/City23-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city23)
-
-From a source checkout, [inspect the same instant from the opposite side of the sedan](docs/city.md#inspect-one-instant-from-multiple-directions). The example moves from inside the car to the road surface, around the side of the passing sedan and out in front of its headlights. This development feature requires the current source and a fresh build if using the CPU backend.
-
-At 3.5 seconds, look for the watch advertisement and the red light moving across the rear glass of the passing sedan. During the last two seconds, follow the thumb squeezing the rim, then the cuff moving as the belt tightens. [City21](https://github.com/skjshr/PupilForge/releases/tag/v0.20.0) uses the same steering path with a fixed grip.
-
-Add `--samples 32` to a [city export](docs/city.md#export-quality) for the sampling used in these two portrait videos. A running agent can keep using a 12-frame motion preview at two samples per pixel.
+In a trusted Python session you can [replace one traffic model](docs/agents.md#replace-a-traffic-model-in-python) without rebuilding the street. On City26 a taxi change and two small previews took [266 ms at the median](docs/benchmark.md#city26--replacing-a-vehicle) on an RX 9070 XT. A resident HIP worker can also [preview road changes](docs/agents.md#repeat-a-road-adjustment) without retracing every pixel. See the [measurements](docs/benchmark.md#city24--revising-wet-pavement) for the tested setup.
 
 [Check motion](docs/agents.md#check-motion) in a single 12-frame preview. [Change four materials](docs/agents.md#adjust-boulevard-materials) in a running worker without recompiling. [Isolate road reflections](docs/agents.md#inspect-the-road) in a preview with clear glass. With a HIP worker you can [switch between clear and wet glass](docs/agents.md#switch-windshields) without loading the city twice. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
 
 The two portrait clips are silent, 1080 × 1920, 24 fps, eight seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for clear glass.
 
 ```sh
-python run.py --backend hip --city boulevard preview --frames 24 98 192 --out boulevard.jpg
-python run.py --backend hip --city boulevard preview --clay --frames 24 98 192 --out structure.png
-python run.py --backend hip --city boulevard-wet preview --frames 24 98 192 --out wipers.jpg
+look='{"lens":1.043,"ev":0.025,"density":1.32,"road":0.88,"pavement":0.92,"glazing":1.09,"cabin":0.75,"clearcoat":1.19}'
+python run.py --backend hip --city boulevard preview --frames 24 98 192 --values "$look" --out boulevard.jpg
+python run.py --backend hip --city boulevard preview --clay --frames 24 98 192 --values "$look" --out structure.png
+python run.py --backend hip --city boulevard-wet preview --frames 24 98 192 --values "$look" --out wipers.jpg
 ```
 
 ## Night expressway · geometry to glass
