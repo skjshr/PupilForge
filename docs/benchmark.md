@@ -1,5 +1,23 @@
 # What was measured
 
+## 3D expressway in 0.3
+
+Windows, RX 9070 XT, Ryzen 9 5900X and Python 3.12. These are observations on one workstation. Timings start after scene construction and shader compilation.
+
+| Operation | Measurement |
+| --- | ---: |
+| Repeated preview of three clear views at 360 × 640 | 12.9–31.5 ms |
+| Score and shortlist 512 settings on a prepared basis | 9.5–19.7 ms |
+| End-to-end optimization including validation and proof | 1.75–2.86 s |
+| Stream, encode and verify the clear 72-frame example | 26.33 s |
+| Stream, encode and verify the wet 72-frame example | 50.42 s |
+
+Run `pupilforge --backend hip --city clear benchmark --count 512`. The first row gives the median of three warm previews from each of two runs. System load matters. A third run alongside other CPU tests took 82.7 ms for the same warm preview and 5.27 s for optimization. Repeated previews reuse images at the same poses. A change to geometry requires rebuilding the scene.
+
+For an isolated comparison, render the same 1080 × 1920 frames into a SHA-256 sink, once by calling `Engine.render` in order and once through `tasks._stream_frames` with one CPU worker overlapping the GPU. The order was serial, overlapped, overlapped, serial. Mean time for six clear frames fell from 2.848 to 1.775 seconds. Four wet frames fell from 2.490 to 2.137 seconds. The two paths produced identical raw RGB hashes for each scene. These measurements exclude encoding. The opt-in HIP test checks the same ordering and pixel equality on a shorter pair.
+
+The examples use the [city settings](city.md). A pipe feeds FFmpeg. The only media file written during export is the compressed MP4, verified before renaming. No frame sequence is written. The operating system, graphics driver and compiler can still write caches. No SSD endurance or system-wide write count was measured. Scene geometry changed between 0.2 and 0.3, so the two exports below and above are different workloads.
+
 ## 3D expressway in 0.2
 
 Run `pupilforge --backend hip --city clear benchmark --count 512`. On an RX 9070 XT under Windows, the first three frames in a resident renderer took 237 ms. Repeating the same preview took a median 95 ms. Ranking 512 candidates from a prepared lighting basis took 11.7 ms. The complete operation including preparation, validation on other frames, full-size review and producing the comparison took 3.13 s. Geometry construction, shader compilation and host latency are excluded.
@@ -10,7 +28,7 @@ Streaming all 72 frames to a single H.264 MP4, including sensor processing, enco
 
 ## Earlier dashcam study
 
-Run `pupilforge --backend cpu benchmark --count 512` and repeat with `--backend hip` on a supported GPU. The bundled dashcam footage is the input. Engine startup, plate decode, HIP compilation, model latency, JPEG transport and MP4 export are excluded. Cold here means a new engine with no frame data cached. Warm timings show medians of three repeats. Optimization follows those previews in the same worker.
+Run `pupilforge --backend cpu --dashcam benchmark --count 512` and repeat with `--backend hip` on a supported GPU. The bundled dashcam footage is the input. Engine startup, plate decode, HIP compilation, model latency, JPEG transport and MP4 export are excluded. Cold here means a new engine with no frame data cached. Warm timings show medians of three repeats. Optimization follows those previews in the same worker.
 
 | Stage | Ryzen 9 5900X | Radeon RX 9070 XT |
 | --- | ---: | ---: |

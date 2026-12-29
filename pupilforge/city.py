@@ -12,25 +12,25 @@ FLOOR = 3.30
 LEFT = [
     (-17, 13, 10, 14,  9, 1, -.08,  0,  0),
     ( 10, 14, 10, 10,  7, 3,  .06,  0, 28),
-    ( 31, 13.0,11, 17, 26, 0, .126, 0,  0),
+    ( 31, 14.8,11, 15, 26, 0, .090, 0,  0),
     ( 65, 10,  9,  8,  6, 2,  .10, 22, 27),
-    ( 80, 15,  8,  9, 10, 1,  .00,  0,  0),
-    (101, 11, 12, 16, 12, 3, -.10,  0, 30),
-    (134,  9,  8, 10,  8, 2,  .04, 25,  0),
-    (154, 12, 15, 15, 21, 0,  .07,  0,  0),
-    (185,  9,  9, 10,  6, 1, -.04, 20, 26),
-    (208, 10, 15, 16, 14, 1,  .05,  0,  0),
+    ( 80, 19,  8,  9,  7, 1,  .00,  0,  0),
+    (101, 11, 10, 12,  9, 3, -.10, 25, 31),
+    (129,  9, 12, 11,  5, 2,  .08,  0,  0),
+    (173, 12, 10, 12, 11, 0,  .12,  0,  0),
+    (195, 11,  9,  6,  4, 1, -.04, 20, 26),
+    (208, 10, 15, 16, 10, 1,  .05,  0,  0),
 ]
 RIGHT = [
     (-15, 10, 14, 15, 14, 0,  .09,  0,  0),
     ( 13, 16, 10, 11,  8, 3, -.05,  0,  0),
     ( 38, 11,  8,  9,  4, 2,  .09, 20, 29),
     ( 57, 11, 12, 13,  8, 1, -.04, 23,  0),
-    ( 88,  9, 10, 10,  7, 2,  .03, 24, 26),
-    (109, 16, 13, 15, 18, 0, -.08,  0,  0),
-    (137, 10, 11,  9,  8, 3,  .01, 21, 31),
-    (159, 10, 12, 13,  7, 1,  .02,  0,  0),
-    (187, 10, 15, 16, 15, 0, -.12,  0,  0),
+    ( 88, 10, 10, 10,  6, 2,  .03, 24, 26),
+    (109, 19, 10, 14, 10, 0, -.08,  0,  0),
+    (137, 10, 11,  9,  8, 3,  .01,  0,  0),
+    (155, 15, 12,  6,  5, 1,  .02,  0,  0),
+    (187, 10, 15, 16, 17, 0, -.12,  0,  0),
     (216, 11, 10, 12,  9, 2,  .04, 23, 28),
 ]
 
@@ -41,7 +41,7 @@ INK = {
     22: ((.012, .23, .27), (2.9, 2.8, 2.47)),
     23: ((.028, .045, .094), (1.28, 2.17, 3.15)),
     24: ((.77, .073, .019), (3.42, 2.33, 1.70)),
-    25: ((.88, .97, 1.05), (.016, .060, .111)),
+    25: ((.64, .73, .82), (.016, .060, .111)),
     26: ((.005, .055, .19), (2.21, 2.92, 3.52)),
     27: ((.006, .008, .013), (3.36, 1.75, .81)),
     28: ((.071, .080, .066), (1.08, 1.85, 1.35)),
@@ -102,6 +102,10 @@ def build(m):
     table_lamp = m.mat((.31,.19,.10),emit=(1.45,.62,.23))
     planter = m.mat((.026,.061,.016),.66)
     lounge = m.mat((.041,.047,.064),.19,.19,(.68,.403,.155),11)
+    clerestory = m.mat((.021,.046,.053),.16,.21,(.34,.39,.32),10)
+    patina = m.mat((.073,.104,.097),.44,.46)
+    amber = m.mat((.36,.21,.09),.44,emit=(.87,.403,.097))
+    porcelain = m.mat((.48,.428,.351),.44,.15)
     extras = []
 
     def billboard(f, u, z, w, h, kind):
@@ -151,16 +155,40 @@ def build(m):
                 for dz in (.37,.54,.82):
                     f.box(u,-depth*.54,bottom+mast*dz,1.2,.073,.082,alloy)
         if sign:
+            lift = 0
             sw = min(w*.86, 13.4)
             sh = sw/(2.52 if sign%2 else 2.15)
             if sign == 22:
                 sw, sh = 9.4, 4.24
             center = -side*(w-sw)*(.56 if sign==22 else .28)
+            if near and sign in (23,25):
+                # Set the boards diagonally over the inside corner. The rear
+                # feet land on the roof; a short truss carries the overhang.
+                sw,sh=(8.54,3.52) if side>0 else (9.38,3.82)
+                # Clear the sightline over the round stair atrium. This face
+                # is seen from a much lower elevation than the hotel sign.
+                if side>0:
+                    lift=3.52
+                    x,y,_=f.at(-w/2+.08,-3.92,0)
+                else:
+                    x,y,_=f.at(w/2-.58,-depth*.49,0)
+                f=Face(m,x,y,f.yaw-side*.91)
+                center=0
+                for dz in (.32,.94):
+                    f.box(0,-.23,top+dz,sw,.28,.17,steel)
+                for t in (-.44,.44):
+                    m.tube(f.at(t*sw,-.18,top+.36),
+                           f.at(t*sw,-4.21,top+.36),.094,steel,5)
+                if lift:
+                    f.box(0,-.18,top+lift+.44,sw,.24,.176,steel)
+                    for t in (-.44,-.13,.13):
+                        m.tube(f.at(t*sw,-.17,top+.94),
+                               f.at((t+.29)*sw,-.17,top+lift+.44),.082,steel,5)
             for t in (-.44, -.13, .13, .44):
-                f.box(center+t*sw,-.12,top+sh/2+.56,.13,.18,sh+.90,steel)
-                m.tube(f.at(center+t*sw,-.18,top+sh+.7),
+                f.box(center+t*sw,-.12,top+(sh+lift)/2+.56,.13,.18,sh+lift+.90,steel)
+                m.tube(f.at(center+t*sw,-.18,top+sh+lift+.7),
                        f.at(center+t*sw,-3.1,top+.26),.059,steel,5)
-            billboard(f,center,top+1.28+sh/2,sw,sh,sign)
+            billboard(f,center,top+lift+1.28+sh/2,sw,sh,sign)
 
     def cladding(f, bays, base, count, style, window, wall, distance):
         w = BAY*bays
@@ -218,9 +246,10 @@ def build(m):
         scale = rng.uniform(.52,1.15) * (.67 if back else 1)
         if not back:
             # The arterial mixes bluish late-shift offices and tungsten-lit hotel rooms.
-            room={31:(.118,.171,.195),38:(.46,.29,.17),57:(.54,.52,.415),
+            room={31:(.20,.274,.31),38:(.46,.29,.17),57:(.54,.52,.415),
                   65:(.42,.338,.212),80:(.32,.41,.43),88:(.31,.328,.272),
-                  101:(.43,.282,.149),109:(.153,.214,.262)}.get(y,room)
+                  101:(.59,.341,.176),109:(.153,.214,.262),129:(.47,.43,.29),
+                  173:(.201,.258,.32)}.get(y,room)
             wall={31:steel,38:tile,57:alloy,65:granite,88:tile,101:bronze}.get(y,wall)
         window = m.mat(tint,.23,.24,tuple(v*scale for v in room),10+style)
         front.box(0,-depth/2,(top-9)/2,w,depth,top+9,wall)
@@ -271,15 +300,17 @@ def build(m):
     for side, parcels in ((-1,LEFT),(1,RIGHT)):
         for spec in parcels:
             block(side,*spec)
-        # A second staggered skyline seen between parcels and in bodywork.
-        for j in range(8):
-            height = (15,25,18,32,17,22,13,20)[(j+side)%8]
+        # Leave sky over the low shops. Distant towers cluster only at the
+        # junctions, so back streets open up behind the foreground rooftops.
+        heights = (15,22,12,6,8,5,12,18) if side<0 else (14,8,6,12,7,9,16,9)
+        for j,height in enumerate(heights):
             block(side, 8+32*j, rng.uniform(36,42), rng.randint(10,16),
                   rng.randint(12,16), height, j%3, rng.uniform(-.18,.21), back=True)
-        for j in range(5):
+        heights = (18,26,10,9,16) if side<0 else (11,8,25,10,12)
+        for j,height in enumerate(heights):
             block(side, 51+43*j, rng.uniform(71,78), 21, 18,
-                  rng.randint(21,39), (j+1)%3, rng.uniform(-.23,.23), back=True)
-        block(side, 248, 9, 14, 15, 13+side*4, 1, -.09, back=True)
+                  height, (j+1)%3, rng.uniform(-.23,.23), back=True)
+        block(side, 248, 9, 14, 15, 8+side*2, 1, -.09, back=True)
     # Route continues into haze with distant development across the sightline.
     # Past the elevated highway's end, a station concourse spans the tracks.
     # Keep its front within the primary ray limit even on the first frame.
@@ -396,6 +427,144 @@ def build(m):
                     wing.box(0,.181,z-.265,4.65,.102,.073,warm)
         f.box(center+.1,.03,base+h+.32,4.97,4.84,.72,steel)
 
+    def winter_garden(f,depth,z):
+        # A double-height winter garden in the close office tower. Alternate
+        # narrow and broad fins, leaving gaps over the public galleries.
+        span=depth-.7
+        f.box(0,.61,z+FLOOR,span,1.21,2*FLOOR,black)
+        f.panel(0,1.231,z+FLOOR,span,2*FLOOR,clerestory)
+        for h in (0,2*FLOOR):
+            f.box(0,1.26,z+h,span+.16,2.48,.44,patina)
+            f.box(0,2.51,z+h+.1,span+.21,.119,.095,alloy)
+        f.box(0,1.72,z+2*FLOOR-.27,span,1.41,.079,lit_ceiling)
+        for i in range(15):
+            u=(i-7)*span/15
+            f.box(u,1.61,z+FLOOR,.10,.77,2*FLOOR,alloy)
+            if i%4==0:
+                f.box(u,1.7,z+FLOOR,.38,1.53,2*FLOOR,patina)
+                f.box(u,2.49,z+FLOOR,.09,.064,2*FLOOR,bronze)
+            if i in (1,2,5,9,10,11):
+                f.box(u,1.76,z+6.26,1.18,.17,.081,white)
+                f.box(u+.48,1.92,z+5.47,.027,.027,2.09,black)
+                f.box(u+.48,1.92,z+4.17,.182,.20,.71,practical)
+        for u in (-8.7,-3.9,4.06,8.35):
+            f.box(u,1.74,z+.49,2.43,.77,.67,bronze)
+            for j in range(9):
+                h=1.08+.27*sin(j*3.64+u)
+                f.box(u+(j-4)*.24,1.76,z+.6+h/2,.27,.43,h,planter)
+        f.box(0,2.31,z+1.31,span,.075,.072,alloy)
+        f.box(0,2.31,z+.82,span,.053,.93,opaque)
+
+    def tenant_row(side,y,setback,shops):
+        # The narrow lots of a side street. Rooflines and column spacing follow
+        # the property boundaries, even when the shopfronts share a canopy.
+        for index,(bays,floors,blade) in enumerate(shops):
+            d=bays*BAY
+            w=4*BAY
+            x=side*(setback+.43*(index%2))
+            f=Face(m,x+side*w*.5,y,0)
+            flank=Face(m,x,y+d*.5,-side*pi/2)
+            top=floors*FLOOR-.38*index
+            wall=(porcelain,black,patina)[index%3]
+            windows=(lounge,curtain,clerestory)[index%3]
+            f.box(0,-d/2,(top-6)/2,w,d,top+6,wall)
+            for face,span in ((f,w),(flank,d)):
+                face.panel(0,.021,top*.5,span-.44,top,windows)
+                for j in range(1,floors+1):
+                    h=top-(floors-j)*FLOOR
+                    face.box(0,.137,h,span+.26,.38,.55,wall)
+                    if (j+index)%3==0:
+                        face.box(0,.31,h-.34,span+.26,.52,.109,bronze)
+                        face.box(0,.49,h-.406,span-.31,.13,.047,amber)
+                for t in (-1,1):
+                    face.box(t*(span/2-.18),.18,top/2,.38,.38,top+.33,wall)
+                face.box(0,.41,top+.21,span+.4,.63,.24,steel)
+            # A staggered bank of condensers sharing a service riser.
+            u=side*(w/2-.73)
+            for j in range(1,floors):
+                h=top-j*FLOOR
+                f.box(u,.34,h+.54,.98,.61,.77,alloy)
+                f.box(u,.66,h+.54,.88,.033,.57,screen)
+            f.box(u+side*.41,.24,top/2,.14,.33,top+.7,copper)
+            f.box(-u*.32,-d*.61,top+.95,w*.63,d*.42,1.89,concrete)
+            f.box(-u*.32,-d*.61,top+1.98,w*.64,d*.43,.21,steel)
+            if blade:
+                h=min(8.04,top*.65)
+                z=top-.8-h/2
+                for offset in (-.37,.37):
+                    f.box(-side*w/2,-.21,z+offset*h,1.89,.32,.18,steel)
+                billboard(f,-side*(w/2+.85),z,h*.245,h,blade)
+            if index==0:
+                arcade(flank,0,top-2*FLOOR,d-.63,FLOOR,Random(y))
+            y+=d+.43
+
+    def steps(f,w,top):
+        # The hotel annex rises from the street corner in terraces. A glazed
+        # restaurant and its cantilevered metal canopy turn toward the bend.
+        for level in range(3):
+            h=top+FLOOR*level
+            width=w-1.55*(1+level)
+            u=1.07*level-.13
+            out=-1.15-level*1.49
+            d=13.6+out
+            f.box(u,out-d/2,h+FLOOR/2,width,d,FLOOR,black)
+            f.panel(u,out+.027,h+FLOOR/2,width,FLOOR,lounge if level==1 else clerestory)
+            f.box(u,out-.5*d,h+FLOOR,width+1.01,d+.94,.46,porcelain)
+            f.box(u,out+.47,h+FLOOR-.21,width+1.03,.19,.098,bronze)
+            for j in range(round(width/BAY)+1):
+                f.box(u-width*.5+j*BAY,out+.15,h+FLOOR/2,.14,.37,FLOOR,copper)
+            for offset in (-.39,-.16,.16,.39):
+                f.box(u+offset*width,out+.31,h+FLOOR-.32,1.42,.18,.105,practical)
+            for dz in (.67,1.09):
+                f.box(u,out+1.01,h+dz,width+.56,.071,.071,steel)
+            for j in range(10):
+                f.box(u+(j/9-.5)*width,out+1.01,h+.58,.056,.066,1.2,steel)
+        x,y,_=f.at(3.95,-7.82,0)
+        board=Face(m,x,y,f.yaw)
+        h=top+3*FLOOR
+        for u in (-4.35,-1.48,1.48,4.35):
+            board.box(u,0,h+2.8,.16,.19,5.56,steel)
+            m.tube(board.at(u,-.1,h+5.52),board.at(u,-3,h+.17),.091,steel,5)
+        billboard(board,0,h+3.29,9.96,4.36,21)
+
+    def copper_crown(f,depth,top):
+        # A copper-clad plant screen over a recessed suite of offices. The
+        # raked cap follows the trusses; only the two high corners have lamps.
+        left,right=-6.85,5.55
+        front,rear=-1.18,1.96-depth
+        h=4*FLOOR
+        eaves=top+h
+        u=(left+right)/2
+        w=right-left
+        f.box(u,(front+rear)/2,top+h/2,w,front-rear,h,opaque)
+        f.panel(u,front+.025,top+h/2,w,h,clerestory)
+        x,y,_=f.at(right,(front+rear)/2,0)
+        flank=Face(m,x,y,f.yaw+pi/2)
+        flank.panel(0,.021,top+h/2,front-rear,h,curtain)
+        for level in range(5):
+            z=top+FLOOR*level
+            f.box(u,front+.1,z,w+.24,.39,.46,bronze)
+            flank.box(0,.11,z,front-rear+.28,.33,.49,bronze)
+            if level==4:
+                f.box(u,front+.32,z-.21,w+.26,.119,.108,amber)
+        for j in range(5):
+            f.box(left+j*2*BAY,front+.28,top+h/2,.217,.58,h,steel)
+        for out in (front,rear):
+            m.quad(f.at(left,out,eaves),f.at(right,out,eaves),
+                   f.at(right,out,eaves+1.42),f.at(left,out,eaves+7.6),patina)
+            m.tube(f.at(left,out,eaves+7.6),f.at(right,out,eaves+1.42),.132,alloy,5)
+        m.quad(f.at(left,front,eaves+7.6),f.at(right,front,eaves+1.42),
+               f.at(right,rear,eaves+1.42),f.at(left,rear,eaves+7.6),black)
+        for x,rise in ((left,7.6),(right,1.42)):
+            m.quad(f.at(x,front,eaves),f.at(x,rear,eaves),
+                   f.at(x,rear,eaves+rise),f.at(x,front,eaves+rise),bronze)
+        for j in range(9):
+            height=7.6-6.18*j/8
+            f.box(left+j*BAY,front+.14,eaves+height/2,.128,.38,height,copper)
+        for out in (front,rear):
+            f.box(left,out,eaves+8.11,.124,.131,1.05,steel)
+            f.box(left,out,eaves+8.72,.22,.22,.22,beacon)
+
     # Append close detail after all the window banks to keep the per-panel
     # room seeds stable when a new grille or exterior landing is added.
     for f, flank, w, depth, base, top, side, y in extras:
@@ -412,6 +581,8 @@ def build(m):
                 flank.box(0,.5,z,depth,.48,.398,black)
                 for k in range(7):
                     flank.box((k-3)*depth/7.5,.656,z-.24,.55,.16,.08,service)
+        if y==31:
+            winter_garden(flank,depth,base+5*FLOOR)
         if y==57:
             corner(f,w,top-base,base)
         if y==65:
@@ -419,9 +590,12 @@ def build(m):
             arcade(flank,-.42,base+5*FLOOR,depth*.83,FLOOR,local)
         if y==88:
             arcade(flank,-depth*.15,base+4*FLOOR,depth*.58,FLOOR,local)
+        if y==129:
+            steps(f,w,top)
+            arcade(f,.53,base+4*FLOOR,w*.68,FLOOR,local)
         if y in (101,137):
             balcony(flank,depth,base,round((top-base)/FLOOR),side,local)
-        if y in (38,80,88,109,134):
+        if y in (38,88,109):
             # Rooftop plant with rust-brown cylindrical water tank, ladder and
             # an adjacent narrow pipe. Most of the tank is below sign level.
             x=-side*(w*.5-1.8)
@@ -451,7 +625,7 @@ def build(m):
                            flank.at(u+dx,1.19,z+FLOOR+lift),.081,alloy,4)
                 if (i+y)%3:
                     flank.box(u-.39,.64,z+2.91,.86,.185,.094,warm if y==65 else service)
-        if y in (80,101,109,137,154):
+        if y in (80,109,137):
             # Small clusters of relay antennas and vent risers in silhouette.
             for j in range(3):
                 x = -side*(w*.41-1.81*j)
@@ -462,7 +636,7 @@ def build(m):
                 f.box(x,-1.37,top+tall-.94,.94,.144,.16,steel)
                 if tall>7:
                     f.box(x,-1.37,top+tall+.12,.185,.185,.24,beacon)
-        if y in (80,137,154):
+        if y in (80,137,173):
             # Less prominent side alleys. Parked maintenance equipment, caged
             # stairwell windows and small service lamps break the gap below the
             # towers as the car crosses the next intersection.
@@ -501,3 +675,9 @@ def build(m):
                 f.box(6,-7,z,2*a,.24,.24,steel)
             f.box(6,-7,crown+22,.28,.28,5.48,alloy)
             f.box(6,-7,crown+24.93,.38,.38,.51,beacon)
+
+    tenant_row(-1,81.1,9.72,[(5,4,30),(4,6,0)])
+    tenant_row(1,107.8,9.53,[(4,5,0),(6,8,29),(5,4,28)])
+    for f,_,_,depth,_,top,_,y in extras:
+        if y==173:
+            copper_crown(f,depth,top)

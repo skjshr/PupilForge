@@ -16,7 +16,7 @@ extern "C" __global__ void clay(float *out,const float *nodes,const float *faces
     int j=(int)cam[21];
     float u=rand2(x+933*j,y-j*471),v=rand2(x-j*803,y+4907*j);
     Stage stage{nodes,faces,materials,objects,atlas,lights,cam,0.f};
-    V eye=load(cam+3)+V{0,cam[20],0};
+    V eye=load(cam+3);
     V ray=unit(load(cam+12)*cam[15]+load(cam+6)*(x+.5f+.5f*u-.5f*w)+load(cam+9)*(.5f*h-y-.5f-.5f*v));
     Hit hit=stage.intersect(eye,ray,270.f);
     float shade=.92f;
@@ -27,7 +27,7 @@ extern "C" __global__ void clay(float *out,const float *nodes,const float *faces
             const float *f=faces+24*hit.tri;
             const float *obj=objects+12*hit.inst;
             n=load(f+9)*(1-hit.u-hit.v)+load(f+12)*hit.u+load(f+15)*hit.v;
-            n=unit(obj[11]==-2?turn(rollX(n,obj[6]),cosf(obj[8]),sinf(obj[8])):turn(n,obj[6],obj[7]));
+            n=unit(obj[11]==-2?turn(rollX(n,obj[6]),cosf(obj[8]),sinf(obj[8])):turn(obj[11]>=0?rollX(n,obj[8]):n,obj[6],obj[7]));
             if(dot(ray,n)>0)n=n*(-1);
         }
         V t=unit(cross3(n,fabsf(n.z)<.9f?V{0,0,1}:V{0,1,0}));
@@ -62,8 +62,8 @@ def main():
     rgb,_,_=renderer.render(args.frame,1920,spp=32)
     renderer.kernel.close()
     from pupilforge.sensor import maps
-    x,y,*_=maps(1920)
-    clay=cv.remap(rgb,x,y,cv.INTER_LINEAR)
+    coords,_=maps(1920)
+    clay=cv.remap(rgb,*coords[1],cv.INTER_LINEAR)
     ok,image=cv.imencode(".png",np.clip(clay[:,:,::-1]*255,0,255).astype("uint8"))
     if not ok:
         raise RuntimeError("PNG encoding failed")

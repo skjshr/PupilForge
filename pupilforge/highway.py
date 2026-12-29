@@ -37,9 +37,9 @@ def build(m):
     for sign in (-1, 1):
         light = guide[int(sign > 0)]
         # Short sections keep the conduit and gutter bounds local in the BVH.
-        for a in range(-10, 245, 15):
-            b = a+15
-            span(sign*5.67, a, b, .43, .19, 1., gasket)
+        for a in range(-10, 245, 5):
+            b = a+5
+            span(sign*5.68, a, b, .43, .17, 1., gasket)
             span(sign*5.267, a, b, .015, .19, .036, concrete[0])
             span(sign*5.335, a, b, .038, .044, .036, dark)
             span(sign*5.49, a, b, .86, .066, .049, steel)
@@ -71,7 +71,7 @@ def build(m):
                 m.box((x, y, 1.101), (.143, .143, .219), dark, yaw=-sign*.28)
                 m.box((x-sign*.024, y-.08, 1.119), (.095, .024, .105), light, yaw=-sign*.28)
                 m.box((x-sign*.024, y-.08, 1.034), (.095, .024, .026), light, yaw=-sign*.28)
-        for a in range(-10, 245, 15):
+        for a in range(-10, 245, 5):
             b = min(245, a+14.982)
             x = sign*5.69
             m.tube((x, a, 1.237), (x, b, 1.237), .055, galvanized, sides=8)

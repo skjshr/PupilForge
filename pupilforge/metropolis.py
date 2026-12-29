@@ -4,7 +4,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
-from . import cabin, city, highway, sedan, truck, taxi, signs
+from . import cabin, city, highway, sedan, truck, taxi, signs, van
 from .geometry import Mesh
 
 
@@ -27,21 +27,98 @@ def lamps(m):
             yield (side*4.12,y,7.40,*(np.asarray(tint)*51.),.38,1)
 
 
+# Centre-line radius in metres. Author the street in (lateral, chainage,
+# elevation), then bake one stationary mesh and move the eye along the arc.
+RADIUS=339.
+
+
+def curve(x,s):
+    theta=s/RADIUS
+    return RADIUS-(RADIUS-x)*cos(theta),(RADIUS-x)*sin(theta)
+
+
+def wrap_deck(mesh):
+    p=np.asarray(mesh.points,dtype='d')
+    angles=p[:,:,1]/RADIUS
+    radial=RADIUS-p[:,:,0]
+    # The differential scales the tangential axis by radial / R.
+    if mesh.normals:
+        ids=list(mesh.normals)
+        theta=angles[ids]
+        vectors=np.asarray(list(mesh.normals.values()),dtype='d')
+        x=vectors[:,:,0].copy()
+        y=vectors[:,:,1]*RADIUS/radial[ids]
+        vectors[:,:,0]=x*np.cos(theta)+y*np.sin(theta)
+        vectors[:,:,1]=y*np.cos(theta)-x*np.sin(theta)
+        vectors/=np.maximum(np.linalg.norm(vectors,axis=2,keepdims=True),1.e-12)
+        mesh.normals=dict(zip(ids,vectors))
+    p[:,:,0]=RADIUS-radial*np.cos(angles)
+    p[:,:,1]=radial*np.sin(angles)
+    mesh.points=p
+
+
+def smooth(t,start,stop):
+    u=min(1.,max(0.,(t-start)/(stop-start)))
+    return u*u*(3-2*u)
+
+
+def stop_distance(dt,decel,ramp):
+    """Displacement lost and speed lost as braking builds linearly."""
+    if dt<=0:
+        return 0.,0.
+    if dt<=ramp:
+        return decel*dt**3/(6*ramp),decel*dt**2/(2*ramp)
+    return decel*((dt-.5*ramp)**2/2+ramp*ramp/24),decel*(dt-.5*ramp)
+
+
+def ego(t):
+    lost,slower=stop_distance(t-2.338,4.27,.226)
+    return 24.93*t-lost,24.93-slower
+
+
+def kmh(t):
+    return round(ego(t)[1]*3.6)
+
+
+def joint(s):
+    """Damped pitch response to the steel strips between concrete spans."""
+    age=((s-14.08)%22)/24.9
+    return sin(age*38)*np.exp(-age*13.8)
+
+
+def light_boxes(mesh):
+    """Approximate the spill of each illuminated panel by a soft local emitter."""
+    for idx,(tri,width,height,_) in mesh.panels.items():
+        if tri!=1:
+            continue
+        material=mesh.materials[mesh.indices[idx]]
+        if not 20<=material[8]<=31:
+            continue
+        a,_,c=mesh.points[idx]
+        area=width*height
+        color=np.array(material[:3])*.74+np.array(material[4:7])*.26
+        yield (*((np.asarray(a)+c)*.5),*(color*min(47.,area*.61)),area**.5*.58,3)
+
+
 def camera(frame,h):
     t=(frame-1)/24
-    # A driver glances toward the truck and settles on the car ahead.
-    glance=np.exp(-((t-.54)/.41)**2)
-    yaw=-.004-.088*glance-.063*np.exp(-((t-2.33)/.40)**2)+.013*sin(3.7*t-.74)
-    yaw+=.0013*sin(21*t)+.00054*sin(t*46.4)
-    bob=.0036*sin(35*t)*np.exp(-((t-1.77)/.114)**2)
-    pitch=.016+.009*sin(t*5.3)+.0014*sin(31*t)+bob-.051*np.exp(-((t-2.21)/.27)**2)
-    roll=.023*sin(3.1*t+.4)-.009+.018*glance+.0024*sin(9*t+1.3)
-    eye=[.016+.040*sin(3*t)-.042*glance,.048+.061*np.exp(-((t-2.55)/.51)**2),1.358+.009*sin(6*t)+.003*sin(14*t)+.0014*sin(57*t)]
+    # Eyes return to the lane ahead of the truck. The body follows after
+    # the brake lights, then leans into the belt as the car slows down.
+    glance=smooth(t,-.10,.43)-smooth(t,.64,1.26)
+    forward=smooth(t,2.25,2.69)-.41*smooth(t,2.77,3.17)
+    shock=joint(ego(t)[0])
+    yaw=.021-.074*glance+.019*sin(4.35*t-.74)-.031*smooth(t,1.93,2.14)
+    yaw+=.00114*sin(21*t)+.00058*sin(t*46.4)+.006*sin(t*7.18)
+    pitch=.032+.008*sin(t*4.79)+.00104*sin(t*31)+.0041*shock
+    pitch-=.028*smooth(t,2.09,2.26)+.037*forward-.041*smooth(t,2.69,2.97)
+    roll=.007+.019*sin(2.48*t+.91)-.014*glance+.0034*sin(11.45*t)-.019*forward
+    eye=[.029*sin(3*t)-.048*glance-.014*forward,.048+.088*forward,
+         1.369+.007*sin(6.65*t)+.002*sin(11*t)+.001*sin(57*t)+.011*shock-.018*forward]
     right=np.array([cos(yaw),-sin(yaw),0])
     look=[sin(yaw)*cos(pitch),cos(yaw)*cos(pitch),sin(pitch)]
     up=np.cross(right,look)
     rt=right*cos(roll)+up*sin(roll)
-    return np.array([h*9//16,h,t-.46,*eye,*rt,*np.cross(rt,look),*look,h*.685,12,.00117],'f')
+    return np.array([h*9//16,h,t-.46,*eye,*rt,*np.cross(rt,look),*look,h*.663,12,.00117],'f')
 
 
 def blade(m):
@@ -72,17 +149,32 @@ class Motorway:
         self.offsets={}
         self.rotors={}
         for name,builder in (('track',highway.build),('blocks',city.build),('wiper',blade),
-                             ('inside',cabin.build),('saloon',sedan.build),('truck',truck.build),('taxi',taxi.build)):
+                             ('inside',cabin.build),('saloon',sedan.build),('truck',truck.build),('taxi',taxi.build),('van',van.build)):
             mesh=Mesh()
-            builder(mesh)
+            if name=='inside':
+                builder(mesh,moving=True)
+            else:
+                builder(mesh)
             if name=='track':
                 self.luminaires=list(lamps(mesh))
             self.offsets[name]=tuple(sum(len(arr[i]) for arr in models) for i in range(3))
+            if name=='blocks':
+                self.billboards=list(light_boxes(mesh))
+            if name in ('blocks','track'):
+                wrap_deck(mesh)
             models.append(mesh.pack())
             self.rotors[name]=list(mesh.rotors)
+            if name in ('saloon','taxi','van','truck') and len(mesh.rotors)!=2:
+                raise ValueError('The traffic accelerator requires two axles per vehicle')
             for axle,wheel in mesh.rotors.items():
                 self.offsets[name,axle]=tuple(sum(len(part[i]) for part in models) for i in range(3))
                 models.append(wheel.pack())
+        # Build only the pointer and LCD variants used by the shot.
+        for speed in sorted({kmh(i/24) for i in range(72)}):
+            mesh=Mesh()
+            cabin.gauge(mesh,speed)
+            self.offsets['gauge',speed]=tuple(sum(len(a[i]) for a in models) for i in range(3))
+            models.append(mesh.pack())
         self.triangles=sum(len(arr[1]) for arr in models)
         self.arrays=[Resident(np.concatenate(parts)) for parts in zip(*models)]
         import hashlib
@@ -92,55 +184,82 @@ class Motorway:
 
     def setup(self,frame):
         t=(frame-1)/24
-        y=25*t
+        distance,velocity=ego(t)
         objects=[]
-        lights=[l for l in self.luminaires if -27<l[1]-y<113]
-        def place(model,x,d,speed=0,paint=-1,yaw=0):
-            objects.append((*self.offsets[model],x,d,0,cos(yaw),sin(yaw),0,speed,0,paint))
-        place('inside',0,y,25)
-        place('track',0,0)
-        # Rigid motion is integrated across the exposure in the same world as the observer.
-        for index,(x,d,speed,model,paint) in enumerate([
-            (-.554+.248*sin(t*1.5),13.45,22.86,'saloon',0),
-            (-3.94,10.9,20.72,'truck',0),(3.08,20.10,26.52,'taxi',0),
-            (.1,32,24,'saloon',1),(-3.52,37,22,'saloon',2),
-            (3.31,53,26,'saloon',1),(-.21,62,25,'saloon',2),
-            (-3.30,74,24,'saloon',1),(3.40,96,24,'saloon',0)]):
-            rear=d+t*speed
-            braking=0
-            if not index:
-                lag=max(t-1.86,0.)
-                rear-=1.19*lag**2
-                speed-=2.38*lag
-                braking=min(1,lag*19)
-            # Slight steering corrections as the front car settles left of centre.
-            yaw=-.0164*cos(t*1.5) if not index else 0.
-            place(model,x,rear,speed,paint,yaw)
+        lights=[(*curve(l[0],l[1]-distance),*l[2:]) for l in self.luminaires
+                if -27<l[1]-distance<120]
+        lights.extend((*curve(l[0],l[1]-distance),*l[2:]) for l in self.billboards
+                      if -28<l[1]-distance<94 and l[2]<26)
+        def place(model,x,d,speed=0,paint=-1,yaw=0,pitch=0,lift=0,lateral=0):
+            objects.append((*self.offsets[model],x,d,lift,cos(yaw),sin(yaw),pitch,speed,lateral,paint))
+        place('inside',0,0,velocity)
+        place(('gauge',kmh(t)),0,0,velocity)
+        # Rotate the fixed world into the car's tangent frame about the
+        # common centre of curvature. The glass stays in vehicle coordinates.
+        theta=distance/RADIUS
+        tx,ty=curve(0,-distance)
+        place('track',tx,ty,yaw=theta)
+        # Independent lane offsets, steering corrections, wheel and body response.
+        for index,(center,start,v,model,paint,drift,freq,phase) in enumerate([
+            (-.46,14.42,22.71,'saloon',0,.269,1.21,-.64),
+            (-3.80,11.52,20.84,'truck',0,.084,1.11,1.36),
+            (3.21,18.76,27.24,'taxi',0,.141,1.17,2.19),
+            (-.14,36.1,21.14,'van',0,.12,.82,.40),
+            (-3.93,30.1,22.96,'saloon',2,.14,.73,2.3),
+            (3.36,49,25.77,'saloon',1,.21,1.34,-1.37),
+            (-.53,59,21.8,'saloon',2,.14,.85,1.14),
+            (-3.59,65,21.5,'van',0,.13,.95,-.25),
+            (3.22,81,24.75,'saloon',0,.157,1.15,.9),
+            (-.46,89,23.87,'truck',0,.097,1.08,-1.14)]):
+            # A turn on the outside lane covers more distance per degree.
+            lane=center+drift*sin(t*freq+phase)
+            cross=drift*freq*cos(t*freq+phase)
+            # A van upstream eases off first. The sedan reacts, then the viewer.
+            onset,decel={3:(1.15,2.51),0:(1.86,3.49)}.get(index,(4.,0.))
+            lag=t-onset
+            lost,slower=stop_distance(lag,decel,.187)
+            s=start+(v*t-lost)*RADIUS/(RADIUS-center)
+            x,y=curve(lane,s-distance)
+            turn=(s-distance)/RADIUS
+            speed=v-slower
+            vy=speed*cos(turn)-cross*sin(turn)
+            vx=speed*sin(turn)+cross*cos(turn)
+            yaw=-turn-2.27/RADIUS-cross/speed
+            braking=smooth(lag,0,.071)
+            pitch=-.00347*decel*smooth(lag,0,.239)
+            pitch+=.0024*joint(s+3.67)-.00182*joint(s+.89)
+            lift=.0041*joint(s+.89)-2.27*pitch
+            # The fractional part of the paint slot carries lamp intensity / 2.
+            place(model,x,y,vy,paint+.5*braking,yaw,pitch,lift,vx)
             for axle,radius in self.rotors[model]:
-                # Angular displacement during the shutter is integrated in the shader.
+                # Spin about the axle; the wheels remain in contact while the body pitches.
                 spin=-speed/radius
-                objects.append((*self.offsets[model,(axle,radius)],x-axle*sin(yaw),rear+axle*cos(yaw),radius,
-                                -(rear-d)/radius,spin,yaw,speed,0,-2))
-            if 0<rear-y<55:
-                dx,z=dict(truck=(.756,.756),taxi=(.717,1.128),saloon=(.635,.82))[model]
+                objects.append((*self.offsets[model,(axle,radius)],x-axle*sin(yaw),y+axle*cos(yaw),radius,
+                                -(v*t-lost)/radius,spin,yaw,vy,vx,-2))
+            if 0<y<55:
+                dx,z=dict(truck=(.756,.756),taxi=(.717,1.128),saloon=(.635,.82),van=(.694,1.056))[model]
                 for sign in (-1,1):
-                    lights.append((x+sign*dx,rear-.07,z,2.2+5.*braking,.034+.082*braking,.008,.22,0))
+                    lights.append((x+sign*dx*cos(yaw),y-.07+sign*dx*sin(yaw),z+lift,
+                                   2.2+5.*braking,.034+.082*braking,.008,.22,0))
         if self.wet:
             phase=(t-.46)%1.43
             q=phase/.63 if phase<.63 else max(0,(1.29-phase)/.66)
             a=.056+.755*(1-cos(np.pi*q))
             omega=.755*np.pi*sin(np.pi*q)/(.63 if phase<.63 else -.66)
             for pivot in (.55,-.08):
-                objects.append((*self.offsets['wiper'],pivot,y+1.116283,.734929,a,omega,0,25,0,-3))
-        place('blocks',0,0)
+                objects.append((*self.offsets['wiper'],pivot,1.116283,.734929,a,omega,0,velocity,0,-3))
+        place('blocks',tx,ty,yaw=theta)
         for sign in (-1,1):
-            lights.append((sign*.7,y+2.34,.68,29.,31.,34.,.18,2))
-        return np.asarray(objects,'f'),np.asarray(lights,'f'),y
+            lights.append((-.28+sign*.7,2.34,.68,29.,31.,34.,.18,2))
+        return np.asarray(objects,'f'),np.asarray(lights,'f'),distance
 
     def render(self,frame,h,spp=None,road=1.):
         cam=camera(frame,h)
         objects,lights,y=self.setup(frame)
-        p=np.r_[cam,np.array([len(objects),len(lights),y,0,.0116,min(1,max(0,((frame-1)/24-1.86)*19)),road],'f')]
+        velocity=ego((frame-1)/24)[1]
+        omega=(camera(frame+.02,h)[12:15]-camera(frame-.02,h)[12:15])*600
+        p=np.r_[cam,np.array([len(objects),len(lights),y,0,.0102,0,road,RADIUS,velocity,velocity/RADIUS+np.dot(omega,cam[6:9]),
+                                np.dot(omega,cam[9:12])],'f')]
         w=int(cam[0])
         samples=spp or {640:5,1280:10,1920:16}[h]
         result=self.kernel.accumulate(np.empty((h,w,4),'f'),*self.arrays,objects,

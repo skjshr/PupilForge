@@ -22,106 +22,13 @@ _STROKES = {
 }
 
 
-def build(m):
-    hide = m.mat((.026, .027, .029), .67, kind=5)
-    padded = m.mat((.014, .016, .019), .56, kind=5)
-    rim = m.mat((.021, .022, .024), .42, kind=5)
-    thread = m.mat((.085, .074, .065), .81)
-    graphite = m.mat((.021, .024, .028), .38, .23)
-    blackout = m.mat((.003, .004, .005), .87)
-    piano = m.mat((.011, .013, .016), .1, kind=4)
-    satin = m.mat((.23, .245, .261), .33, .77)
-    nickel = m.mat((.39, .403, .41), .18, .92)
-    led = m.mat((.36, .36, .36), .45, emit=(.27, .341, .385))
-    lcd = m.mat((.24, .26, .26), .47, emit=(.36, .417, .45))
-    dim = m.mat((.13, .14, .15), .55, emit=(.066, .095, .124))
-    warning = m.mat((.31, .021, .014), .4, emit=(.51, .033, .015))
-    hot = m.mat((.4, .04, .018), .23, emit=(1.1, .071, .02))
-    amber = m.mat((.36, .11, .04), .4, emit=(.58, .158, .04))
-    screen = m.mat((.008, .011, .014), .23, emit=(.0011, .0025, .0046))
+_CENTER = .014
 
-    def sweep(paths, mats):
-        """Join adjacent cross-sections. Keep hard edges at material changes."""
-        prev = None
-        for path in paths:
-            if prev:
-                for j, mat in enumerate(mats):
-                    m.quad(prev[j], path[j], path[j+1], prev[j+1], mat)
-            prev = path
 
-    # The long dash extends farther left toward the centre console.
-    def pad_section(i):
-        x = -.99 + i * .025
-        height = .003 * cos(x*12) - .024 * x*x
-        recess = max(0, min(1, (.245-abs(x-.014))/.040))
-        profile = ((.58, .7), (.6, .82), (.616, .862), (.63, .872),
-                   (.66, .883), (.76, .881), (.88, .844), (.982, .799),
-                   (1.057, .764), (1.108, .73), (1.142, .704))
-        return [(x, y, z+height-.109*recess*max(0,min(1,(.83-y)/.11)))
-                for y, z in profile]
-
-    sweep((pad_section(i) for i in range(61)), [hide]*10)
-    for sign in (-1, 1):
-        # Demister grille and a pair of small dashboard deflectors.
-        m.box((.307*sign, .968, .805), (.321, .026, .004), blackout)
-        for i in range(33):
-            m.box((sign*(.154+i*.0095), .968, .807), (.0027, .025, .002), graphite)
-
-    # Vented scuttle and an off-centre bonnet, looking from the right-hand seat.
-    coat=m.mat((.015,.022,.028),.115,.51,kind=3)
-    def shell(u,v):
-        x=-.39+u*.921
-        y=1.14+v*.973-.132*v*(abs(u)**3)
-        z=.74+.019*sin(v*pi)-.112*v-.134*v**5
-        z+=.051*abs(u)**3+.009*max(0,1-abs(abs(u)-.644)*23)
-        ridge=abs(u)-.644
-        crease=.207*(1 if ridge<0 else -1) if abs(ridge)<.043 else 0
-        normal=(-.16*u*abs(u)-(crease if u>0 else -crease),-.061*cos(v*pi)+.114+.688*v**4,1.)
-        return (x,y,z),normal
-    for i in range(64):
-        for j in range(12):
-            pts,ns=zip(*(shell((i+di)/32-1,(j+dj)/12) for di,dj in [(0,0),(1,0),(1,1),(0,1)]))
-            m.quad(*pts,coat,ns)
-    m.box((-.33,1.114,.736),(1.53,.088,.029),blackout)
-    for y in (1.09,1.103,1.124):
-        m.tube((-1.08,y,.755),(.50,y,.755),.004,rim,6)
-
-    offset = .014
-
-    def hood(x, depth):
-        # Asymmetric brow, wrapped lip and the narrowing return at the windscreen.
-        u = x/(1.01 if x < 0 else .99)
-        drop = .158*u**4 + .012*u*u
-        t = depth
-        y = .598 + .047*u*u + .363*t
-        z = 1.031 - drop*(1-.57*t) - .093*t - .152*t*t
-        return offset+x*(.229+.024*t), y, z
-
-    def hood_section(x):
-        a, b, c = hood(x, 0)
-        lip = [(a, b+.088, c-.032), (a, b+.021, c-.038),
-               (a, b+.01, c-.038), (a, b-.001, c-.034),
-               (a, b-.001, c-.0315), (a, b-.002, c-.026),
-               (a, b-.005, c-.02), (a, b-.005, c-.013),
-               (a, b-.0035, c-.007), (a, b-.001, c-.003)]
-        return lip + [hood(x, j/12) for j in range(13)]
-
-    sweep((hood_section(i/36) for i in range(-36, 37)),
-          [blackout, graphite, piano, satin, piano, padded, padded, padded,
-           padded, padded]+[padded]*12)
-
-    # Parallel rows of recessed stitches follow the curved face of the hood.
-    for row in (.009, .013):
-        for i in range(-51, 52):
-            x = i*.0189
-            a, b, c = hood(x, 0)
-            d, e, f = hood(x+.0122, 0)
-            m.quad((a,b-.0053,c-row),(d,e-.0053,f-row),
-                   (d,e-.0053,f-row-.00058),(a,b-.0053,c-row-.00058),thread)
-
+def _cluster(m):
     # Instrument panel local axes. The dial normals face up and aft.
     def panel(x, y, h):
-        return x+offset, .662+.42*y-.9075*h, .879+.9075*y+.42*h
+        return x+_CENTER, .662+.42*y-.9075*h, .879+.9075*y+.42*h
 
     def rectangle(x, y, w, h, z, mat):
         m.quad(panel(x-w/2,y-h/2,z),panel(x+w/2,y-h/2,z),
@@ -149,6 +56,137 @@ def build(m):
                     strip(last,p,z,thick,mat)
                 last=p
             x+=spacing
+    return panel, rectangle, strip, label
+
+
+def gauge(m, kmh):
+    """Only the speed display and moving pointers. Keep the same gear under braking."""
+    _, _, strip, label = _cluster(m)
+    lcd = m.mat((.24, .26, .26), .47, emit=(.36, .417, .45))
+    warning = m.mat((.31, .021, .014), .4, emit=(.51, .033, .015))
+    hot = m.mat((.4, .04, .018), .23, emit=(1.1, .071, .02))
+    speed = min(180, max(0, round(kmh)))
+    label(str(speed), -.001, .029, .021, .0024, .0008, lcd)
+    for x, fraction in ((-.114, 2.27/8*speed/90), (.114, speed/180)):
+        a = radians(219-258*fraction)
+        def tip(r):
+            return x+r*cos(a), r*sin(a)
+        strip(tip(-.019), tip(.063), .004, .006, warning, .00145)
+        strip(tip(.008), tip(.064), .0044, .0028, hot, .00074)
+
+
+def build(m, moving=False):
+    hide = m.mat((.026, .027, .029), .67, kind=5)
+    padded = m.mat((.014, .016, .019), .56, kind=5)
+    rim = m.mat((.021, .022, .024), .42, kind=5)
+    thread = m.mat((.085, .074, .065), .81)
+    graphite = m.mat((.021, .024, .028), .38, .23)
+    blackout = m.mat((.003, .004, .005), .87)
+    piano = m.mat((.011, .013, .016), .1, kind=4)
+    satin = m.mat((.23, .245, .261), .33, .77)
+    nickel = m.mat((.39, .403, .41), .18, .92)
+    led = m.mat((.36, .36, .36), .45, emit=(.27, .341, .385))
+    dim = m.mat((.13, .14, .15), .55, emit=(.066, .095, .124))
+    warning = m.mat((.31, .021, .014), .4, emit=(.51, .033, .015))
+    amber = m.mat((.36, .11, .04), .4, emit=(.58, .158, .04))
+    screen = m.mat((.008, .011, .014), .23, emit=(.0011, .0025, .0046))
+
+    def sweep(paths, mats):
+        """Join adjacent cross-sections. Keep hard edges at material changes."""
+        prev = None
+        for path in paths:
+            if prev:
+                for j, mat in enumerate(mats):
+                    m.quad(prev[j], path[j], path[j+1], prev[j+1], mat)
+            prev = path
+
+    # Return the upper pad to the glass with a rolled edge. The demister is
+    # recessed in this surface, following the plan curvature of the cowl.
+    def pad(x,y,z):
+        back = max(0.,1-((x+.265)/.85)**2)
+        forward = max(0.,min(1.,(y-.70)/.2))
+        recess = max(0.,min(1.,(.247-abs(x-.014))/.043))
+        shoulder = max(0.,1-((x-.075)/.328)**2)**2
+        base = .005*cos(x*9) - .025*(x+.35)**2
+        crest=max(0.,1-((y-.909)/.127)**2)**2
+        return (x,y+(.033*back-.030)*forward+.023*crest,
+                z+base-.116*recess*max(0.,min(1.,(.853-y)/.115))+.009*shoulder*forward+.019*crest)
+
+    profile = ((.58,.7),(.6,.82),(.616,.862),(.63,.872),
+               (.66,.883),(.76,.895),(.834,.901),(.871,.898),
+               (.890,.895),(.899,.891),(.902,.886),(.903,.874),
+               (.938,.853),(.944,.864),(.948,.866),(.956,.860),
+               (.967,.843),(.994,.807),(1.057,.754),(1.108,.719))
+    sweep(([pad(i*.0125,y,z) for y,z in profile] for i in range(-90,49)),
+          [hide]*10+[graphite,blackout,blackout,graphite]+[hide]*5)
+    for i in range(-83,43):
+        x=i*.0125
+        m.quad(pad(x,.903,.883),pad(x+.003,.903,.883),
+               pad(x+.003,.942,.861),pad(x,.942,.861),graphite)
+        m.tube(pad(x,.895,.894),pad(x+.0125,.895,.894),.0017,padded,5)
+
+    # Vented scuttle and an off-centre bonnet, looking from the right-hand seat.
+    coat=m.mat((.015,.022,.028),.115,.51,kind=3)
+    def shell(u,v):
+        x=-.39+u*.921
+        y=1.189+v*.893-.178*v*abs(u)**2.6-.018*u*u
+        z=.735+.013*sin(v*pi)-.152*v-.138*v**5-.023*u*u
+        ridge=(abs(u)-(.629+.072*v))/.074
+        z+=.0058*max(0,1-ridge*ridge)**2+.019*abs(u)**7
+        return x,y,z
+    def bonnet(u,v):
+        x0,y0,z0=shell(u-.0001,v)
+        x1,y1,z1=shell(u+.0001,v)
+        _,y2,z2=shell(u,v-.0001)
+        _,y3,z3=shell(u,v+.0001)
+        row=(z3-z2)/(y3-y2)
+        side=(z1-z0-row*(y1-y0))/(x1-x0)
+        scale=1/sqrt(1+side*side+row*row)
+        return shell(u,v),(-side*scale,-row*scale,scale)
+    for i in range(96):
+        for j in range(16):
+            pts,ns=zip(*(bonnet((i+di)/48-1,(j+dj)/16) for di,dj in [(0,0),(1,0),(1,1),(0,1)]))
+            m.quad(*pts,coat,ns)
+    m.box((-.33,1.135,.681),(1.766,.157,.039),blackout)
+    m.box((-.28,1.186,.682),(1.741,.043,.078),blackout)
+    m.box((-.30,1.075,.662),(1.75,.159,.104),blackout)
+    for y in (1.073,1.094,1.116):
+        m.tube((-1.12,y,.708),(.54,y,.708),.003,rim,6)
+
+    offset = _CENTER
+
+    def hood(x, depth):
+        # Asymmetric brow, wrapped lip and the narrowing return at the windscreen.
+        u = x/(1.01 if x < 0 else .99)
+        drop = .152*u**4 + .029*u*u
+        t = depth
+        y = .598 + .047*u*u + .363*t
+        z = 1.047 - drop*(1-.57*t) - .079*t - .124*t*t
+        return offset+x*(.229+.024*t), y, z
+
+    def hood_section(x):
+        a, b, c = hood(x, 0)
+        lip = [(a, b+.088, c-.032), (a, b+.021, c-.038),
+               (a, b+.01, c-.038), (a, b-.001, c-.034),
+               (a, b-.001, c-.0315), (a, b-.002, c-.026),
+               (a, b-.005, c-.02), (a, b-.005, c-.013),
+               (a, b-.0035, c-.007), (a, b-.001, c-.003)]
+        return lip + [hood(x, j/12) for j in range(13)]
+
+    sweep((hood_section(i/36) for i in range(-36, 37)),
+          [blackout, graphite, piano, satin, piano, padded, padded, padded,
+           padded, padded]+[padded]*12)
+
+    # Parallel rows of recessed stitches follow the curved face of the hood.
+    for row in (.009, .013):
+        for i in range(-51, 52):
+            x = i*.0189
+            a, b, c = hood(x, 0)
+            d, e, f = hood(x+.0122, 0)
+            m.quad((a,b-.0053,c-row),(d,e-.0053,f-row),
+                   (d,e-.0053,f-row-.00058),(a,b-.0053,c-row-.00058),thread)
+
+    panel, rectangle, strip, label = _cluster(m)
 
     def surround(i):
         u=i/32
@@ -160,7 +198,8 @@ def build(m):
     sweep((surround(i) for i in range(-32,33)), [blackout, graphite, graphite, piano])
     rectangle(0,.005,.061,.108,.0001,piano)
     rectangle(0,.005,.056,.104,.0004,screen)
-    label("90",-.001,.029,.021,.0024,.0008,lcd)
+    if not moving:
+        gauge(m, 90)
     label("km/h",.013,.009,.0047,.00064,.0008,dim)
     label("D",-.017,.008,.007,.0009,.0008,led)
     rectangle(0,-.001,.048,.00072,.0008,dim)
@@ -202,9 +241,6 @@ def build(m):
             label("1000",x,-.022,.004,.0006,.0019,dim)
         else:
             label("km/h",x,-.022,.004,.0006,.0019,dim)
-        angle=219-258*(2.27/8 if rpm else .5)
-        strip(radial(-.019,angle),radial(.063,angle),.004,.006,warning,.00145)
-        strip(radial(.008,angle),radial(.064,angle),.0044,.0028,hot,.00074)
         m.tube(panel(x,0,.001),panel(x,0,.009),.011,graphite,24)
         m.tube(panel(x,0,.009),panel(x,0,.010),.009,piano,24)
         m.tube(panel(x,0,.010),panel(x,0,.011),.0041,satin,20)

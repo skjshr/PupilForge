@@ -20,7 +20,8 @@ from pupilforge.tasks import action, available
 class RenderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.e=Engine("cpu")
+        from pupilforge.engine import HERE
+        cls.e=Engine("cpu",HERE/"ljubljana.mp4")
 
     def test_proof_and_replay(self):
         engine=self.e
@@ -92,7 +93,10 @@ class RenderTests(unittest.TestCase):
                 self.assertTrue((root/take["file"]).is_file())
 
     def test_procedural(self):
-        engine=Engine("cpu","procedural")
+        with patch("pupilforge.scene.plate",side_effect=AssertionError("Unexpected footage")):
+            engine=Engine("cpu")
+        self.assertEqual(engine.scene,"night-drive")
+        self.assertEqual(Session("hip",None,None).config[3],"clear")
         self.assertNotEqual(engine.revision,self.e.revision)
         self.assertGreater(engine.render(12,{}).std(),10)
 

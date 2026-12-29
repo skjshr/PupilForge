@@ -44,6 +44,38 @@ def available(writable,max_frame=24):
     return tools
 
 
+def _stream_frames(engine, stream, values, frames, height):
+    def write(image):
+        stream.write(memoryview(image) if image.flags.c_contiguous else image.tobytes())
+
+    if engine.backend!="hip" or frames==1 or engine.world is None or height==640:
+        for n in range(1,frames+1):
+            write(engine.render(n,values,height))
+        return
+
+    from concurrent.futures import ThreadPoolExecutor
+    from . import sensor
+
+    wet=engine.world.wet
+
+    def finish(n,raw):
+        rgb,lights=raw if wet else sensor.atmos(*raw,wet=False)
+        write(sensor.develop(rgb,lights,n,values))
+
+    # Motorway.render returns independent host arrays. Only the calling thread
+    # touches HIP. Join the previous frame before submitting the next one so
+    # at most one CPU frame overlaps the trace and all writes stay ordered.
+    with ThreadPoolExecutor(max_workers=1,thread_name_prefix="sensor") as pool:
+        previous=None
+        for n in range(1,frames+1):
+            raw=(engine.hip_linear(n,height,values) if wet
+                 else engine.world.render(n,height,road=values["road"]))
+            if previous is not None:
+                previous.result()
+            previous=pool.submit(finish,n,raw)
+        previous.result()
+
+
 def encode(engine, directory, values, frames=None, height=640):
     from .engine import controls
     if frames is None:
@@ -72,9 +104,7 @@ def encode(engine, directory, values, frames=None, height=640):
         pending=Path(workspace)/"render.partial.mp4"
         cmd+=["-f","mp4",str(pending)]
         with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL) as process:
-            for n in range(1,frames+1):
-                image=engine.render(n,values,height)
-                process.stdin.write(memoryview(image) if image.flags.c_contiguous else image.tobytes())
+            _stream_frames(engine,process.stdin,values,frames,height)
             process.stdin.close()
             if process.wait():
                 raise RuntimeError("Encoding failed. Check libx264 support.")

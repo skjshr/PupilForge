@@ -8,7 +8,7 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from . import optics, scene, rain, sensor
+from . import optics, scene, rain, sensor, scene_mode
 
 HERE=Path(__file__).parent
 DEFAULTS=dict(road=1.,film=1.,sparkle=1.,reflection=1.,ev=0.,density=1.)
@@ -49,6 +49,7 @@ class Engine:
         self.reason=''
         if backend not in ('auto','cpu','hip','native'):
             raise ValueError('Unknown backend')
+        plate,city=scene_mode(backend,plate,city)
         if backend=='native' and city!='clear':
             raise ValueError('Use --backend native with --city clear')
         if backend not in ('cpu','native'):
@@ -61,7 +62,9 @@ class Engine:
                     raise RuntimeError(f'HIP unavailable: {exc}') from exc
                 self.reason='HIP unavailable. Using CPU. Use --backend hip for diagnostics.'
         self.backend='hip' if self.kernel else backend if backend=='native' else 'cpu'
-        self.scene="night-drive" if plate=="procedural" else "plate" if plate else "ljubljana"
+        self.scene="night-drive" if plate=="procedural" else "plate"
+        if plate and plate!="procedural" and Path(plate).resolve()==(HERE/"ljubljana.mp4").resolve():
+            self.scene="ljubljana"
         self.world=None
         if city is not None:
             if plate or city not in ('wet','clear') or (not self.kernel and backend!='native'):
@@ -70,9 +73,9 @@ class Engine:
             self.world=Motorway(native=backend=='native')
             self.world.wet=city=='wet'
             self.scene='city-'+city
-        self.source=None if self.world or plate=="procedural" else scene.plate(plate or HERE/"ljubljana.mp4")
+        self.source=None if self.world or plate=="procedural" else scene.plate(plate)
         self.max_frame=72 if self.world else 24
-        self.grid=rain.cells()
+        self.grid=rain.cells(city=self.world is not None)
         if self.world:
             beads=self.grid[1]
             beads[:,2:4]*=.74
@@ -176,24 +179,28 @@ class Engine:
             return optics.cpu_basis(*self.inputs_for(n),self.grid[1],road)
         return cached(self.bases,(n,road),3,make)
 
+    def hip_linear(self,n,h,v):
+        args=self.hip_args(n,h,v)
+        linear=self.kernel.run(np.empty((h,h*9//16,3),'f'),*args)
+        if not np.isfinite(linear).all():
+            raise ValueError('Nonfinite radiance')
+        return linear,args[-1]
+
     def render(self,n,values,h=640):
         v=controls(values)
         if self.scene=='city-clear':
             rgb,z,lights,cam=self.inputs_for(n,h,v['road'])
             return sensor.develop(rgb,lights,n,v)
         if self.kernel:
-            args=self.hip_args(n,h,v)
-            linear=self.kernel.run(np.empty((h,h*9//16,3),'f'),*args)
-            if not np.isfinite(linear).all():
-                raise ValueError('Nonfinite radiance')
+            linear,lights=self.hip_linear(n,h,v)
             if self.world:
-                return sensor.develop(linear,args[-1],n,v)
+                return sensor.develop(linear,lights,n,v)
             if h==640:
                 return np.clip(linear*255+.5,0,255).astype('uint8')
             y,x=np.ogrid[:h,:linear.shape[1]]
             radius=((x-linear.shape[1]*.5)**2+(y-h*.5)**2)*4/(linear.shape[1]**2+h**2)
             vig=(1-.123*radius).astype('f')
-            out=optics.display(linear,*args[-1][1:],vig[:,:,None],v['ev'],v['density'])
+            out=optics.display(linear,*lights[1:],vig[:,:,None],v['ev'],v['density'])
             return cv.remap(out,(x-.035*radius*(x-linear.shape[1]*.5)).astype('f'),
                             (y-.035*radius*(y-h*.5)).astype('f'),cv.INTER_LINEAR)
         b=self.basis(n,v['road']) if h==640 else optics.cpu_basis(

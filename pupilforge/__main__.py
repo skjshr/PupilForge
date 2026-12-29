@@ -13,7 +13,8 @@ def parser():
     cli.add_argument("--version",action="version",version=f"%(prog)s {__version__}")
     cli.add_argument("--backend",choices=["cpu","auto","hip","native"],default="auto")
     modes=cli.add_mutually_exclusive_group()
-    modes.add_argument("--city",choices=["clear","wet"],help="Trace a full 3D expressway on HIP")
+    modes.add_argument("--city",choices=["clear","wet"],help="Trace the 3D expressway on HIP or native CPU (clear)")
+    modes.add_argument("--dashcam",action="store_true",help="Use the bundled Ljubljana footage")
     modes.add_argument("--plate",help="Trusted local JPEG, PNG or 24 fps MP4")
     modes.add_argument("--procedural",action="store_true",help="Use the synthetic test track")
     cmds=cli.add_subparsers(dest="command",required=True)
@@ -75,6 +76,8 @@ def run(args):
     from .tasks import action
     backend=args.pop("backend")
     plate=args.pop("plate")
+    if args.pop("dashcam"):
+        plate=Path(__file__).parent/"ljubljana.mp4"
     if args.pop("procedural"):
         plate="procedural"
     city=args.pop('city')

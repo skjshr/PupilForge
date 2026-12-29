@@ -118,7 +118,7 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
     V result=src;
     V df={},ds={},dr={};
     bool bake=p[22]==2;
-    if(v>.001f && v<1.14f && fabsf(u)<.912f-.0995f*v && z>d-.006f){
+    if(v>.001f && v<(p[18]<0?1.248f:1.14f) && fabsf(u)<.912f-.0995f*v && z>d-.006f){
         float R=fresnel(c,1.516f);
         V ref=ray-N*(2*c);
         V dash=hit+ref*((.835f-hit.z)/fminf(-.01f,ref.z));
@@ -171,7 +171,7 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
             V normal=N;
             for(int row=-256;row<=256;row+=256){
                 int k=cell+row;
-                if(k<1||k>=256*144-2)continue;
+                if(k<1||k>=256*160-2)continue;
                 for(int bi=(int)spans[k-1];bi<(int)spans[k+2];++bi){
                     const float* b=beads+8*bi;
                     float dx=U-b[0],dy=H-b[1];

@@ -29,17 +29,22 @@ struct Stage {
     const float *nodes,*faces,*materials,*objects,*atlas,*lights,*cam;
     float time;
     D V origin(const float *obj)const{
-        return load(obj+3)+V{0,obj[9]*time,0};
+        return load(obj+3)+V{obj[10]*time,obj[9]*time,0};
     }
-    D Hit intersect(V org,V dir,float far,bool any=false)const{
+    D float lateral(V p)const{
+        // Signed distance to a circular road, stable near the centre line.
+        float R=cam[25];
+        return (p.x*(2*R-p.x)-p.y*p.y)/(R+sqrtf(sq(R-p.x)+sq(p.y)));
+    }
+    D Hit intersect(V org,V dir,float far,bool any=false,bool interior=false)const{
         Hit h={far,0,0,-1,-1};
         if(dir.z<-.00001f && org.z>0){
             float d=-org.z/dir.z;
-            if(d<h.t && fabsf(org.x+d*dir.x)<5.72f){
+            if(d<h.t && fabsf(lateral(org+dir*d))<5.72f){
                 h.t=d;h.tri=-2;
             }
         }
-        for(int j=0;j<(int)cam[18];++j){
+        for(int j=0;j<(interior?2:(int)cam[18]);++j){
             const float *obj=objects+12*j;
             V o=org-origin(obj),r=dir;
             if(obj[11]==-3){
@@ -54,6 +59,14 @@ struct Stage {
                 r=rollX(turn(r,cosf(obj[8]),-sinf(obj[8])),angle);
             }else{
                 o=turn(o,obj[6],-obj[7]); r=turn(r,obj[6],-obj[7]);
+                if(obj[11]>=0){
+                    // Every vehicle is followed by two axles. Discard the whole
+                    // group if the line misses its conservative bounding sphere.
+                    V v=o-V{0,3.f,1.42f};
+                    float d=dot(v,r);
+                    if(d>4.4f||d<-h.t-4.4f||dot(v,v)-d*d>19.36f){j+=2;continue;}
+                    o=rollX(o,-obj[8]);r=rollX(r,-obj[8]);
+                }
             }
             V rev=invvec(r);
             const float *tree=nodes+8*(int)obj[0];
@@ -102,30 +115,33 @@ struct Stage {
         return h;
     }
     D V sky(V dir)const{
-        float band=expf(-fabsf(dir.z)*3);
-        return V{.0218f,.0212f,.0181f}+V{.029f,.026f,.019f}*band+V{.0028f,.0020f,.0016f}*noise(dir.x*6,dir.z*8);
+        float band=expf(-fabsf(dir.z)*3.5f);
+        float u=dir.x+cam[20]/cam[25],v=dir.z;
+        float bank=noise(u*3,v*4)+.48f*noise(u*7,v*10)+.21f*noise(u*19,v*23);
+        float lamp=expf(-sq((u+.06f)*2.46f)-sq((v-.27f)*4.6f));
+        return V{.018f,.021f,.026f}+V{.067f,.046f,.029f}*(band+.39f*lamp)*(.98f+.37f*bank);
     }
     D Surface surface(const Hit &hit,V p,V r)const{
         const float *f=faces+24*hit.tri,*obj=objects+12*hit.inst;
         const float *m=materials+9*((int)obj[2]+(int)f[18]);
         V n=load(f+9)*(1-hit.u-hit.v)+load(f+12)*hit.u+load(f+15)*hit.v;
         if(dot(n,n)<1.e-6f)n=cross3(load(f+3),load(f+6));
-        n=unit(obj[11]==-3?bladeAxes(n,obj[6]+obj[7]*time,true):obj[11]==-2?turn(rollX(n,obj[6]+obj[7]*time),cosf(obj[8]),sinf(obj[8])):turn(n,obj[6],obj[7]));
+        n=unit(obj[11]==-3?bladeAxes(n,obj[6]+obj[7]*time,true):obj[11]==-2?turn(rollX(n,obj[6]+obj[7]*time),cosf(obj[8]),sinf(obj[8])):turn(obj[11]>=0?rollX(n,obj[8]):n,obj[6],obj[7]));
         if(dot(n,r)>0)n=n*(-1);
         V c=load(m),e=load(m+4);
         float rough=m[3],metal=m[7];
         int k=m[8];
         if(k==3&&obj[11]>0){
-            if(obj[11]==1)c=V{.53f,.52f,.45f};
-            if(obj[11]==2)c=V{.033f,.039f,.042f};
+            if((int)obj[11]==1)c=V{.53f,.52f,.45f};
+            if((int)obj[11]==2)c=V{.033f,.039f,.042f};
         }
         if(k==4&&obj[11]>=0){
-            V local=p-origin(obj);
+            V local=turn(p-origin(obj),obj[6],-obj[7]);
             // Automotive glazing has a shallow compound curvature.
             n=unit(n+V{local.x*.13f,0,.095f*local.x*local.x});
         }
         if(k==3){
-            V local=p-origin(obj);
+            V local=turn(p-origin(obj),obj[6],-obj[7]);
             float grain=noise(local.x*266,local.y*63+local.z*209);
             float height=local.z;
             float dirt=expf(-height*3.9f)*sat(.62f+.26f*noise(local.x*16,local.z*4)+grain*.22f);
@@ -138,19 +154,19 @@ struct Stage {
             n=unit(n+V{bend+grain*.003f,.002f*wash,grain*.004f+edge*.044f});
         }
         if(k==7 || k==8){
-            float brake=hit.inst==2?cam[23]:0;
+            float brake=2.f*(obj[11]-(int)obj[11]);
             e=e*(k==7?(.78f+2.64f*brake):(.001f+brake));
         }
         if(k==5||k==6){
-            V local=p-origin(obj);
+            V local=turn(p-origin(obj),obj[6],-obj[7]);
             float u=local.x+local.y*.74f,v=local.z+local.y*.29f;
             if(k==5){
                 float s=noise(u*750,v*750);
                 c=c*(.94f+.24f*s);
                 n=unit(n+V{s,noise(u*550+21,v*500),0}*.047f);
             }else{
-                float drip=noise(p.y*22,p.z*1.8f),aggregate=noise(p.y*260,p.z*180);
-                float patch=noise(p.y*1.4f,p.z*.92f);
+                float drip=noise(local.y*22,p.z*1.8f),aggregate=noise(local.y*260,p.z*180);
+                float patch=noise(local.y*1.4f,p.z*.92f);
                 c=c*(.87f+.24f*patch+.14f*aggregate+.12f*drip)*(.51f+.49f*sat(p.z*3));
                 n=unit(n+V{0,aggregate,drip}*.044f);
             }
@@ -160,7 +176,8 @@ struct Stage {
             float v=f[19]==1?hit.v:hit.u+hit.v;
             if(k>=20&&k<=33){
                 float a=atlas[(k-20)*512*512+(int)(sat(v)*511)*512+(int)(sat(u)*511)];
-                float boxLight=.96f+.04f*cosf(u*25)+.02f*noise(v*3,u*18);
+                float edge=fminf(fminf(u,1-u),fminf(v,1-v));
+                float boxLight=(.84f+.31f*fract2(k*33,1)+.088f*cosf(u*25)+.047f*noise(v*3,u*18))*(.63f+.37f*sat(edge*27));
                 e=blend(c,e,a)*(boxLight*(k>=32?.56f:1.f));
                 c=splat(.06f);rough=.3f;
             }
@@ -179,7 +196,7 @@ struct Stage {
                 if(inner){
                     // Trace a room behind the glazing. The panel basis is common
                     // to both triangles, so parallax is continuous across the seam.
-                    V axis=unit(f[19]==1?load(f+3):load(f+3)-load(f+6));
+                    V axis=turn(unit(f[19]==1?load(f+3):load(f+3)-load(f+6)),obj[6],obj[7]);
                     float cosRay=fmaxf(.077f,-dot(r,n));
                     float ux=dot(r,axis)/cosRay,vy=-r.z/cosRay;
                     float width=k==13?3.10f:6.2f;
@@ -190,16 +207,18 @@ struct Stage {
                     float dep=fminf(4.15f,fminf(side,horiz));
                     float xx=u0+dep*ux,yy=v0+dep*vy;
                     float furniture=0;
-                    float level=.13f+.6f*room+.24f*floor;
+                    float use=fract2(i/4+seed*2,j+71);
+                    float level=(.10f+.51f*room+.37f*floor)*(.62f+.705f*use);
                     if(dep==horiz){
                         level*=vy<0?1.12f:.18f;
-                        if(vy<0&&fabsf(wrap(xx/1.55f)-.48f)<.31f&&fabsf(wrap(dep*.66f)-.31f)<.064f)level+=4.9f;
+                        if(vy<0&&fabsf(wrap(xx/1.55f)-.48f)<.31f&&fabsf(wrap(dep*.66f)-.31f)<.064f)level+=use>.12f?1.62f+3.8f*group:0.f;
                     }else{
                         level*=.19f+.55f*sat(1-yy/ht);
                         if(dep==side&&wrap(dep*1.3f)<.045f)level*=.20f;
                     }
                     float tx=u0+.46f*ux,ty=v0+.46f*vy;
-                    if(ty>ht-.43f&&wrap(tx*1.6f)<.74f)furniture=.87f;
+                    if(use>.37f&&ty>ht-.43f&&wrap(tx*(1.16f+.43f*use))<.74f)furniture=.87f;
+                    if(use<.25f&&ty>ht*.47f&&wrap(tx*.91f+use)<.46f)furniture=.93f;
                     if(fabsf(ty-ht*.61f)<.17f&&fabsf(wrap(tx*.81f)-.56f)<.18f&&room>.46f)furniture=.82f;
                     level*=1-furniture;
                     if(room<.28f||k==13){
@@ -208,7 +227,7 @@ struct Stage {
                     }
                     if(room<.13f&&y<.48f+.22f*floor)level*=.27f+.076f*cosf(y*78);
                     V illuminant=blend(V{1.38f,.837f,.424f},V{.68f,.94f,1.17f},group);
-                    if(!on)level=(room>.90f?.035f:.0008f);
+                    if(!on||use<.122f)level=(room>.87f?.049f:.0005f);
                     e=e*illuminant*level;
                     c=c*.23f;
                     rough=.067f;
@@ -225,8 +244,8 @@ struct Stage {
     D V shadeSimple(const Surface &s,V p,V ray,float occ)const{
         V skyTint=blend(V{.019f,.021f,.026f},V{.082f,.096f,.122f},sat(.45f+.55f*s.n.z));
         V light=skyTint, spec={};
-        bool cabin=s.k==5||p.y-cam[20]<1.2f;
-        if(p.z<11&&fabsf(p.x)<13){
+        bool cabin=s.k==5||(p.y<1.2f&&fabsf(p.x)<1.5f);
+        if(p.z<21&&fabsf(lateral(p))<22){
             for(int i=0;i<(int)cam[19];i++){
                 const float *l=lights+8*i;
                 V delta=load(l)-p;
@@ -236,6 +255,7 @@ struct Stage {
                 float angle=sat(dot(dir,s.n));
                 if(angle<=0)continue;
                 float beam=l[7]==1?sat(dir.z*1.25f):l[7]==2?sat((-dir.y-.83f)*5.95f)*sat((dir.z+.014f)*19+.28f):sat(dir.y*1.8f);
+                if(l[7]==3)beam=.24f+.76f*sat(fabsf(dir.x)+.48f*dir.y);
                 if(l[7]==0)beam*=.025f+.975f*sat((d2-1.5f)/3.5f);
                 if(l[7]==2&&d2<115.f&&beam>.04f){
                     Hit caster=intersect(p+s.n*.0012f,dir,sqrtf(d2)-.15f,true);
@@ -255,12 +275,12 @@ struct Stage {
             }
         }
         // The high kick-up of the low beams cuts off at the shoulder.
-        if(p.z<1.17f && fabsf(p.x)>1.9f && fabsf(p.x)<4.89f){
+        if(p.z<1.17f && fabsf(lateral(p))>1.9f && fabsf(lateral(p))<4.89f){
             float factor=.48f+.52f*sat(p.z*.92f);
             light=light*factor;spec=spec*factor;
         }
         if(cabin){
-            light=light*.15f+V{.007f,.011f,.02f};
+            light=light*.32f+V{.024f,.027f,.036f};
             spec=spec*.06f;
         }
         return s.e+(s.c*light*(1-.74f*s.metal)+spec*(.4f+s.metal))*occ;
@@ -278,7 +298,7 @@ struct Stage {
         return blend(skyColor,distant,expf(-.006f*b.t));
     }
     D V asphalt(V p,V ray,float distance,float rx,float ry)const{
-        float x=p.x,y=p.y;
+        float x=lateral(p),y=cam[20]+cam[25]*atan2f(p.y,cam[25]-p.x);
         // Milled aggregate, longitudinal compaction and repairs are anchored in metres.
         float gravel=noise(x*133,y*127)+.58f*noise(x*318,y*216);
         float tar=noise(x*13.2f,y*3.3f)+.51f*noise(x*44.f,y*25.f);
@@ -289,7 +309,8 @@ struct Stage {
         float tracks=paths*(.67f+.22f*noise(x*48,y*.56f))+.21f*expf(-sq(track*14));
         float rut=noise(28*x+.35f*coarse,.58f*y);
         float resurfaced=sat(20.f*(.58f-fabsf(x-1.04f-.011f*coarse)))*sat(4*(.38f+noise(1,.088f*y)));
-        float head=.39f-.46f*tracks+.37f*coarse+.09f*tar+.102f*rut+.19f*resurfaced;
+        float apron=noise(2.93f*x,.31f*y);
+        float head=.461f-.39f*tracks+.44f*coarse+.082f*tar+.111f*rut+.19f*resurfaced+.115f*apron;
         float puddle=sat(4.6f*(head-.44f));
         float wet=sat(head+.12f);
         float broken=wrap((y+2.1f)/10)<.385f?1.f:0.f;
@@ -299,7 +320,8 @@ struct Stage {
         float seam=sat(1-fabsf(x-1.51f-.04f*coarse)*72);
         float crack=sat(1-fabsf(x+1.23f+.11f*noise(y*4,x*.3f)+.17f*coarse)*103);
         float j=fabsf(wrap(y/22)-.64f);
-        float joint=j<.0009f?.115f:j<.0029f?.45f:j<.0045f?.82f:1.f;
+        float bevel=.00081f+.00025f*noise(8*x,y*.7f);
+        float joint=j<bevel?.27f:j<.00191f?.54f:j<.0031f?1.19f:1.f;
         float rough=(.0023f+(.0135f+.014f*(1-wet))*(1-.91f*puddle)+white*.013f)*cam[24];
         float a=noise(x*21,y*6)+gravel*.48f,b=noise(x*30,y*14)+.47f*gravel;
         float ripple=noise(x*5.5f,y*8.4f)*.0042f;
@@ -314,7 +336,7 @@ struct Stage {
         for(int j=0;j<(int)cam[18];j++){
             const float *obj=objects+j*12;
             if(obj[11]<0)continue;
-            V offset=p-origin(obj);
+            V offset=turn(p-origin(obj),obj[6],-obj[7]);
             float ax=fmaxf(fabsf(offset.x)-.76f,0.f);
             float ay=fmaxf(fabsf(offset.y-2.3f)-1.87f,0.f);
             occlusion*=1-.72f*expf(-ax*ax*9-ay*ay*4.6f);
@@ -335,7 +357,7 @@ struct Stage {
             V flux=load(l+3)*(beam/(d2+sq(l[6])));
             if(l[7]==0)flux=flux*sat(delta.y*1.24f)*sat(.105f+d2*.13f);
             lambert=lambert+flux*L.z;
-            if(l[7]==2||delta.y<=0)continue;
+            if(l[7]>=2||delta.y<=0)continue;
             // Anisotropic specular lobe around the half vector. The inverse
             // distance angular size of the emitter widens the reflection nearby.
             V halfVector=unit(L-ray);
@@ -348,19 +370,19 @@ struct Stage {
             float spec= lobe*fres/(.00008f+across*along*.83f)*(l[7]==1?.022f:.027f);
             glitter=glitter+flux*spec;
         }
-        float texture=fmaxf(.08f,.88f+.40f*gravel+.22f*tar-.25f*tracks+.21f*rut);
+        float texture=fmaxf(.09f,.79f+.53f*gravel+.27f*tar-.21f*tracks+.14f*rut+.17f*apron);
         float paintScatter=.53f+.36f*noise(149*x,y*16);
         V diffuse=V{.023f,.024f,.026f}*texture*(1-.40f*wet)+V{.58f,.57f,.51f}*(white*paintScatter);
-        float fill=(.24f+.89f*wet+.123f*puddle)*(1-.63f*white);
+        float fill=(.27f+1.014f*wet+.20f*puddle)*(1-.63f*white);
         V value=diffuse*lambert*(1-.63f*fres)+mirror*(fill*fres)+glitter*((.47f+.45f*wet)*(1-.39f*white)*texture);
-        value=value+V{.038f,.037f,.043f}*(backwash*texture);
+        value=value+V{.018f,.019f,.022f}*(backwash*texture);
         return value*(occlusion*joint*(1-.45f*seam-.73f*crack));
     }
     D V spray(V color,V eye,V dir,float t)const{
         // A short advected wake behind each axle. The cone is truncated by the
         // nearest opaque surface, preventing light leaking through the vehicle.
         if(dir.z>-.014f||dir.y<.4f||t<2.2f)return color;
-        for(int j=2;j<(int)cam[18]-1;++j){
+        for(int j=3;j<(int)cam[18]-1;++j){
             const float *obj=objects+j*12;
             if(obj[11]<0)continue;
             V rear=origin(obj);
@@ -371,18 +393,38 @@ struct Stage {
                 float along=(distance-trail)/dir.y;
                 if(along<0||along>t)continue;
                 V q=eye+dir*along-rear;
-                float fan=.116f+.081f*trail;
+                float fan=.127f+.093f*trail;
                 float height=.13f+.14f*trail;
                 float dx=(fabsf(q.x)-.79f-.05f*trail)/fan;
                 float dz=(q.z-.117f)/height;
                 if(fabsf(dx)>3.7f||fabsf(dz)>3)continue;
                 float turb=noise(q.x*12+q.z*9,trail*6+cam[2]*26);
-                float mist=sat((t-along)*1.27f)*expf(-.64f*dx*dx-1.17f*dz*dz)*(.147f+.103f*turb)*expf(-trail*.41f);
-                V scatter=V{.106f,.126f,.148f}+V{.161f,.014f,.005f}*expf(-trail*.73f)*(j==2?1+cam[23]*2:1.f);
+                float mist=sat((t-along)*1.27f)*expf(-.64f*dx*dx-1.17f*dz*dz)*(.136f+.119f*turb)*expf(-trail*.41f);
+                V scatter=V{.106f,.126f,.148f}+V{.161f,.014f,.005f}*expf(-trail*.73f)*(1.f+4.f*(obj[11]-(int)obj[11]));
                 color=blend(color,scatter,mist);
             }
         }
         return color;
+    }
+    D V pane(V rgb,V eye,V dir,Hit h,float rx,float ry)const{
+        // The reflected ray through a clear laminated windscreen is clipped
+        // to the dashboard assembly. The first surface is inclined by 32 degrees.
+        if((h.inst==0||h.inst==1)&&h.t<1.18f)return rgb;
+        V normal=unit(V{.047f*dir.x,.847f,.531f+.017f*dir.z});
+        float nv=dot(normal,dir);
+        float d=(1.342f-dot(normal,eye-V{0,time*cam[26],0}))/fmaxf(.13f,nv);
+        if(d>=h.t||d<=0)return rgb;
+        V point=eye+dir*d;
+        V reflected=unit(refl(dir,normal)+V{rx,.55f*ry,ry}*.009f);
+        Hit mirror=intersect(point,reflected,1.76f,false,true);
+        V trim={};
+        if(mirror.tri>=0){
+            V pos=point+reflected*mirror.t;
+            Surface detail=surface(mirror,pos,reflected);
+            trim=detail.e+detail.c*V{.25f,.26f,.275f};
+        }
+        float response=fresnel(nv,1.52f);
+        return rgb*(1-.78f*response)*V{.975f,1.f,.987f}+trim*(response*.87f);
     }
     D V shade(Hit h,V eye,V ray,float rx,float ry)const{
         if(h.tri==-1)return sky(ray);
@@ -394,7 +436,7 @@ struct Stage {
         V result=shadeSimple(s,p,ray,1);
         if(h.t>100||s.k>=20)return result;
         bool paint=s.k==3, glass=s.k==4&&objects[12*h.inst+11]>=0;
-        float coat=paint?.053f:glass?.079f:.033f;
+        float coat=paint?.057f:glass?.085f:.036f;
         V base=blend(splat(coat),s.c,s.metal);
         V weight=blend(base,splat(.94f),fifth(1-ndv))*(1-.88f*s.rough);
         if(s.rough<.41f||paint||glass){
@@ -444,10 +486,13 @@ extern "C" __global__ void metropolis(float *out,const float *nodes,const float 
     float sy=wrap(.5f+.56984029f*sample+ry*.46f);
     float dt=cam[22]*(wrap(rand2(x,y)*.5f+.5f+sample*.61803399f)-.5f+(y/(float)h-.5f)*.32f);
     Stage stage{nodes,faces,materials,objects,atlas,lights,cam,dt};
-    V eye=load(cam+3)+V{0,cam[20]+25*dt,0};
+    V eye=load(cam+3)+V{0,cam[26]*dt,0};
     V ray=unit(load(cam+12)*cam[15]+load(cam+6)*(x+sx-.5f*w)+load(cam+9)*(.5f*h-y-sy));
+    // Yaw and head velocity integrated within a rolling shutter.
+    ray=unit(ray+load(cam+6)*(cam[27]*dt)+load(cam+9)*(cam[28]*dt));
     Hit hit=stage.intersect(eye,ray,270.f);
     V radiance=stage.spray(stage.shade(hit,eye,ray,rx,ry),eye,ray,hit.t);
+    radiance=stage.pane(radiance,eye,ray,hit,rx,ry);
     float *p=out+4*ix;
     if(!sample){p[0]=radiance.x;p[1]=radiance.y;p[2]=radiance.z;p[3]=hit.t;}
     else{p[0]+=radiance.x;p[1]+=radiance.y;p[2]+=radiance.z;p[3]+=hit.t;}

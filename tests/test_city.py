@@ -1,22 +1,38 @@
 """The native city never falls back to a photo, even without an accelerator."""
+import hashlib
 import os
 import unittest
 from unittest.mock import patch
 
 import numpy as np
 
-from pupilforge import cabin, city, highway, sedan, taxi, truck
-from pupilforge.engine import Engine
+from pupilforge import cabin, city, highway, sedan, taxi, truck, van
+from pupilforge.engine import Engine, controls
 from pupilforge.geometry import Mesh
-from pupilforge.tasks import available
+from pupilforge.metropolis import RADIUS, curve, ego, stop_distance, wrap_deck
+from pupilforge.tasks import _stream_frames, available
 
 
 class CityTests(unittest.TestCase):
     def test_model_acceleration(self):
-        for model in (cabin,city,highway,sedan,taxi,truck):
+        vehicles=(sedan,taxi,truck,van)
+        for model in (cabin,city,highway,*vehicles):
             with self.subTest(model=model.__name__):
                 m=Mesh()
                 model.build(m)
+                if model in vehicles:
+                    # Stage.intersect skips the body and both axles together.
+                    # Reserve 10 cm for pitch and 6 cm for suspension travel.
+                    centre=np.array([0.,3.,1.42])
+                    self.assertEqual(len(m.rotors),2)
+                    body=np.linalg.norm(m.points-centre,axis=-1).max()
+                    self.assertLess(body+.10,4.4)
+                    for (axle,radius),rotor in m.rotors.items():
+                        # A sphere about the axle is invariant under wheel spin.
+                        wheel=np.linalg.norm(rotor.points,axis=-1).max()
+                        self.assertLess(wheel,1.25)
+                        offset=np.linalg.norm(centre-[0.,axle,radius])
+                        self.assertLess(offset+wheel+.06,4.4)
                 for part in (m,*m.rotors.values()):
                     nodes,faces,materials=part.pack()
                     self.assertEqual(nodes[:,7].sum(),len(faces))
@@ -25,6 +41,26 @@ class CityTests(unittest.TestCase):
                     bounds=nodes[1]
                     for v in (faces[:,:3],faces[:,:3]+faces[:,3:6],faces[:,:3]+faces[:,6:9]):
                         self.assertTrue(np.all((bounds[:3]<=v)&(v<=bounds[3:6])))
+
+    def test_braking_velocity_is_derivative_of_travel(self):
+        ramp=.25
+        for motion,times in ((lambda t: stop_distance(t,4.,ramp),(0.,ramp,.5)),
+                             (ego,np.linspace(0.,3.,73))):
+            for t in times:
+                step=1.e-5
+                speed=(motion(t+step)[0]-motion(t-step)[0])/(2*step)
+                self.assertAlmostEqual(speed,motion(t)[1],places=6)
+        self.assertGreater(ego(0.)[1],ego(3.)[1])
+
+    def test_curved_deck_tracks_moving_lane(self):
+        mesh=Mesh()
+        corners=[(-3.,0.,.1),(-3.,65.,.2),(3.,120.,.3)]
+        mesh.tri(*corners,0,normals=[(1.,0.,0.)]*3)
+        wrap_deck(mesh)
+        for (x,s,z),point,normal in zip(corners,mesh.points[0],mesh.normals[0]):
+            np.testing.assert_allclose(point,(*curve(x,s),z),atol=1.e-9)
+            # An inward side normal must still point at the bend's centre.
+            np.testing.assert_allclose(point+(RADIUS-x)*normal,(RADIUS,0,z),atol=1.e-9)
 
     def test_no_implicit_plate(self):
         with patch("pupilforge.scene.plate",side_effect=AssertionError("Unexpected plate read")):
@@ -44,6 +80,16 @@ class CityTests(unittest.TestCase):
                 self.assertEqual(a.shape,(640,360,3))
                 self.assertGreater(np.abs(a.astype(float)-b).mean(),5)
                 self.assertGreater(a.std(),10)
+                # Check the final, ordered pixel stream without writing frames.
+                settings=controls({"road":.76,"ev":.06,"density":1.14})
+                serial=hashlib.sha256()
+                parallel=hashlib.sha256()
+                for n in (1,2):
+                    serial.update(e.render(n,settings,1280))
+                class Sink:
+                    write=staticmethod(parallel.update)
+                _stream_frames(e,Sink(),settings,2,1280)
+                self.assertEqual(parallel.digest(),serial.digest())
                 with self.assertRaises(ValueError):
                     e.render(73,{})
                 e.close()

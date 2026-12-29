@@ -1,6 +1,6 @@
 # Render the 3D city on CPU
 
-Use `--backend native --city clear` for the [night expressway](city.md) without HIP. The native build runs the same geometry, camera path and material shader on CPU. Floating-point results can differ from HIP. The windshield and clay diagnostic still require HIP.
+Use `--backend native --city clear` for the [night expressway](city.md) without HIP. The native build runs the same geometry, camera path and material shader on CPU. Floating-point results can differ from HIP. Water on the windshield and the clay diagnostic still require HIP.
 
 ## Build once
 
@@ -27,7 +27,7 @@ python run.py --backend native --city clear preview --quality full --frames 58 -
 python run.py --backend native --city clear export --height 640 --frames 3 --output-dir out
 ```
 
-Video export requires FFmpeg with libx264 on PATH. Start with short previews at 360 × 640. On a Ryzen 9 5900X with 24 workers, one local run took 2.8 seconds to render the three preview frames and 25 seconds for frame 58 at 1080 × 1920, excluding startup. The renderer uses up to 32 CPU workers.
+Video export requires FFmpeg with libx264 on PATH. Start with short previews at 360 × 640. On a Ryzen 9 5900X with 24 workers, one local run took 2.72 seconds to render the three preview frames in 0.3.0, excluding startup. The renderer uses up to 32 CPU workers.
 
 ## Reuse or rebuild
 

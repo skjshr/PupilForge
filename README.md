@@ -6,9 +6,11 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 ![The same camera pose rendered with clay, lit materials, and through a wet windshield](docs/city.jpg)
 
-All three views use the same original 3D scene. The left pass shades the bare triangles and road surface, the centre adds materials and lights, and the right adds the wipers and windshield optics. No camera footage is used in this scene.
+All three views use the same original 3D scene. The left pass shades the bare triangles and road surface, the centre adds materials, lights and clear glass, and the right adds water and moving wipers. No camera footage is used in this scene.
 
-[Watch the 3-second clear view (1080 × 1920, silent)](https://github.com/skjshr/PupilForge/releases/download/v0.2.0/City03-clear.mp4) · [Try the CPU build](docs/native.md) · [Render settings](docs/city.md)
+[Clear glass MP4](https://github.com/skjshr/PupilForge/releases/download/v0.3.0/City04-clear.mp4) · [Rain and wipers MP4](https://github.com/skjshr/PupilForge/releases/download/v0.3.0/City04-wet.mp4) · [Try the CPU build](docs/native.md) · [Render settings](docs/city.md)
+
+Both videos run for 3 seconds at 1080 × 1920, 24 fps, silent. The car follows the bend as a van brakes, the closer sedan responds and the driver's view dips. Look at the moving signs in the paint and road reflections before adding rain.
 
 On Windows with an RX 9070 XT and ROCm 7, run these commands from the checkout after setup.
 
@@ -24,8 +26,10 @@ The **clear** shot runs on HIP or an optional, locally built C++ CPU backend. **
 | --- | --- | --- |
 | Inspect the 3D street | `--backend native --city clear` | [One-time g++ build](docs/native.md) |
 | Render the street through glass | `--backend hip --city wet` | Supported ROCm device |
-| Test optics on footage | `--backend cpu` | NumPy and OpenCV |
+| Test optics on footage | `--backend cpu --dashcam` | NumPy and OpenCV |
 | Test optics without footage | `--backend cpu --procedural` | NumPy and OpenCV |
+
+**Input change in 0.3.0.** Footage is opt-in for both CLI and MCP. With no scene flag, explicit `hip` or `native` selects the clear expressway. Portable `cpu` and `auto` select the simpler procedural track. Specify `--city clear` to require the expressway. In Python, use `Engine("hip", city="clear")` for the street and pass a trusted path via `plate=` for footage.
 
 ## Earlier demo · dashcam compositing (CPU or HIP)
 
@@ -37,14 +41,14 @@ The city, moving car, fog and wet street are real footage from [On the Road: Fog
 
 ## Try it
 
-In a fresh Python 3.10–3.12 virtual environment, run the following from a trusted checkout.
+These portable commands use the simple test track. For the city on CPU, follow the [native instructions](docs/native.md). Start in a fresh Python 3.10–3.12 virtual environment in a trusted checkout.
 
 ```sh
 python -m pip install .
 pupilforge --backend cpu doctor
-pupilforge preview --frames 5 13 21 --out proof.jpg
-pupilforge optimize --count 512 --out comparison.jpg --report checked.json
-pupilforge export --from-report checked.json --output-dir out --height 1920
+pupilforge --backend cpu --procedural preview --frames 5 13 21 --out proof.jpg
+pupilforge --backend cpu --procedural optimize --count 512 --out comparison.jpg --report checked.json
+pupilforge --backend cpu --procedural export --from-report checked.json --output-dir out --height 1920
 ```
 
 If NumPy and OpenCV are already available, replace `pupilforge` with `python run.py` in the checkout. No model weights, API keys or accounts required. Export needs an external FFmpeg with libx264 on PATH. Proof files use exclusive creation. Choose unused names on each run. The CLI prints a JSON report, including the generated filename for video.
@@ -67,4 +71,4 @@ Search is deterministic within a fixed setup. It follows a lighting brief using 
 
 Run `python -m unittest discover -s tests -v`. Contributions should include a reproducible input, before/after proof and timings for the affected path. Avoid committing private footage, agent logs and local configuration.
 
-Code, the 3D city and procedural track are [Apache-2.0](LICENSE). The demo clip, comparison image and rendered example carry [separate footage attribution](pupilforge/CREDITS.txt). Keep that attribution with redistributed demo derivatives. No FFmpeg or ROCm binaries are included.
+Code, the 3D city and procedural track are [Apache-2.0](LICENSE). The Ljubljana demo clip, dashcam comparison and dashcam example carry [separate footage attribution](pupilforge/CREDITS.txt). Keep that attribution with redistributed demo derivatives. No FFmpeg or ROCm binaries are included.

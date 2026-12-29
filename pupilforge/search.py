@@ -129,6 +129,10 @@ def optimize(p,values=None,count=512,focus='balanced',scout=False):
         search.basis(n)
     t1=time.perf_counter()
     def assess(batch,step=16):
+        # A clear windshield has no water film, glints or wet-glass reflection.
+        # Preserve the user's inactive controls in the shortlist and report.
+        if p.scene=="city-clear":
+            batch[:,:3]=seed[:3]
         results=[search.evaluate(n,batch,step) for n in fit]
         scores=np.stack([loss(x,target,x[:1],weights) for x in results])
         return scores.mean(0)+.20*scores.std(0)+.055*np.mean(((batch-seed)/(HIGH-LOW))**2,axis=1)

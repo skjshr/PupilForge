@@ -4,7 +4,7 @@ import multiprocessing as mp
 import os
 import sys
 
-from . import __version__
+from . import __version__, scene_mode
 from .tasks import available, result
 
 VERSIONS=("2025-11-25","2025-06-18","2025-03-26","2024-11-05")
@@ -45,9 +45,10 @@ def worker(conn,backend,plate,directory,city):
 
 
 class Session:
-    def __init__(self,backend,plate,directory,timeout=150,city=None):
+    def __init__(self,backend,plate,directory,timeout=None,city=None):
+        plate,city=scene_mode(backend,plate,city)
         self.config=(backend,plate,directory,city)
-        self.timeout=timeout
+        self.timeout=(300 if city else 150) if timeout is None else timeout
         self.process=None
 
     def close(self):
@@ -105,7 +106,7 @@ def response(session,message):
 
 
 def serve(backend,plate,directory,city=None):
-    session=Session(backend,plate,directory,timeout=300 if city else 150,city=city)
+    session=Session(backend,plate,directory,city=city)
     try:
         while line:=sys.stdin.buffer.readline(LIMIT+1):
             try:
