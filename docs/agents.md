@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use the 3D expressway
 
-City06 runs for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+City07 runs for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,17 @@ City06 runs for **144 frames at 24 fps**. Replace `"--backend", "cpu", "serve"` 
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for `city-clear` or `city-wet` and `max_frame` 144. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) requires HIP and a source checkout.
+Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for `city-clear` or `city-wet` and `max_frame` 144. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all three city configurations.
+
+To separate problems with shape from problems with light, call `preview` twice in one session. The top row in the second JPEG shows the untextured scene, the lower row shows the lit view. Both share the same frames, focal length and camera positions. The geometry stays in memory. A crop works too if both requests specify the same rectangle.
+
+```json
+{"frames":[51,84,144],"values":{"lens":1.063},"clay":true,"hold":true}
+```
+
+```json
+{"frames":[51,84,144],"values":{"lens":1.063,"road":0.76,"ev":-0.035,"density":1.18},"compare":true}
+```
 
 For a lens comparison in the same worker, send these two `preview` arguments in order. The second JPEG shows both framings. Choose a lens visually and pass it to every subsequent call. Only one baseline is held at a time.
 

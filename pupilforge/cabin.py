@@ -75,6 +75,65 @@ def gauge(m, kmh):
         strip(tip(.008), tip(.064), .0044, .0028, hot, .00074)
 
 
+def _cover(m, panel, graphite, black, rubber):
+    """Single optical surface over both dials and the centre display."""
+    lens = m.mat((.003, .005, .006), .045, kind=17)
+    radius = .210
+
+    def sample(x, v):
+        # Shallow compound crown with a steeper lower return. This moves the
+        # steering-wheel reflection across the upper third as the eye shifts.
+        h = .0415 - .25*x*x + .056*v - .95*v*v
+        dx, dv = -.50*x, .056-1.90*v
+        # Cross product of local tangents in the panel's world-space basis.
+        ny, nz = -.9075-.42*dv, .42-.9075*dv
+        nx = -dx*(.42**2+.9075**2)
+        inv = 1/sqrt(nx*nx+ny*ny+nz*nz)
+        return panel(x,v,h), (nx*inv,ny*inv,nz*inv)
+
+    def bounds(u):
+        return -.096+.018*u**8, .094-.100*u**6
+
+    # The transmitting surface has no back face, overlapping rim or solid
+    # thickness. The second intersection must resolve to a dial, not glass.
+    previous = None
+    boundary = []
+    bottom = []
+    for i in range(-32,33):
+        u = i/32
+        lo,hi = bounds(u)
+        x = radius*u
+        column = [sample(x,lo+(hi-lo)*j/12) for j in range(13)]
+        if previous:
+            for j in range(12):
+                points,normals = zip(previous[j],column[j],column[j+1],previous[j+1])
+                m.quad(*points,lens,normals)
+        previous = column
+        boundary.append((x,hi))
+        bottom.append((x,lo))
+
+    # A narrow dark glazing bead with a rolled lip and a black return wall.
+    # Share the perimeter positions so no light leaks between lens and cowl.
+    def side(sign):
+        lo,hi = bounds(sign)
+        return [(radius*sign,lo+(hi-lo)*j/12) for j in range(1,12)]
+
+    perimeter = boundary+side(1)[::-1]+bottom[::-1]+side(-1)
+    previous = None
+    for x,v in perimeter+[perimeter[0]]:
+        p,n = sample(x,v)
+        def rim(scale,lift):
+            q = panel(x*scale,v*scale,0)
+            origin = panel(x,v,0)
+            return tuple(p[j]+q[j]-origin[j]+n[j]*lift for j in range(3))
+        section = [p,rim(1.009,.0016),rim(1.018,.0021),
+                   rim(1.030,.0005),panel(x*1.037,v*1.037,-.008)]
+        if previous:
+            for j,mat in enumerate((rubber,graphite,black,rubber)):
+                m.quad(previous[j],section[j],section[j+1],previous[j+1],mat)
+        previous = section
+
+
 def build(m, moving=False):
     hide = m.mat((.026, .027, .029), .67, kind=5)
     padded = m.mat((.014, .016, .019), .56, kind=5)
@@ -191,13 +250,24 @@ def build(m, moving=False):
     def surround(i):
         u=i/32
         x=.217*u
-        return [panel(x, .083-.102*u**6, -.008),
+        return [panel(x, .098-.103*u**6, -.008),
                 panel(x,-.104,-.008), panel(x,-.105,.002),
                 panel(x,-.103,.055), panel(x,-.11,.06)]
 
     sweep((surround(i) for i in range(-32,33)), [blackout, graphite, graphite, piano])
+    # Recessed LCD. Its matte reveal casts a fine border around the active
+    # display without obscuring the independently animated segments.
     rectangle(0,.005,.061,.108,.0001,piano)
     rectangle(0,.005,.056,.104,.0004,screen)
+    def frame(w,h,depth):
+        return [panel(s*w,.005+t*h,depth) for s,t in
+                ((-1,-1),(1,-1),(1,1),(-1,1),(-1,-1))]
+    inner = frame(.028,.052,.0004)
+    lip = frame(.030,.054,.0048)
+    outer = frame(.032,.056,.0010)
+    for j in range(4):
+        m.quad(inner[j],inner[j+1],lip[j+1],lip[j],graphite)
+        m.quad(lip[j],lip[j+1],outer[j+1],outer[j],piano)
     if not moving:
         gauge(m, 90)
     label("km/h",.013,.009,.0047,.00064,.0008,dim)
@@ -247,6 +317,7 @@ def build(m, moving=False):
 
     dial(-.114,True)
     dial(.114,False)
+    _cover(m,panel,graphite,piano,blackout)
 
     # Horizontally slatted side vents, piano-black fascia and thumbwheels.
     for side in (-1,1):

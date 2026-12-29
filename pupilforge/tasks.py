@@ -31,12 +31,15 @@ def schema(name, desc, values, required=(), **props):
 
 def available(writable,max_frame=24,*,city=False):
     values=CITY_VALUES if city else VALUES
+    city_preview=dict(clay=dict(type="boolean",default=False,
+        description="Preview bare geometry at the same lens and pose. Hold it to compare with the lit view.")) if city else {}
     tools = [
         schema("preview", "Render ordered frames to an inline JPEG. Hold stores a baseline. Compare shows it above a matching new view. Crop uses full-resolution x,y,w,h.",
                values, frames=dict(type="array", minItems=1, maxItems=6,
                            items=dict(type="integer", minimum=1, maximum=max_frame)),
                hold=BOOL, compare=BOOL, quality=dict(type="string", enum=["fast","full"]),
-               crop=dict(type="array", minItems=4, maxItems=4, items=dict(type="integer", minimum=0))),
+               crop=dict(type="array", minItems=4, maxItems=4, items=dict(type="integer", minimum=0)),
+               **city_preview),
         schema("optimize", "Search lighting. Review top (original) vs bottom (selected). Use options for export. scout=true only proposes unverified values.",
                values, count=dict(type="integer", minimum=64, maximum=4096),
                focus=dict(type="string", enum=["balanced","glass","road"]), scout=BOOL)
@@ -149,6 +152,8 @@ def _verify_video(path,width,height,frames):
 
 
 def action(engine, name, args, directory=None):
+    if name=="preview" and engine.world is None and isinstance(args,dict) and "clay" in args:
+        raise ValueError("Clay preview requires a 3D city scene. Use the hip or native backend.")
     tools=available(directory is not None,engine.max_frame,city=engine.world is not None)
     spec=next((item["inputSchema"] for item in tools if item["name"]==name),None)
     if not spec or not isinstance(args,dict) or args.keys()-spec["properties"].keys():

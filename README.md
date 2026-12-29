@@ -8,7 +8,7 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 All three views use the same original 3D scene. The left pass shades the bare triangles and road surface, the centre adds materials, lights and clear glass, and the right adds water and moving wipers. No camera footage is used in this scene.
 
-[Clear glass MP4](https://github.com/skjshr/PupilForge/releases/download/v0.5.0/City06-clear.mp4) · [Rain and wipers MP4](https://github.com/skjshr/PupilForge/releases/download/v0.5.0/City06-wet.mp4) · [Try the CPU build](docs/native.md) · [Render settings](docs/city.md)
+[Watch the three passes together](https://github.com/skjshr/PupilForge/releases/download/v0.6.0/City07-breakdown.mp4) · [Clear glass MP4](https://github.com/skjshr/PupilForge/releases/download/v0.6.0/City07-clear.mp4) · [Rain and wipers MP4](https://github.com/skjshr/PupilForge/releases/download/v0.6.0/City07-wet.mp4) · [Try the CPU build](docs/native.md) · [Render settings](docs/city.md)
 
 Both videos run for 6 seconds at 1080 × 1920, 24 fps, silent. Follow the truck out of the amber glow of the shelter, look up as a commuter train crosses, then follow the brake lights from the van to the sedan. Watch the reflections slide down the trunk and onto the hood as the gap closes.
 
@@ -17,12 +17,12 @@ On Windows with an RX 9070 XT and ROCm 7, run these commands from the checkout a
 ```sh
 python run.py --city clear preview --frames 12 51 134 --out street.jpg
 python run.py --city wet export --height 1920 --frames 144 --output-dir out
-python show_geometry.py --frame 84 --out clay.png
+python run.py --city clear preview --clay --frames 12 51 134 --out clay.png
 ```
 
 With a resident [MCP worker](docs/agents.md) you can compare focal lengths without a shader rebuild. Hold frames 51, 84 and 144 at `lens: 1`, then compare them at 0.92 for more cockpit or 1.23 for a tighter view of the sedan. The camera traces each view through the same geometry. The optimizer preserves the chosen lens.
 
-The **clear** shot runs on HIP or an optional, locally built C++ CPU backend. **Wet** and the clay diagnostic require HIP. Use optional Pillow and a local Japanese font for Japanese lettering. The city renderer fails explicitly if its backend is unavailable.
+The **clear** shot and the clay diagnostic run on HIP or an optional, locally built C++ CPU backend. **Wet** requires HIP. Use optional Pillow and a local Japanese font for Japanese lettering. The city renderer fails explicitly if its backend is unavailable.
 
 | Goal | Options before the command | Requirements |
 | --- | --- | --- |

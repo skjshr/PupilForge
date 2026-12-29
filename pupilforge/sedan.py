@@ -84,6 +84,7 @@ def build(m, paint=(.032, .044, .059)):
     machined = m.mat((.255, .254, .24), .216, .69)
     ruby = m.mat((.082, .0012, .0015), .14, .16, (.21, .0013, .0006))
     prism = m.mat((.55, .013, .01), .16, .14, (2.85, .024, .004), kind=7)
+    sooted = m.mat((.054, .052, .049), .355, .71)
     axles = (.85, 3.70)
 
     def section(z):
@@ -455,8 +456,8 @@ def build(m, paint=(.032, .044, .059)):
         # Chrome-trimmed trapezoidal exhausts in the valance.
         outline=[(.496,.264),(.701,.259),(.722,.245),(.696,.197),(.518,.194),(.496,.210)]
         edge=[(s*x,.092+.20*(x-.49),z) for x,z in outline]
-        line(edge+[edge[0]],.0056,machined)
-        line([(x,y-.002,z+.003) for x,y,z in edge[:3]],.0025,chrome)
+        line(edge+[edge[0]],.0042,sooted)
+        line([(x,y-.002,z+.003) for x,y,z in edge[:3]],.0018,steel)
         for a,b in zip(edge,edge[1:]+edge[:1]):
             m.tri(a,b,(s*.60,.124,.226),seam)
         for x in (.18,.37):

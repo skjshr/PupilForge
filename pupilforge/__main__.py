@@ -26,6 +26,8 @@ def parser():
     preview.add_argument("--frames",nargs="+",type=int)
     preview.add_argument("--crop",nargs=4,type=int)
     preview.add_argument("--quality",choices=["fast","full"])
+    preview.add_argument("--clay",action="store_true",default=None,
+                         help="Show bare geometry at the same camera pose (3D city only)")
     opt=cmds.add_parser("optimize")
     opt.add_argument("--count",type=int)
     opt.add_argument("--focus",choices=["balanced","glass","road"])

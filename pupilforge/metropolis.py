@@ -293,7 +293,15 @@ class Motorway:
             lights.append((-.28+sign*.7,2.34,.68,22.,24.,26.,.158,2,0.,velocity))
         return np.asarray(objects,'f'),np.asarray(lights,'f'),distance
 
-    def render(self,frame,h,spp=None,road=1.,lens=1.):
+    def clay_image(self,frame,h,lens=1.,spp=None):
+        """Return a lens-matched RGB8 proof without lighting, blur or sensor noise."""
+        from .sensor import maps
+        rgb,_,_=self.render(frame,h,spp=spp,lens=lens,clay=True)
+        coords,_=maps(h)
+        clay=cv.remap(rgb,*coords[1],cv.INTER_LINEAR)
+        return np.clip(clay*255,0,255).astype(np.uint8)
+
+    def render(self,frame,h,spp=None,road=1.,lens=1.,clay=False):
         """Trace a new view. Lens scales the focal length before ray generation."""
         if not .92<=lens<=1.23:
             raise ValueError("Lens must be between 0.92 and 1.23")
@@ -302,7 +310,7 @@ class Motorway:
         objects,lights,y=self.setup(frame)
         velocity=ego(shot_time(frame))[1]
         omega=(camera(frame+.02,h)[12:15]-camera(frame-.02,h)[12:15])*600
-        p=np.r_[cam,np.array([len(objects),len(lights),y,0,.0102,0,road,RADIUS,velocity,velocity/RADIUS+np.dot(omega,cam[6:9]),
+        p=np.r_[cam,np.array([len(objects),len(lights),y,0,.0102,float(clay),road,RADIUS,velocity,velocity/RADIUS+np.dot(omega,cam[6:9]),
                                 np.dot(omega,cam[9:12])],'f')]
         w=int(cam[0])
         samples=spp or {640:5,1280:10,1920:16}[h]

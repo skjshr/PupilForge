@@ -17,12 +17,30 @@ D V bladeAxes(V p,float angle,bool world){
     V x=a*cosf(angle)+b*sinf(angle),y=b*cosf(angle)-a*sinf(angle);
     return world?x*p.x+y*p.y+n*p.z:V{dot(p,x),dot(p,y),dot(p,n)};
 }
+#if defined(__HIP_DEVICE_COMPILE__)
 D float nearBox(const float *p,V origin,V rev,float far){
     V a=(load(p)-origin)*rev,b=(load(p+3)-origin)*rev;
     float lo=fmaxf(fmaxf(fminf(a.x,b.x),fminf(a.y,b.y)),fminf(a.z,b.z));
     float hi=fminf(fminf(fmaxf(a.x,b.x),fmaxf(a.y,b.y)),fmaxf(a.z,b.z));
     return hi>=fmaxf(.00028f,lo)&&lo<far ? lo : 1.e8f;
 }
+#else
+D float lowSlab(float a,float b){return a<b?a:b;}
+D float highSlab(float a,float b){return a>b?a:b;}
+D float nearBox(const float *p,V origin,V rev,float far){
+    V a=(load(p)-origin)*rev,b=(load(p+3)-origin)*rev;
+    // A direction cancelling the inverse bias can produce 0 * infinity.
+    // Preserve fminf/fmaxf's single-NaN behavior on those parallel slabs.
+    if(!(fabsf((a.x+b.x)+(a.y+b.y)+(a.z+b.z))<3.4e38f)){
+        float lo=fmaxf(fmaxf(fminf(a.x,b.x),fminf(a.y,b.y)),fminf(a.z,b.z));
+        float hi=fminf(fminf(fmaxf(a.x,b.x),fmaxf(a.y,b.y)),fmaxf(a.z,b.z));
+        return hi>=fmaxf(.00028f,lo)&&lo<far ? lo : 1.e8f;
+    }
+    float lo=highSlab(highSlab(lowSlab(a.x,b.x),lowSlab(a.y,b.y)),lowSlab(a.z,b.z));
+    float hi=lowSlab(lowSlab(highSlab(a.x,b.x),highSlab(a.y,b.y)),highSlab(a.z,b.z));
+    return hi>=highSlab(.00028f,lo)&&lo<far ? lo : 1.e8f;
+}
+#endif
 struct Hit {float t,u,v; int tri,inst;};
 struct Surface {V c,e,n;float rough,metal;int k;};
 struct Stage {
@@ -71,6 +89,7 @@ struct Stage {
             V rev=invvec(r);
             const float *tree=nodes+8*(int)obj[0];
             if(nearBox(tree+8,o,rev,h.t)>=h.t)continue;
+            const float entryFar=h.t;
             int idx=1,stack[30],sp=0;
             while(true){
                 const float *p=tree+8*idx;
@@ -97,16 +116,16 @@ struct Stage {
                 }else{
                     int a=idx*2;
                     float l=nearBox(tree+8*a,o,rev,h.t),b=nearBox(tree+8*(a+1),o,rev,h.t);
-                    if(fminf(l,b)<h.t){
+                    if(l<h.t || b<h.t){
                         idx=a+(l>b);
-                        if(fmaxf(l,b)<h.t)stack[sp++]=a+(l<=b);
+                        if(l<h.t && b<h.t)stack[sp++]=a+(l<=b);
                         continue;
                     }
                 }
                 do{
                     if(!sp)break;
                     idx=stack[--sp];
-                    if(nearBox(tree+8*idx,o,rev,h.t)<h.t)goto visit;
+                    if(h.t==entryFar || nearBox(tree+8*idx,o,rev,h.t)<h.t)goto visit;
                 }while(sp);
                 break;
                 visit:;
@@ -119,15 +138,20 @@ struct Stage {
         float u=dir.x+cam[20]/cam[25],v=dir.z;
         float bank=noise(u*3,v*4)+.48f*noise(u*7,v*10)+.21f*noise(u*19,v*23);
         float lamp=expf(-sq((u+.06f)*2.46f)-sq((v-.27f)*4.6f));
-        return V{.018f,.021f,.026f}+V{.067f,.046f,.029f}*(band+.39f*lamp)*(.98f+.37f*bank);
+        return V{.022f,.027f,.036f}+V{.079f,.059f,.039f}*(band+.49f*lamp)*(.96f+.49f*bank);
     }
-    D Surface surface(const Hit &hit,V p,V r)const{
+    D V normal(const Hit &hit,V r)const{
         const float *f=faces+24*hit.tri,*obj=objects+12*hit.inst;
-        const float *m=materials+9*((int)obj[2]+(int)f[18]);
         V n=load(f+9)*(1-hit.u-hit.v)+load(f+12)*hit.u+load(f+15)*hit.v;
         if(dot(n,n)<1.e-6f)n=cross3(load(f+3),load(f+6));
         n=unit(obj[11]==-3?bladeAxes(n,obj[6]+obj[7]*time,true):obj[11]==-2?turn(rollX(n,obj[6]+obj[7]*time),cosf(obj[8]),sinf(obj[8])):turn(obj[11]>=0?rollX(n,obj[8]):n,obj[6],obj[7]));
         if(dot(n,r)>0)n=n*(-1);
+        return n;
+    }
+    D Surface surface(const Hit &hit,V p,V r)const{
+        const float *f=faces+24*hit.tri,*obj=objects+12*hit.inst;
+        const float *m=materials+9*((int)obj[2]+(int)f[18]);
+        V n=normal(hit,r);
         V c=load(m),e=load(m+4);
         float rough=m[3],metal=m[7];
         int k=m[8];
@@ -136,22 +160,23 @@ struct Stage {
             if((int)obj[11]==2)c=V{.033f,.039f,.042f};
         }
         if(k==4&&obj[11]>=0){
-            V local=turn(p-origin(obj),obj[6],-obj[7]);
+            V local=rollX(turn(p-origin(obj),obj[6],-obj[7]),-obj[8]);
             // Automotive glazing has a shallow compound curvature.
             n=unit(n+V{local.x*.13f,0,.095f*local.x*local.x});
         }
         if(k==3){
             V local=turn(p-origin(obj),obj[6],-obj[7]);
+            if(obj[11]>=0)local=rollX(local,-obj[8]);
             float grain=noise(local.x*266,local.y*63+local.z*209);
             float height=local.z;
             float dirt=expf(-height*3.9f)*sat(.62f+.26f*noise(local.x*16,local.z*4)+grain*.22f);
             float wash=noise(local.x*94,local.z*7)+.53f*noise(local.x*53,local.z*6);
-            c=blend(c,V{.116f,.097f,.082f},sat(dirt*(.68f+.24f*wash)));
+            c=blend(c,V{.093f,.081f,.067f},sat(dirt*(.71f+.31f*wash)));
             float droplets=noise(local.x*179+local.y*81,local.z*455-local.y*124);
             float runoff=sat((noise(local.x*272,local.z*1.8f)+.21f*grain-.41f)*3.1f);
             float film=.08f*runoff+.09f*sat((droplets-.51f)*2.8f);
             float coat=sat(.33f+.25f*height-.53f*dirt+film);
-            c=c*(.54f+.24f*dirt-.087f*runoff);
+            c=c*(.45f+.31f*dirt-.117f*runoff);
             rough=.157f+.22f*dirt+.019f*grain-.093f*coat;
             // Broad pressed quarter panels, with a second high-frequency coat normal.
             float edge=expf(-sq((height-.582f)*13));
@@ -159,6 +184,48 @@ struct Stage {
             float press=.028f*sin(10*local.x)*expf(-sq((height-.75f)*5));
             n=n+V{press+film*grain*.09f,.011f*grain*coat,.014f*wash+.012f*runoff};
             n=unit(n+V{bend+grain*.003f,.002f*wash,grain*.004f+edge*.044f});
+        }
+        if((k==3||k==4)&&obj[11]>=0&&hit.t<17.f){
+            // Body-locked runoff and isolated beads. Use a gentler slope on
+            // paint so a single disturbed highlight never blankets a panel.
+            V local=rollX(turn(p-origin(obj),obj[6],-obj[7]),-obj[8]);
+            float u=local.x+.41f*local.y,v=local.z+.33f*local.y;
+            float trail=noise(134.f*u+.27f*noise(57*u,4*v),5.8f*v);
+            float drip=sat((trail-.39f)*3.45f);
+            float x=87*u+.31f*noise(32*u,61*v),y=86*v;
+            float seed=fract2(floorf(x),floorf(y));
+            float dx=wrap(x)-.26f-.46f*seed,dy=wrap(y)-.5f;
+            float cap=sat(1.f-29.f*(sq(dx)+sq(dy)*.67f))*sat((seed-.52f)*7.f);
+            float scale=(k==3?.64f:1.f)*sat((17.f-hit.t)*.115f);
+            V slope=V{.047f*trail*drip+dx*cap*3.6f,0,dy*cap*3.4f-.009f*drip};
+            n=unit(n+turn(rollX(slope,obj[8]),obj[6],obj[7])*scale);
+            c=c*(1.f-scale*(.17f*drip+.29f*cap));
+            rough*=1.f-.33f*scale*drip;
+        }
+        if((k==15||k==16)&&fabsf(n.z)<.8f){
+            // Unbend the deck before laying out tile courses and rainscreen panels.
+            bool tile=k==15;
+            float theta=atan2f(p.y,cam[25]-p.x);
+            bool side=fabsf(n.x*cosf(theta)-n.y*sinf(theta))>.7071f;
+            float u=side?cam[20]+cam[25]*theta:lateral(p);
+            float span=tile?.240f:1.55f,pitch=tile?.075f:.825f;
+            float x=u/span,y=(p.z+.005f)/pitch;
+            float fx=wrap(x)-.5f,fy=wrap(y)-.5f;
+            float dx=(.5f-fabsf(fx))*span,dy=(.5f-fabsf(fy))*pitch;
+            float width=tile?.006f:.016f;
+            float foot=fmaxf(.001f,hit.t/cam[15]);
+            float joint=sat(.5f+(.5f*width-fminf(dx,dy))/foot)*fminf(1.f,width/foot);
+            float resolve=sat(1.2f-foot/pitch);
+            float batch=fract2(floorf(x),floorf(y)+42.f)-.5f;
+            float film=noise(u*4.6f,p.z*1.19f);
+            float drip=sat((noise(u*23,p.z*.73f)+film*.64f-.21f)*1.25f);
+            float rainline=drip*(.25f+.75f*expf(-dy*12));
+            c=c*(1+batch*(tile?.39f:.21f)*resolve-.73f*joint-.31f*rainline+.08f*film);
+            float slope=(tile?.095f:.037f)*joint;
+            V horizontal=unit(cross3(V{0,0,1},n));
+            n=unit(n+horizontal*(slope*fx+.009f*film+.013f*batch*resolve)
+                    +V{0,0,1}*(slope*fy+.011f*resolve*batch));
+            rough=fmaxf(.16f,rough-.125f*rainline+.19f*joint+.082f*batch*resolve);
         }
         if(k==14){
             // Road grime accumulates near the hinges and the bottom of the
@@ -195,8 +262,15 @@ struct Stage {
                 c=c*(.94f+.24f*s);
                 n=unit(n+V{s,noise(u*550+21,v*500),0}*.047f);
             }else{
-                float drip=noise(local.y*22,p.z*1.8f),aggregate=noise(local.y*260,p.z*180);
-                float patch=noise(local.y*1.4f,p.z*.92f);
+                float roadY=cam[20]+cam[25]*atan2f(p.y,cam[25]-p.x);
+                float drip=noise(roadY*22,p.z*1.8f),aggregate=noise(roadY*260,p.z*180);
+                float streak=sat(noise(roadY*7,p.z)*.95f+.55f*drip-.28f);
+                float mould=wrap(roadY/2.8f)-.5f;
+                float gap=sat(1.f-fabsf(mould)*204.f);
+                float stain=sat((.39f-p.z+.11f*drip)*3.3f);
+                c=c*(1-.57f*gap-.32f*streak-.47f*stain);
+                rough=fmaxf(.24f,rough-.19f*streak-.06f*stain);
+                float patch=noise(roadY*1.4f,p.z*.92f);
                 c=c*(.87f+.24f*patch+.14f*aggregate+.12f*drip)*(.51f+.49f*sat(p.z*3));
                 n=unit(n+V{0,aggregate,drip}*.044f);
             }
@@ -323,6 +397,11 @@ struct Stage {
                 float angle=sat(dot(dir,s.n));
                 if(angle<=0)continue;
                 float beam=beamWeight(dir,l[7],d2);
+                if(l[7]==3&&(s.k==15||s.k==16||s.k==6))beam*=1.87f;
+                if(cabin){
+                    if(l[7]==2)continue;
+                    if(l[7]==1)beam*=sat((dir.y-.47f)*5.3f);
+                }
                 if(beam<=0.f)continue;
                 if((l[7]==2||l[7]>3)&&d2<181.f&&beam>.04f){
                     Hit caster=intersect(p+s.n*.0012f,dir,sqrtf(d2)-.15f,true);
@@ -343,7 +422,7 @@ struct Stage {
                 V halfway=unit(dir-ray);
                 float cs=sat(dot(halfway,s.n)),a2=fmaxf(.002f,sq(sq(s.rough))+.27f*sq(l[6])/(1+d2));
                 float ndf=a2/fmaxf(.000005f,sq(1+cs*cs*(a2-1)));
-                float sheen=s.k==3?.017f:s.k==4?.012f:.0041f;
+                float sheen=s.k==3?.015f:s.k==4?.012f:.0041f;
                 spec=spec+power*(ndf*sheen*angle);
             }
         }
@@ -353,8 +432,8 @@ struct Stage {
             light=light*factor;spec=spec*factor;
         }
         if(cabin){
-            light=light*.32f+V{.024f,.027f,.036f};
-            spec=spec*.06f;
+            light=light*.85f+V{.038f,.045f,.056f};
+            spec=spec*.71f;
         }
         return s.e+(s.c*light*(1-.74f*s.metal)+spec*(.4f+s.metal))*occ;
     }
@@ -381,16 +460,16 @@ struct Stage {
         float coarse=noise(x*1.18f,y*.63f)+.40f*noise(x*4.65f,y*1.76f);
         float lane=fabsf(x-3.45f*roundf(x/3.45f));
         float weave=noise(x*.41f,y*.104f);
-        float track=lane-.79f+.038f*weave;
-        float path=expf(-sq(track*5.6f));
+        float track=lane-.79f+.079f*weave;
+        float path=expf(-sq(track*4.82f));
         float rut=noise(28*x+.35f*coarse,.58f*y);
-        float tracks=path*(.81f+.12f*rut+.14f*noise(x*48,y*.48f));
+        float tracks=path*(.83f+.26f*rut+.21f*noise(x*48,y*.48f));
         float resurfaced=sat(20.f*(.58f-fabsf(x-1.04f-.011f*coarse)))*sat(4*(.38f+noise(1,.088f*y)));
         float apron=noise(2.93f*x,.31f*y);
         // Water pools on long, shallow depressions alongside the tyre tracks.
         // Small stones protrude through a thin film in the wheel paths.
         float trough=noise(6.1f*x+.85f*weave,y*.21f);
-        float head=.542f-.395f*tracks+.185f*coarse+.05f*tar+.073f*rut+.119f*resurfaced+.084f*apron+.13f*trough;
+        float head=.526f-.47f*tracks+.233f*coarse+.113f*tar+.092f*rut+.119f*resurfaced+.162f*apron+.17f*trough;
         float puddle=sat(5.6f*(head-.46f));
         float wet=sat(head+.057f);
         bool exitLane=x<0&&y>40.f&&y<155.f;
@@ -408,8 +487,8 @@ struct Stage {
         float crack=sat(1-fabsf(x+1.23f+.11f*noise(y*4,x*.3f)+.17f*coarse)*103);
         float j=fabsf(wrap(y/22)-.64f);
         float bevel=.00081f+.00025f*noise(8*x,y*.7f);
-        float joint=j<bevel?.27f:j<.00191f?.54f:j<.0031f?1.19f:1.f;
-        float rough=(.0037f+(.011f+.019f*(1-wet))*(1-.896f*puddle)+white*.012f)*cam[24];
+        float joint=j<bevel?.11f:j<.00191f?.35f:j<.0031f?1.39f:j<.0076f?.61f+.32f*gravel:1.f;
+        float rough=(.0049f+(.015f+.029f*(1-wet))*(1-.844f*puddle)+white*.012f+.007f*tracks)*cam[24];
         float a=noise(x*21,y*6)+gravel*.48f,b=noise(x*30,y*14)+.47f*gravel;
         float ripple=noise(x*5.5f,y*8.4f)*.0021f;
         // Narrow flow lines and a much shallower large-scale crossfall.
@@ -430,12 +509,15 @@ struct Stage {
             float front=turn(origin(obj+24)-origin(obj),obj[6],-obj[7]).y;
             float width=front>4.6f?.89f:.775f;
             float ax=fmaxf(fabsf(offset.x)-width,0.f);
-            float ay=fmaxf(fabsf(offset.y-.5f*(front+rear))-.5f*(front-rear)-.465f,0.f);
-            occlusion*=1-.72f*expf(-ax*ax*9-ay*ay*4.6f);
+            float ay=fmaxf(fabsf(offset.y-.5f*front)-.5f*front-.04f,0.f);
+            occlusion*=1-.69f*expf(-ax*ax*17-ay*ay*13.8f);
             // Wet asphalt under the lip picks up diffuse light spilling through
             // the gap. Keep the wheel contact patches occluded separately.
-            backwash+=expf(-sq(offset.y-.31f)*1.6f-sq(offset.x*1.05f));
+            backwash+=expf(-sq(offset.y-.085f)*1.8f-sq(offset.x*1.86f));
             float ty=fminf(fabsf(offset.y-rear),fabsf(offset.y-front));
+            // Extend the contact penumbra to the low trailing edge of the valance.
+            float lip=fmaxf(.165f-offset.y,0.f)+fmaxf(offset.y-rear,0.f);
+            occlusion*=1-.82f*expf(-sq((fabsf(offset.x)-width)*6.67f)-sq(lip*4.15f));
             occlusion*=1-.99f*expf(-sq((fabsf(offset.x)-width)*5.2f)-sq(ty*3.78f));
             j+=2;
         }
@@ -465,19 +547,20 @@ struct Stage {
             float width=l[7]==0?.57f:.31f;
             float extent=radius*rsqrtf(dot(L-ray,L-ray)+.001f);
             float across=.012f+extent*width+rough*.61f;
-            float along=.039f+radius*.36f+rough*1.68f;
+            float along=.028f+radius*.34f+rough*1.3f;
             float dx=(halfVector.x-n.x)/across;
             float dy=(halfVector.y-n.y)/along;
             float lobe=1/sq(1+dx*dx+dy*dy);
-            float spec= lobe*fres/(.00008f+across*along*.83f)*(l[7]==1?.028f:.067f);
+            float spec= lobe*fres/(.00008f+across*along*.83f)*(l[7]==1?.028f:.043f);
             glitter=glitter+flux*spec;
         }
         float texture=fmaxf(.09f,.79f+.42f*gravel+.19f*tar-.16f*tracks+.094f*rut+.13f*apron);
         float paintScatter=.66f+.27f*noise(149*x,y*16);
         V diffuse=V{.029f,.029f,.028f}*texture*(1-.51f*wet)+V{.481f,.465f,.407f}*(white*paintScatter);
-        float fill=(.099f+.77f*wet+.175f*puddle)*(1-.76f*white);
-        V value=diffuse*lambert*(1-.65f*fres)+mirror*(fill*fres)+glitter*((.33f+.62f*wet)*(1-.51f*white)*texture);
-        value=value+V{.018f,.019f,.022f}*(backwash*texture);
+        float drainage=sat(.94f-.52f*tracks+.14f*rut+.13f*tar);
+        float fill=(.115f+.77f*wet+.159f*puddle)*(1-.76f*white)*drainage;
+        V value=diffuse*lambert*(1-.65f*fres)+mirror*(fill*fres)+glitter*((.18f+.79f*wet)*(1-.51f*white)*texture*drainage);
+        value=value+V{.019f,.020f,.024f}*(backwash*texture);
         return value*(occlusion*joint*(1-.45f*seam-.73f*crack));
     }
     D V spray(V color,V eye,V dir,float t)const{
@@ -497,14 +580,14 @@ struct Stage {
                 V q=turn(eye+dir*along-rear,obj[6],-obj[7]);
                 float drift=cam[2]*23.7f-trail;
                 float buffeting=noise(q.x*1.7f,drift*1.45f);
-                float fan=.128f+.102f*trail;
-                float height=.13f+.14f*trail;
+                float fan=.087f+.095f*trail;
+                float height=.08f+.103f*trail;
                 float dx=(fabsf(q.x)-.795f-.063f*trail+.067f*buffeting)/fan;
                 float dz=(q.z-.115f+.057f*buffeting)/height;
                 if(fabsf(dx)>3.7f||fabsf(dz)>3)continue;
                 float turb=noise(q.x*13+q.z*9,drift*2.35f)+.61f*buffeting;
-                float mist=sat((t-along)*1.27f)*expf(-.64f*dx*dx-1.17f*dz*dz)*sat(.242f+.152f*turb)*expf(-trail*.374f);
-                V scatter=V{.081f,.102f,.119f}+V{.135f,.014f,.005f}*expf(-trail*.73f)*(1.f+4.f*(obj[11]-(int)obj[11]));
+                float mist=sat((t-along)*1.27f)*expf(-.64f*dx*dx-1.17f*dz*dz)*sat(.098f+.107f*turb)*expf(-trail*.374f);
+                V scatter=V{.081f,.102f,.119f}+V{.071f,.012f,.006f}*expf(-trail*.73f)*(1.f+4.f*(obj[11]-(int)obj[11]));
                 color=blend(color,scatter,mist);
             }
         }
@@ -537,15 +620,53 @@ struct Stage {
         Surface s=surface(h,p,ray);
         V org=p+s.n*.0014f;
         float ndv=sat(-dot(s.n,ray));
+        if(s.k==17){
+            // A thin clear instrument shield. Follow the primary ray through
+            // the cover and the reflected ray back into the passenger cabin.
+            V start=p+ray*.0008f;
+            Hit inner=intersect(start,ray,.38f,false,true);
+            V dial={};
+            if(inner.tri>=0){
+                V q=start+ray*inner.t;
+                Surface mark=surface(inner,q,ray);
+                dial=shadeSimple(mark,q,ray,1);
+            }
+            V r=refl(ray,s.n);
+            Hit reflected=intersect(org,r,1.38f,false,true);
+            V env=sky(r)*.22f;
+            if(reflected.tri>=0){
+                V pos=org+r*reflected.t;
+                Surface trim=surface(reflected,pos,r);
+                env=trim.c*.14f+trim.e;
+            }else{
+                // Grazing slit of light through the rear window. The roof
+                // clips lights above it. The lobe tracks each passing lamp.
+                for(int i=0;i<(int)cam[19];i++){
+                    const float *l=lights+10*i;
+                    if(l[7]!=1)continue;
+                    V d=lampDelta(l,p);
+                    if(d.y>-.5f)continue;
+                    float d2=dot(d,d);
+                    V delta=unit(d)-r;
+                    float width=.024f+.65f*rsqrtf(d2);
+                    float g=sq(delta.x/width)+sq(delta.z/(width*.33f));
+                    float pass=sat((.47f-r.z)*10);
+                    env=env+load(l+3)*(pass*(2.1f*expf(-g)+.083f*expf(-g*.075f))/(d2+1.f));
+                }
+            }
+            float F=fresnel(ndv,1.586f);
+            return dial*(1.f-1.55f*F)+env*(1.55f*F);
+        }
         V result=shadeSimple(s,p,ray,1);
         if(h.t>100||s.k>=20)return result;
         bool paint=s.k==3, glass=s.k==4&&objects[12*h.inst+11]>=0;
-        float coat=paint?.057f:glass?.085f:.036f;
+        bool window=s.k>=10&&s.k<=13&&s.rough<.1f;
+        float coat=paint?.067f:glass?.085f:window?.115f:.036f;
         V base=blend(splat(coat),s.c,s.metal);
         V weight=blend(base,splat(.94f),fifth(1-ndv))*(1-.88f*s.rough);
         if(s.rough<.41f||paint||glass){
             V r=refl(ray,s.n);
-            float width=paint?.0039f:.25f*sq(s.rough);
+            float width=paint?.0026f+.20f*sq(fmaxf(0.f,s.rough-.11f)):.25f*sq(s.rough);
             V mirror=secondary(org,r,width,rx,ry);
             if(paint){
                 V undercoat=secondary(org,r,.059f,ry,-rx);
@@ -567,22 +688,59 @@ struct Stage {
             }
             result=result+mirror*weight;
         }
-        if(h.t<19){
+        if(h.t<19||((s.k==15||s.k==16)&&h.t<68)){
             V tangent=unit(cross3(s.n,fabsf(s.n.z)<.8f?V{0,0,1}:V{1,0,0}));
             V ao=unit(s.n+tangent*rx+cross3(s.n,tangent)*ry);
-            Hit a=intersect(org,ao,.55f);
-            float occlusion=a.tri==-1?1:.43f+.57f*sat(a.t/.55f);
+            float scale=s.k==15||s.k==16?1.75f:.55f;
+            Hit a=intersect(org,ao,scale);
+            float occlusion=a.tri==-1?1:.33f+.67f*sat(a.t/scale);
             result=s.e+(result-s.e)*occlusion;
         }
         return result;
     }
 };
 
+// One shader and one scene allocation serve both the diagnostic and lit views.
+// The clay view freezes the shutter at the centre of the exposure.
+D void clay(int x,int y,float *out,const float *nodes,const float *faces,
+        const float *materials,const float *objects,const float *atlas,const float *lights,const float *cam){
+    int w=cam[0],h=cam[1];
+    int j=(int)cam[21];
+    float u=rand2(x+933*j,y-j*471),v=rand2(x-j*803,y+4907*j);
+    Stage stage{nodes,faces,materials,objects,atlas,lights,cam,0.f};
+    V eye=load(cam+3);
+    V ray=unit(load(cam+12)*cam[15]+load(cam+6)*(x+.5f+.5f*u-.5f*w)+load(cam+9)*(.5f*h-y-.5f-.5f*v));
+    Hit hit=stage.intersect(eye,ray,270.f);
+    float shade=.92f;
+    if(hit.tri!=-1){
+        V p=eye+ray*hit.t;
+        V n=hit.tri>=0?stage.normal(hit,ray):V{0,0,1};
+        V t=unit(cross3(n,fabsf(n.z)<.9f?V{0,0,1}:V{0,1,0}));
+        float r=sqrtf(sat(.5f+.5f*u)),a=3.14159265f*v;
+        V scatter=t*(r*cosf(a))+cross3(n,t)*(r*sinf(a))+n*sqrtf(sat(1-r*r));
+        float dist=hit.t>25?9.f:hit.t>2?1.2f:.17f;
+        Hit occ=stage.intersect(p+n*.0012f,scatter,dist);
+        float ao=sat(occ.t/dist);
+        V sun=unit(V{-.46f,-.67f,.86f}+scatter*.16f);
+        bool lit=stage.intersect(p+n*.0012f,sun,45.f,true).tri==-1;
+        float base=.32f+.16f*n.z+.12f*sat(-dot(n,ray));
+        shade=(.29f+.71f*ao)*(base+(.16f+.29f*lit)*sat(dot(n,sun)));
+        shade+= (.88f-shade)*(1-expf(-hit.t*.005f));
+    }
+    float *pix=out+4*(y*w+x);
+    if(!j){pix[0]=shade*.91f;pix[1]=shade*.964f;pix[2]=shade;pix[3]=hit.t;}
+    else{pix[0]+=shade*.91f;pix[1]+=shade*.964f;pix[2]+=shade;pix[3]+=hit.t;}
+}
+
 extern "C" __global__ void metropolis(float *out,const float *nodes,const float *faces,
         const float *materials,const float *objects,const float *atlas,const float *lights,const float *cam){
     int x=blockIdx.x*blockDim.x+threadIdx.x,y=blockIdx.y*blockDim.y+threadIdx.y;
     int w=cam[0],h=cam[1];
     if(x>=w||y>=h)return;
+    if(cam[23]){
+        clay(x,y,out,nodes,faces,materials,objects,atlas,lights,cam);
+        return;
+    }
     int ix=y*w+x;
     int sample=(int)cam[21];
     float rx=rand2(x+sample*5243,y+sample*341),ry=rand2(x-sample*8971,y+sample*1103);

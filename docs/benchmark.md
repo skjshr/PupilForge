@@ -1,8 +1,39 @@
 # What was measured
 
+## 3D expressway in 0.6
+
+City07 contains 306,380 packed triangles. These times come from one Windows 11 workstation with a Ryzen 9 5900X, RX 9070 XT, ROCm 7 and CPython 3.12.9. They exclude startup, compilation, scene construction and transport to a client. Another local CPU workload overlapped part of the run. Timings are indicative.
+
+| Operation on HIP | Observed time |
+| --- | ---: |
+| First three clear previews, 360 × 640 each | 180.67 ms |
+| Repeat those frames from RAM, median of three | 12.23 ms |
+| Score 512 settings on a prepared basis | 10.99 ms |
+| End-to-end optimization and checks | 1.08 s |
+| Three clay previews, frames 51, 84, 144 at lens 1.063 | 59.81 ms |
+| First full-resolution crop of frame 137 | 474.32 ms |
+| Pan over the cached frame, median of 11 crops | 0.08 ms |
+| Regrade and return a crop, median of 11 | 48.74 ms |
+| Trace, develop, encode and verify 144 clear frames | 43.28 s |
+| Trace, develop, encode and verify 144 wet frames | 72.77 s |
+
+Run `pupilforge --backend hip --city clear benchmark --count 512` for the first four rows. Use the [City07 settings](city.md) for the images and videos, and the 0.4 crop procedure below. Each video is 1080 × 1920 at 24 fps. The cache-hit measurements reuse existing light transport. The export times include fresh traces.
+
+### CPU traversal comparison
+
+Both builds used the same City07 geometry, camera, shading, 24 workers and MinGW-w64 g++ 5.3.0 with `-O3 -march=native -fno-math-errno`. Only the box test and BVH traversal changed. The baseline uses the 0.5 slab min/max and always retests a popped node. The new CPU path uses comparisons for finite bounds and skips the retest while the closest distance is unchanged. The GPU retains native min/max.
+
+| Motorway.render workload | Baseline | Updated | Ratio |
+| --- | ---: | ---: | ---: |
+| 360 × 640, 5 samples, total for frames 12, 51, 134 | 2.635 s | 1.153 s | 2.29× |
+| 90 × 160, 1 sample, all 144 frames | 2.738 s | 1.296 s | 2.11× |
+| 1080 × 1920, 16 samples, frame 51 | 20.603 s | 9.252 s | 2.23× |
+
+The first row is the median over five alternating pairs after warm-up. The other rows are single pairs. All float32 RGB and depth buffers were bit-identical across the two CPU builds in these tests. A separate native preview of three lit frames at a new focal length took 1.25–1.47 s including development. Other renderers and total SSD writes were outside this comparison.
+
 ## 3D expressway in 0.5
 
-City06, same hardware as 0.4, one Windows session, after scene construction. This is a 144-frame shot with 298,254 packed triangles. Reproduce the first four rows with `pupilforge --backend hip --city clear benchmark --count 512`. The remaining rows use the [example settings](city.md).
+City06, same hardware as 0.4, one Windows session, after scene construction. This is a 144-frame shot with 298,254 packed triangles. Reproduce the first four rows with `pupilforge --backend hip --city clear benchmark --count 512`. The remaining rows used the [0.5 example settings](https://github.com/skjshr/PupilForge/blob/v0.5.0/docs/city.md).
 
 | Operation | Observed time |
 | --- | ---: |

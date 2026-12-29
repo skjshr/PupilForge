@@ -10,7 +10,7 @@ For the clear view on CPU, follow the [native build instructions](native.md). Th
 python run.py --backend hip --city clear preview --frames 12 51 134 --out geometry.jpg
 python run.py --backend hip --city wet preview --quality full --frames 137 --out through-glass.jpg
 python run.py --backend hip --city wet export --height 1920 --frames 144 --output-dir out
-python show_geometry.py --frame 84 --out clay.png
+python run.py --backend hip --city clear preview --clay --frames 84 --out clay.png
 ```
 
 For repeated work, put `--city wet` or `--city clear` before `serve` in the [agent configuration](agents.md). The host chooses the scene. The worker keeps geometry on the GPU across requests. For long jobs use the CLI. The MCP worker has a 300-second limit per city request. Start with 640 for quick review. Use 1280 or 1920 for judging highlights and motion. Each number denotes frame height in pixels. No rendered frame cache goes to disk.
@@ -18,6 +18,8 @@ For repeated work, put `--city wet` or `--city clear` before `serve` in the [age
 The two modes share the same camera path, traffic, headlamps, tire spray and wet road. **Clear** retains reflection of the actual cockpit in the glass. It leaves the pane free of droplets and wipers. **Wet** adds refraction through moving water, a residual film and two physical wipers. The lens and sensor response apply to both. Duration is 1–144 frames at 24 fps, portrait and silent.
 
 A commuter train crosses at 14.6 m/s as the car leaves the shelter. The van brakes 2.86 seconds into the shot. The sedan reacts at 3.57 seconds, followed by the viewer's car at 4.05 seconds. The camera dips, dashboard readout and pointers follow the speed change, and the suspension responds to expansion joints. The closest gap from the modeled hood to the sedan at frame 144 is about 52 cm. This take stops before contact.
+
+City07 uses the axle locations to place tire shadows, with a separate soft shadow underneath the body. Tire spray, road wetness and microfacet slopes are procedural approximations. The road is a bounded analytic surface. Paint, paving repairs and puddles use road coordinates. The front wheels of the truck sit inside open arches. Tile courses and facade panels follow the curvature of the street. The instrument cluster has a curved transparent shield. It reflects nearby trim and approximates visible lights through the back window.
 
 ## Compare focal lengths
 
@@ -43,7 +45,7 @@ A new lens retraces the scene. The response contains the settings for the new vi
 - `sensor.py` applies depth-dependent haze, optical spread, lens distortion, highlight compression and fine grain. `camera.hip` handles windshield optics. `rain.py` updates water on the sloping pane.
 - The verification in `tests/test_city.py` can run with `PUPILFORGE_TEST_HIP=1` on a supported GPU. It rejects any call to either the footage decoder or the original test track during a city render.
 
-To reproduce both examples, pass `--values '{"ev":-0.24,"density":1.18,"road":0.76}'` to the export command (POSIX quoting). Use mode `clear` or `wet`. The other controls stay at 1. The comparison uses frame 84. The city examples use a wider lens than in City05. The lane directions match the overhead signs, and the rear demister and centre stop lamp sit inside the sedan's glass. Check frame 137 for the highlight roll-off on the trunk and frame 144 for the reflection of the brake lights on the hood. The standalone clay pass keeps the same camera and samples a fixed shutter instant. It omits lens defocus, colored light, markings and lettering.
+To reproduce both examples, pass `--values '{"ev":-0.035,"density":1.18,"road":0.76,"lens":1.063}'` to the export command (POSIX quoting). Use mode `clear` or `wet`. The other controls stay at 1. The comparison uses frame 84. For the matching geometry pass in the checkout run `python show_geometry.py --frame 84 --lens 1.063 --out frame84.png` with HIP or append `--backend native` for the CPU build. Both backends use the resident scene and its shader. The wheel provides the same view through `preview --clay` at the selected preview quality. The lane directions match the overhead signs, and the rear demister and centre stop lamp sit inside the sedan's glass. Check frame 137 for the highlight roll-off on the trunk and frame 144 for the reflection of the brake lights on the hood. The clay pass keeps the same camera and samples a fixed shutter instant. It omits lens defocus, colored light, markings and lettering.
 
 In city mode, optimization explores frames 12, 50 and 108. It verifies consecutive triplets 65–67 and 136–138, then checks a proposed change at 1080 × 1920 on frame 137. The faster candidate ranking approximates the sensor response. Final selection is based on the actual renderer. Clear mode only searches exposure and bloom density. The optimizer holds focal length and road roughness fixed in both modes. Set it manually to compare surface finishes.
 

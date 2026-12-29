@@ -7,7 +7,8 @@ Creative Commons Attribution 3.0 Unported (CC BY 3.0)
 https://creativecommons.org/licenses/by/3.0/
 
 Changes to ljubljana.mp4: one second from about 00:01:40.85, centre crop
-to portrait 608 x 1080, converted to 24 fps H.264, muted. The README and
-release renders additionally show synthesized rain, wipers and colour changes.
+to portrait 608 x 1080, converted to 24 fps H.264, muted. The dashcam comparison in
+docs/demo.jpg and the v0.1 dashcam example additionally show synthesized
+rain, wipers and colour changes. The 3D city uses no footage.
 Keep this credit when sharing demo footage or its adaptations.
 No endorsement by the original creator is implied.

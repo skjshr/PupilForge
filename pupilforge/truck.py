@@ -382,31 +382,101 @@ def build(m):
                 if i%3==0:
                     rod(p(a,.45,1.012),p(a,.45,1.021),.0085,steel,6)
 
-    # Cab-over engine, shallow sloping screen and aerodynamic roof cap.
+    # Cab-over engine. Keep the wheel well hollow: the bumper stops ahead
+    # of the arch and the running board sits below a recessed black riser.
     bevel(0, 5.442, 1.159, 1.939, 1.620, .704, .105, paint)
-    bevel(0, 5.507, 1.841, 1.865, 1.328, .725, .091, gasket)
-    bevel(0, 4.788, 1.869, 1.913, .231, .859, .043, paint)
+    bevel(0, 4.724, 1.864, 1.913, .179, .819, .043, paint)
     bevel(0, 5.388, 2.249, 1.908, 1.425, .170, .077, paint)
-    bevel(0, 5.946, .585, 1.925, .708, .364, .097, paint)
+    bevel(0, 6.072, .742, 1.925, .456, .151, .079, paint)
+    bevel(0, 6.105, .439, 1.935, .394, .155, .054, paint)
+    bevel(0, 6.09, .351, 1.857, .329, .042, .036, frame)
+    bevel(0, 6.08, .59, 1.662, .391, .174, .05, frame)
     box(0, 6.262, .921, 1.014, .062, .321, gasket)
     for i in range(3):
         box(0, 6.295, .803+.102*i, .981, .01, .022, satin)
     m.quad((-.859, 6.245, 1.509), (.859, 6.245, 1.509),
            (.859, 6.098, 2.190), (-.859, 6.098, 2.190), glass)
-    m.quad((-.904, 4.652, 2.93), (.904, 4.652, 2.93),
-           (.864, 5.875, 2.326), (-.864, 5.875, 2.326), paint)
+
+    # The fairing takes a shallow curve into the roof instead of a flat wedge.
+    fairing = ((4.652,2.93,.904), (4.805,2.898,.903), (5.109,2.783,.896),
+               (5.552,2.542,.879), (5.755,2.406,.871), (5.875,2.326,.859))
+    for (a,za,wa),(b,zb,wb) in zip(fairing,fairing[1:]):
+        m.quad((-wa,a,za),(wa,a,za),(wb,b,zb),(-wb,b,zb),paint)
+        for s in (-1,1):
+            m.quad((s*.895,a,2.322),(s*.895,b,2.322),
+                   (s*wb,b,zb),(s*wa,a,za),paint)
+    box(0,4.655,2.6,1.79,.009,.597,frame)
+    box(0,4.829,1.817,1.826,.036,.682,rubber)
+    _driver(m, frame, rubber, gasket, steel)
+
+    # A small compound radius on the mirror glass catches the passing street.
+    mirror = m.mat((.34,.365,.364),.086,.874)
     for s in (-1, 1):
-        x = s*.963
-        side_panel(x, [(4.934, 1.515), (6.176, 1.515), (6.037, 2.143), (4.934, 2.143)], glass)
-        side_panel(x, [(4.652, 2.32), (5.875, 2.32), (5.093, 2.74), (4.652, 2.93)], paint)
-        box(x, 4.874, 1.841, .049, .087, .694, paint)
-        box(x, 5.221, 1.835, .018, .054, .646, rubber)
-        rod((s*.940, 6.178, 1.496), (s*.940, 6.047, 2.188), .058, paint)
-        box(s*.978, 5.035, 1.363, .037, .174, .045, frame)
-        box(s*.972, 5.443, 1.131, .018, 1.366, .090, stripe)
-        box(s*.972, 4.909, 1.166, .012, .009, .645, gasket)
-        box(s*.972, 6.071, 1.197, .012, .009, .575, gasket)
-        box(s*.974, 5.49, 1.466, .018, 1.15, .023, steel)
+        for i in range(16):
+            def wheel_lip(j,top):
+                t=j*tau/32
+                return (s*(.9695 if top else 1.013),5.38+.472*cos(t),
+                        .889 if top else .382+.472*sin(t))
+            m.quad(wheel_lip(i,0),wheel_lip(i+1,0),wheel_lip(i+1,1),
+                   wheel_lip(i,1),paint)
+        # Wheelhouse return, inner liner, sill and anti-slip steps.
+        box(s*.55,5.38,.551,.058,.939,.436,gasket)
+        box(s*.789,5.841,.532,.39,.047,.304,gasket)
+        bevel(s*.983,5.875,.559,.059,.063,.356,.011,paint)
+        box(s*.792,4.789,.633,.319,.204,.405,frame)
+        box(s*.93,4.764,.746,.115,.281,.152,paint)
+        box(s*.909,4.757,.602,.182,.269,.055,steel)
+        box(s*.921,4.749,.643,.156,.231,.028,rubber)
+        for y in (4.68,4.732,4.784,4.836):
+            box(s*.922,y,.659,.155,.022,.01,old)
+        box(s*.953,5.926,.517,.042,.221,.018,satin)
+        for y in (5.956,6.014,6.072,6.13):
+            box(s*.89,y,.519,.121,.02,.011,old)
+        box(s*.869,6.221,.593,.124,.101,.161,paint)
+        for y in (5.928,6.224):
+            rod((s*.96,y,.4),(s*.978,y,.4),.012,old,6)
+
+        # Three-dimensional rubber window reveal. Behind it the glazing
+        # sees a seated driver, with a fixed quarter-light ahead of the sash.
+        rings=[]
+        for x,inset in ((.952,0),(.973,.012),(.974,.026),(.954,.034)):
+            profile=[]
+            for i,(sy,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                for j in range(4):
+                    t=(i+j/3)*tau/4
+                    z=1.837+sz*.278+(.056-inset)*sin(t)
+                    y=5.483+sy*.645+(.056-inset)*cos(t)
+                    y-=.221*(z-1.503)*max(0,(y-4.782)/1.402)
+                    profile.append((s*x,y,z))
+            rings.append(profile)
+        for j in range(16):
+            for layer,mat in enumerate((paint,frame,gasket)):
+                a,b=rings[layer:layer+2]
+                m.quad(a[j-1],a[j],b[j],b[j-1],mat)
+            m.tri((s*.954,5.461,1.839),rings[-1][j-1],rings[-1][j],glass)
+        box(s*.922,4.758,1.838,.089,.167,.684,paint)
+        box(s*.948,5.395,2.172,.048,1.285,.051,paint)
+        box(s*.94,5.423,1.514,.054,1.421,.036,gasket)
+        box(s*.961,5.874,1.838,.026,.034,.611,frame)
+        box(s*.976,5.86,1.838,.005,.006,.609,steel)
+        rod((s*.94,6.181,1.496),(s*.94,6.038,2.188),.055,paint,10)
+        m.quad((s*.94,6.178,1.496),(s*.848,6.245,1.496),
+               (s*.848,6.098,2.19),(s*.94,6.041,2.19),paint)
+        # Door shut lines, return over the wheel and a recessed pull handle.
+        for y in (4.749,6.127):
+            box(s*.971,y,1.237,.006,.007,.534,gasket)
+        for y,z,yy,zz in ((4.749,.978,4.797,.923),(4.797,.923,6.119,.923),
+                          (6.119,.923,6.127,.975),(4.749,1.494,4.749,2.193),
+                          (4.749,2.193,6.004,2.193)):
+            rod((s*.972,y,z),(s*.972,yy,zz),.0037,rubber,4)
+        box(s*.972,5.443,1.131,.018,1.366,.09,stripe)
+        box(s*.972,5.443,1.181,.018,1.366,.011,leaf)
+        box(s*.971,5.47,1.475,.015,1.29,.022,steel)
+        bevel(s*.974,4.976,1.351,.016,.187,.074,.007,gasket)
+        bevel(s*.991,4.975,1.374,.037,.149,.032,.012,frame)
+        box(s*1.008,4.975,1.384,.004,.128,.005,steel)
+        rod((s*.97,4.928,1.273),(s*.979,4.928,1.273),.015,satin,8)
+        box(s*.98,4.928,1.273,.003,.003,.016,gasket)
         box(s*.976, 5.947, 1.346, .014, .101, .108, teal)
         for i in range(3):
             box(s*.984,5.947,1.362-i*.017,.002,.065-i*.012,.008,ivory)
@@ -414,11 +484,112 @@ def build(m):
             side_panel(s*.978,[(u if s>0 else 11.09-u,z) for u,z in points],mat)
         _wing(cab_mark,5.29,1.219,.217,navy,teal)
         _stencil(cab_mark,"417",5.55,1.283,.081,navy)
-        box(s*.939, 4.786, .594, .129, .385, .104, steel)
-        box(s*.740, 6.244, .901, .314, .064, .196, headlamp)
-        box(s*.953, 6.079, .968, .059, .113, .067, amber)
-        rod((s*.948, 6.007, 1.506), (s*1.119, 6.228, 1.587), .018, frame)
-        rod((s*1.119, 6.228, 1.587), (s*1.119, 6.228, 2.138), .016, frame)
-        rod((s*1.119, 6.228, 2.138), (s*.921, 6.062, 2.184), .016, frame)
-        bevel(s*1.119, 6.196, 1.863, .171, .090, .327, .033, frame)
-        box(s*1.119, 6.145, 1.863, .141, .021, .295, glass)
+        box(s*.740,6.244,.901,.314,.064,.196,headlamp)
+        bevel(s*.962,6.082,.978,.059,.134,.081,.022,frame)
+        bevel(s*.977,6.082,.978,.047,.109,.062,.018,amber)
+        box(s*1.001,6.082,.979,.003,.083,.014,yellow)
+        # Cast supports and split convex mirror, both aimed slightly inwards.
+        for y,z in ((6.029,1.492),(6.035,2.159)):
+            bevel(s*.977,y,z,.062,.107,.068,.011,frame)
+            rod((s*.983,y,z),(s*1.176,6.201,z+.021),.017,frame)
+        rod((s*1.176,6.201,1.512),(s*1.176,6.201,2.18),.016,frame)
+        for z,h in ((1.902,.296),(1.684,.113)):
+            def shell(u,v,d):
+                return (s*(1.183+u+.129*d),6.14-.129*u+d,z+v)
+            edge=[]
+            for j,(sx,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                for k in range(4):
+                    a=(j+k/3)*tau/4
+                    edge.append([(shell(sx*.071+r*cos(a),sz*(h*.5-.032)+r*sin(a),d))
+                                 for r,d in ((.004,.077),(.029,.039),(.032,0),
+                                             (.021,-.003),(.019,.003))])
+            for j,a in enumerate(edge):
+                b=edge[j-1]
+                for k,mat in enumerate((frame,rubber,frame,gasket)):
+                    m.quad(a[k],b[k],b[k+1],a[k+1],mat)
+                m.tri(a[0],b[0],shell(0,0,.079),frame)
+                def normal(p):
+                    return (s*(.129+1.57*(s*p[0]-1.183)),-1.,(p[2]-z)*1.2)
+                m.tri(a[-1],b[-1],shell(0,0,-.003),mirror,
+                      (normal(a[-1]),normal(b[-1]),(s*.129,-1.,0.)))
+
+
+def _driver(m, frame, rubber, gasket, steel):
+    """Right-hand driving position. Faces and sleeves are seen through the side glass."""
+    seat=m.mat((.058,.063,.071),.87)
+    navy=m.mat((.039,.065,.099),.79)
+    cloth=m.mat((.114,.168,.211),.83)
+    cuff=m.mat((.295,.353,.371),.72)
+    skin=m.mat((.293,.151,.092),.71)
+    shadow=m.mat((.154,.074,.043),.77)
+    light=m.mat((.436,.234,.131),.67)
+    hair=m.mat((.021,.015,.011),.8)
+    screen=m.mat((.016,.024,.032),.32,emit=(.037,.094,.113))
+
+    # Sculpted seat backs, adjustable restraints, sun visors and instrument hood.
+    for s in (-1,1):
+        for x in (.473,.66):
+            m.tube((x*s,5.181,1.681),(x*s,5.163,1.872),.011,steel,6)
+        m.ball((s*.563,5.181,1.551),(.269,.106,.242),seat,10,5)
+        m.ball((s*.563,5.161,1.912),(.157,.087,.139),seat,10,5)
+        m.box((s*.568,6.023,2.104),(.453,.04,.112),frame)
+    m.box((0,5.427,2.151),(1.864,1.134,.052),seat)
+    m.box((0,6.082,1.52),(1.801,.249,.103),frame)
+    m.ball((.594,5.997,1.557),(.25,.13,.124),rubber,12,5)
+    m.box((.591,5.878,1.586),(.203,.015,.052),screen)
+    # Wheel tilted about 30 degrees above horizontal.
+    wheel=[]
+    for i in range(20):
+        a=tau*i/20
+        wheel.append((.619+.184*cos(a),5.811+.16*sin(a),1.63+.091*sin(a)))
+    for j,p in enumerate(wheel):
+        m.tube(wheel[j-1],p,.018,rubber,5)
+    m.tube((.619,5.811,1.63),(.619,5.96,1.39),.043,frame,8)
+    m.box((.619,5.816,1.628),(.174,.099,.062),rubber)
+    for j in (0,10):
+        m.tube((.619,5.812,1.634),wheel[j],.018,frame,5)
+
+    # The driver leans a little forward, eyes on the road. The brow and ears,
+    # cap brim, collar, shoulder belt and hands break up the profile.
+    def section(rows,segments=12):
+        prev=None
+        for y,z,w,d,mat in rows:
+            ring=[(.637+w*cos(tau*i/segments),y+d*sin(tau*i/segments),z)
+                  for i in range(segments)]
+            if prev:
+                for i,(a,b) in enumerate(zip(prev,ring)):
+                    m.quad(prev[i-1],a,b,ring[i-1],mat)
+            prev=ring
+
+    section(((5.375,1.423,.189,.134,navy),(5.398,1.641,.206,.152,navy),
+             (5.414,1.746,.215,.143,cloth),(5.417,1.79,.158,.117,navy),
+             (5.442,1.821,.097,.093,cloth),(5.446,1.836,.077,.083,cuff),
+             (5.462,1.922,.062,.073,shadow)))
+    # Jaw, cheeks and cranium; rear hair wraps down below the ears.
+    section(((5.554,1.837,.034,.047,shadow),(5.536,1.852,.061,.078,shadow),
+             (5.511,1.908,.087,.106,skin),(5.514,1.951,.083,.104,light),
+             (5.512,1.979,.082,.102,skin),(5.509,2.017,.088,.106,shadow),
+             (5.493,2.055,.076,.094,hair),(5.489,2.075,.021,.036,hair)))
+    m.ball((.637,5.438,1.974),(.093,.074,.117),hair,12,6)
+    m.ball((.716,5.492,1.928),(.018,.021,.034),skin,8,4)
+    m.ball((.636,5.618,1.924),(.022,.022,.017),skin,8,4)
+    m.tube((.718,5.523,1.969),(.675,5.606,1.968),.006,hair,5)
+    m.ball((.687,5.596,1.955),(.01,.005,.004),gasket,6,4)
+    section(((5.488,1.999,.101,.135,navy),(5.488,2.024,.102,.134,navy),
+             (5.484,2.064,.096,.109,cloth),(5.479,2.093,.055,.072,navy),
+             (5.479,2.099,.002,.002,navy)))
+    m.ball((.637,5.618,2.009),(.098,.095,.011),navy,12,4)
+    m.quad((.904,4.835,1.835),(.932,4.835,1.796),(.845,5.429,1.763),
+           (.802,5.438,1.795),gasket)
+    m.quad((.802,5.438,1.795),(.845,5.429,1.763),(.535,5.592,1.501),
+           (.494,5.584,1.528),gasket)
+    for shoulder,elbow,grip in (((.803,5.418,1.715),(.84,5.553,1.506),wheel[2]),
+                                 ((.467,5.428,1.72),(.422,5.562,1.519),wheel[9])):
+        m.ball(shoulder,(.082,.085,.071),cloth,8,4)
+        m.tube(shoulder,elbow,.074,navy,8)
+        m.ball(elbow,(.067,.072,.066),navy,8,4)
+        wrist=tuple(a+.807*(b-a) for a,b in zip(elbow,grip))
+        m.tube(elbow,wrist,.052,cloth,8)
+        m.tube(wrist,grip,.03,skin,7)
+        m.ball(wrist,(.047,.032,.032),cuff,8,4)
+        m.ball(grip,(.039,.053,.047),skin,8,4)

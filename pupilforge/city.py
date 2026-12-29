@@ -105,20 +105,31 @@ def build(m):
     clerestory = m.mat((.021,.046,.053),.16,.21,(.34,.39,.32),10)
     patina = m.mat((.073,.104,.097),.44,.46)
     amber = m.mat((.36,.21,.09),.44,emit=(.87,.403,.097))
-    porcelain = m.mat((.48,.428,.351),.44,.15)
     white_enamel = m.mat((.56,.55,.48),.42,.19)
     fire_red = m.mat((.37,.025,.012),.35,.21)
     indicator = m.mat((.5,.09,.01),emit=(2.4,.05,.017))
     exit_green = m.mat((.035,.29,.10),emit=(.108,1.23,.52))
     galvanized = m.mat((.34,.36,.355),.63,.29)
     rubber = m.mat((.016,.019,.021),.63)
-    service_tile = m.mat((.36,.328,.28),.74,.10,(.031,.021,.011))
+    # Wall finishes have separate material IDs from furniture, machinery
+    # and railings. Tile courses are 240 x 75 mm, rainscreens 1550 x 825 mm.
+    service_tile = m.mat((.36,.328,.28),.74,.10,(.031,.021,.011),15)
+    cream_tile = m.mat((.43,.38,.31),.51,.09,kind=15)
+    umber_tile = m.mat((.244,.182,.136),.47,.12,kind=15)
+    slate_tile = m.mat((.164,.173,.175),.58,.07,kind=15)
+    anodized = m.mat((.298,.322,.346),.38,.53,kind=16)
+    pearl_panel = m.mat((.423,.412,.38),.54,.19,kind=16)
+    dark_panel = m.mat((.066,.079,.091),.41,.41,kind=16)
+    brass_panel = m.mat((.245,.174,.112),.39,.49,kind=16)
     opal = m.mat((.52,.55,.53),.54,.05,(.73,.81,.75))
     extras = []
+    sign_returns = []
 
     def billboard(f, u, z, w, h, kind):
         # Sheet-metal return, inset light box, separate front and hood.
-        f.box(u, .22, z, w+.20, .46, h+.20, black)
+        f.box(u, .22, z, w+.20, .46, h+.20, dark_panel)
+        if kind in (26,27,30,31):
+            sign_returns.append((f,u,z,w,h))
         f.panel(u, .462, z, w, h, signs[kind])
         f.box(u, .31, z+h/2+.10, w+.38, .66, .094, steel)
         f.box(u, .38, z-h/2-.12, w+.12, .44, .107, alloy)
@@ -138,7 +149,7 @@ def build(m):
         # Set-back lift house and a roofline broken by compressors and vents.
         hw, hh = w*rng.uniform(.26,.53), rng.uniform(2.7,5.4)
         u = side*.12*w
-        f.box(u,-depth*.6,top+.24+hh/2,hw,depth*.43,hh,concrete)
+        f.box(u,-depth*.6,top+.24+hh/2,hw,depth*.43,hh,pearl_panel)
         f.box(u,-depth*.6,top+.32+hh,hw+.36,depth*.43+.38,.19,steel)
         if near:
             for i in range(5):
@@ -203,7 +214,7 @@ def build(m):
         h = FLOOR*count
         top = base+h
         f.panel(0,.025,base+h*.5,w,h,window)
-        trim = [steel,alloy,ivory,concrete][style]
+        trim = (steel,anodized,cream_tile,slate_tile)[style]
         # Deeper spandrels in older buildings. Tower mullions run past floors.
         pitch = (1, 3, 2, 4)[style]
         for i in range(0,bays+1,pitch):
@@ -218,7 +229,10 @@ def build(m):
                 continue
             if distance > 138 and j%3:
                 continue
-            f.box(0,.127,z,w+.26,.34,(.17,.24,.53,.34)[style],wall)
+            # Deep ceramic spandrels return around the piers on older shops.
+            # Respect the clear opening of the corresponding glass family.
+            sill = (.0,.127,.085,.203)[style]
+            f.box(0,.127,z+sill,w+.26,.34,(.17,.64,1.21,.72)[style],wall)
             if distance < 112:
                 f.box(0,.271,z+.16,w+.29,.19,.076,steel)
             if style == 3 and distance < 104 and distance!=101:
@@ -258,7 +272,10 @@ def build(m):
                   65:(.42,.338,.212),80:(.32,.41,.43),88:(.31,.328,.272),
                   101:(.59,.341,.176),109:(.153,.214,.262),129:(.47,.43,.29),
                   173:(.201,.258,.32)}.get(y,room)
-            wall={31:steel,38:tile,57:alloy,65:granite,88:tile,101:bronze}.get(y,wall)
+            wall={-17:anodized,-15:dark_panel,10:umber_tile,13:slate_tile,
+                  31:dark_panel,38:umber_tile,57:anodized,65:slate_tile,80:pearl_panel,
+                  88:cream_tile,101:umber_tile,109:dark_panel,129:cream_tile,
+                  137:slate_tile,173:anodized,208:dark_panel}.get(y,wall)
         window = m.mat(tint,.23,.24,tuple(v*scale for v in room),10+style)
         front.box(0,-depth/2,(top-9)/2,w,depth,top+9,wall)
         for face,bays in ((front,nx),(flank,ny)):
@@ -291,7 +308,7 @@ def build(m):
                 ink=rng.choice((edge,orange,white,sodium))
                 if y in (38,80,88) and (i+y)%3:
                     width=depth*.274
-                    flank.box(u,.61,z,width,.98,.19,black)
+                    flank.box(u,.61,z,width,.98,.19,dark_panel)
                     flank.box(u,.74,z-.12,width-.20,.65,.058,lit_ceiling)
                     for lamp in (-1,0,1):
                         flank.box(u+lamp*width*.33,1.105,z,.59,.04,.128,ink)
@@ -347,7 +364,7 @@ def build(m):
         u=-depth*.5+2.57
         first=base+FLOOR*2
         levels=round((top-first)/FLOOR)
-        f.box(u,.29,(top+first)/2,5.06,.64,top-first,concrete)
+        f.box(u,.29,(top+first)/2,5.06,.64,top-first,cream_tile)
         for x in (u-2.37,u+2.37):
             f.box(x,2.59,(top+first)/2,.13,.15,top-first+1.,steel)
         for i in range(levels):
@@ -400,7 +417,7 @@ def build(m):
         length=depth-start*2*BAY
         for floor in range(2,floors):
             z=base+floor*FLOOR
-            flank.box(start*BAY, .65,z-.04,length,1.34,.19,granite)
+            flank.box(start*BAY, .65,z-.04,length,1.34,.19,pearl_panel)
             flank.box(start*BAY,1.3,z+.99,length,.079,.066,alloy)
             for bay in range(start,modules):
                 u=(bay+.5)*BAY*2-depth*.5
@@ -409,7 +426,7 @@ def build(m):
                 k=r.random()
                 flank.box(u,1.267,z+.49,3.08,.079,.814,
                           frost if k>.88 else opaque)
-                flank.box(u-1.53, .73,z+1.17,.075,1.184,2.18,tile)
+                flank.box(u-1.53, .73,z+1.17,.075,1.184,2.18,service_tile)
                 if k>.67:
                     flank.box(u-1.013,.89,z+.415,.81,.45,.68,granite)
                     flank.box(u-1.013,1.125,z+.415,.74,.029,.59,black)
@@ -429,10 +446,10 @@ def build(m):
         # A set-back dining floor with pools of light, furniture and patrons.
         f.box(u,.61,z+h/2,w,1.17,h,screen)
         f.panel(u,1.212,z+h/2,w,h,lounge)
-        f.box(u,1.65,z+.14,w+.16,1.78,.32,bronze)
-        f.box(u,1.57,z+h-.18,w+.16,2.27,.30,granite)
+        f.box(u,1.65,z+.14,w+.16,1.78,.32,brass_panel)
+        f.box(u,1.57,z+h-.18,w+.16,2.27,.30,pearl_panel)
         f.box(u,1.75,z+h-.364,w-.2,1.73,.047,lit_ceiling)
-        f.box(u,2.48,z+.557,w,.07,.426,opaque)
+        f.box(u,2.48,z+.557,w,.07,.426,dark_panel)
         f.box(u,2.51,z+.833,w,.068,.048,copper)
         bays=round(w/(2*BAY))
         for i in range(bays):
@@ -473,7 +490,7 @@ def build(m):
             arc.box(width/2,.054,base+h/2,.058,.084,h,steel)
             for j in range(2,levels+1):
                 z=base+j*FLOOR
-                arc.box(0,.037,z,width+.065,.235,.53,alloy)
+                arc.box(0,.037,z+.036,width+.065,.235,.602,anodized)
                 if j in (3,levels):
                     arc.box(0,.181,z-.265,width+.069,.102,.073,warm)
         # Straight wings anchor the curved volume; opaque metal strips return
@@ -487,7 +504,7 @@ def build(m):
                 wing.box((k-1.5)*BAY,.035,base+h/2,.083,.137,h,steel)
             for j in range(2,levels+1):
                 z=base+j*FLOOR
-                wing.box(0,.037,z,4.65,.235,.53,alloy)
+                wing.box(0,.037,z+.036,4.65,.235,.602,anodized)
                 if j in (3,levels):
                     wing.box(0,.181,z-.265,4.65,.102,.073,warm)
         f.box(center+.1,.03,base+h+.32,4.97,4.84,.72,steel)
@@ -499,14 +516,14 @@ def build(m):
         f.box(0,.61,z+FLOOR,span,1.21,2*FLOOR,black)
         f.panel(0,1.231,z+FLOOR,span,2*FLOOR,clerestory)
         for h in (0,2*FLOOR):
-            f.box(0,1.26,z+h,span+.16,2.48,.44,patina)
+            f.box(0,1.26,z+h,span+.16,2.48,.44,dark_panel)
             f.box(0,2.51,z+h+.1,span+.21,.119,.095,alloy)
         f.box(0,1.72,z+2*FLOOR-.27,span,1.41,.079,lit_ceiling)
         for i in range(15):
             u=(i-7)*span/15
             f.box(u,1.61,z+FLOOR,.10,.77,2*FLOOR,alloy)
             if i%4==0:
-                f.box(u,1.7,z+FLOOR,.38,1.53,2*FLOOR,patina)
+                f.box(u,1.7,z+FLOOR,.38,1.53,2*FLOOR,dark_panel)
                 f.box(u,2.49,z+FLOOR,.09,.064,2*FLOOR,bronze)
             if i in (1,2,5,9,10,11):
                 f.box(u,1.76,z+6.26,1.18,.17,.081,white)
@@ -546,7 +563,7 @@ def build(m):
             f.box(u+dx,.746,(top+first)/2,.104,.14,top-first,bronze)
         for i in range(count):
             h=first+i*FLOOR
-            f.box(u,.74,h+.14,2.27,.36,.27,tile)
+            f.box(u,.74,h+.14,2.27,.36,.27,cream_tile)
             if i in (0,2,3,5):
                 condenser(f,u-.11,h+1.17,.995)
             else:
@@ -603,7 +620,7 @@ def build(m):
             f=Face(m,x+side*w*.5,y,0)
             flank=Face(m,x,y+d*.5,-side*pi/2)
             top=floors*FLOOR-.38*index
-            wall=(porcelain,black,patina)[index%3]
+            wall=(cream_tile,dark_panel,slate_tile)[index%3]
             windows=(lounge,curtain,clerestory)[index%3]
             f.box(0,-d/2,(top-6)/2,w,d,top+6,wall)
             for face,span in ((f,w),(flank,d)):
@@ -662,7 +679,7 @@ def build(m):
             d=13.6+out
             f.box(u,out-d/2,h+FLOOR/2,width,d,FLOOR,black)
             f.panel(u,out+.027,h+FLOOR/2,width,FLOOR,lounge if level==1 else clerestory)
-            f.box(u,out-.5*d,h+FLOOR,width+1.01,d+.94,.46,porcelain)
+            f.box(u,out-.5*d,h+FLOOR,width+1.01,d+.94,.46,pearl_panel)
             f.box(u,out+.47,h+FLOOR-.21,width+1.03,.19,.098,bronze)
             for j in range(round(width/BAY)+1):
                 f.box(u-width*.5+j*BAY,out+.15,h+FLOOR/2,.14,.37,FLOOR,copper)
@@ -762,7 +779,7 @@ def build(m):
             # A partially clad service shaft and lowered perforated shades
             # interrupt the office grid at the corner.
             x=-w*.5+.49
-            f.box(x,.43,(top+base)/2,.95,.57,top-base,concrete)
+            f.box(x,.43,(top+base)/2,.95,.57,top-base,slate_tile)
             for j in range(2,8):
                 z=base+j*FLOOR
                 f.box(x,.74,z+.32,1.08,.39,.42,alloy)
@@ -827,7 +844,7 @@ def build(m):
             u=-side*(w*.5-1.1)
             for i in range(2,8):
                 z=base+i*FLOOR
-                f.box(u,.323,z+1.5,2.04,.67,3.27,granite)
+                f.box(u,.323,z+1.5,2.04,.67,3.27,cream_tile)
                 f.box(u,.683,z+1.67,.91,.082,1.3,porthole if i%3 else warm)
                 f.box(u,.767,z+1.67,.064,.093,1.31,steel)
                 f.box(u,.761,z+1.12,1.19,.25,.12,black)
@@ -934,7 +951,7 @@ def build(m):
             for z in (2.74,3.36):
                 bar.box(u,1.36,z,.21,.21,.097,black)
 
-    lobby,d=approach(1,9.2,-17.42,10,9.3,8,clerestory,granite)
+    lobby,d=approach(1,9.2,-17.42,10,9.3,8,clerestory,pearl_panel)
     lobby.box(0,.42,5.82,d,.87,.36,steel)
     lobby.box(0,.61,5.57,d,.95,.16,copper)
     lobby.box(0,.58,5.45,d-.24,.73,.052,lit_ceiling)
@@ -1090,3 +1107,59 @@ def build(m):
         annex.box(4.54,.59,z,3.41,1.25,.37,concrete)
         annex.panel(4.54,1.23,z+.61,3.41,.91,opaque)
         annex.panel(4.54,1.27,z+1.14,3.41,.092,alloy)
+
+    # Keep sign hardware behind the original illuminated face. At this
+    # distance a cable is a narrow strip, the angle post and driver box
+    # need a full cross-section for the changing silhouette.
+    def strap(f,a,b,width,mat):
+        m.quad(f.at(*a),f.at(*b),f.at(b[0],b[1],b[2]+width),
+               f.at(a[0],a[1],a[2]+width),mat)
+
+    for face,u,z,w,h in sign_returns:
+        s=1 if u>0 else -1
+        outer=u+s*(w*.5+.117)
+        wall=u-s*(w*.5+.29)
+        face.box(outer,.13,z,.103,.33,h+.24,steel)
+        strap(face,(outer,.14,z+h*.5+.09),(wall,.14,z+h*.5+.81),.074,alloy)
+        for offset in (-.38,.06,.38):
+            face.panel(outer,.33,z+offset*h,.138,.19,galvanized)
+        bottom=z-h*.5
+        face.box(wall,.37,bottom-.52,.34,.33,.63,galvanized)
+        face.panel(wall,.549,bottom-.52,.29,.43,steel)
+        face.panel(wall+.06,.552,bottom-.39,.095,.043,indicator)
+        prev=(u,.31,bottom-.16)
+        for j in range(1,7):
+            t=j/6.
+            p=(u+(wall-u)*t,.31+.084*sin(pi*t),bottom-.16-.41*t-.43*sin(pi*t))
+            strap(face,prev,p,.044,rubber)
+            prev=p
+
+    # Slatted kitchen vents beside the two bright corner businesses. Narrow
+    # metal hoods keep the cutouts dark even where street lights face the wall.
+    for f,flank,w,d,base,top,side,y in extras:
+        if y in (65,88):
+            x=-side*(w*.5-(1.32 if y==65 else 2.91))
+            z=top-(5.19 if y==65 else 8.5)
+            f.box(x,.43,z,1.69,.44,1.37,anodized)
+            f.panel(x,.66,z,1.49,1.16,rubber)
+            for i in range(6):
+                f.panel(x,.69,z-.48+i*.19,1.47,.091,galvanized)
+            f.box(x,.76,z+.71,1.89,.82,.121,dark_panel)
+            if y==65:
+                # Short split curtains hang behind the dining room glass.
+                z=base+6*FLOOR-.39
+                f.panel(4.97,2.16,z,3.36,.052,bronze)
+                for j in range(6):
+                    drop=.58+.064*sin(2.2*j)
+                    f.panel(3.62+.53*j,2.13,z-drop/2,.488,drop,
+                            linen if j in (1,4) else smoked_oak)
+        elif y==101:
+            # A service cupboard at the foot of the hotel exterior stairs.
+            u=-d*.5+3.26
+            h=base+3*FLOOR+1.36
+            flank.box(u,.54,h,1.01,.55,2.05,slate_tile)
+            for s in (-1,1):
+                flank.panel(u+s*.24,.841,h,.451,1.82,anodized)
+                flank.panel(u+s*.066,.86,h,.044,.22,black)
+                for j in range(3):
+                    flank.panel(u+s*.24,.867,h+.57+j*.074,.33,.037,opaque)

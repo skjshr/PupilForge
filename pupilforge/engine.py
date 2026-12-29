@@ -234,7 +234,7 @@ class Engine:
         self._full_proof=(pose,rgb,lights,grade,image)
         return image
 
-    def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None):
+    def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None,clay=False):
         start=perf_counter()
         if frames is None:
             frames=[12,51,134] if self.world else [1,12,21]
@@ -242,8 +242,10 @@ class Engine:
             raise ValueError('Choose one to six frames')
         if any(type(n) is not int or not 1<=n<=self.max_frame for n in frames):
             raise ValueError('Invalid frame for this scene.')
-        if quality not in ('fast','full') or type(hold)!=bool or type(compare)!=bool:
+        if quality not in ('fast','full') or any(type(flag) is not bool for flag in (hold,compare,clay)):
             raise ValueError('Invalid preview options')
+        if clay and self.world is None:
+            raise ValueError('Clay preview requires a 3D city scene')
         if crop is not None:
             if not isinstance(crop,list) or len(crop)!=4 or any(type(v)!=int for v in crop):
                 raise ValueError('Expected [x,y,width,height]')
@@ -255,20 +257,27 @@ class Engine:
         layout=(tuple(frames),quality,tuple(crop) if crop else None)
         if compare and (not self.anchor or self.anchor[0]!=layout):
             raise ValueError('Hold a preview with matching frames and crop first')
+        height=1920 if quality=='full' else 640
         panels=[]
         for n in frames:
-            if quality=='full' and self.scene=='city-clear':
+            if clay:
+                im=self.world.clay_image(n,height,lens=opt['lens'])
+            elif quality=='full' and self.scene=='city-clear':
                 im=self._clear_proof(n,opt)
             else:
-                im=self.render(n,opt,1920 if quality=='full' else 640)
+                im=self.render(n,opt,height)
             panels.append(im[y:y+h,x:x+w].copy() if crop else im)
         rows=[panels]
         info=dict(**self.info(),frames=frames,values=opt,quality=quality)
+        if self.world is not None:
+            info['clay']=clay
         if compare:
-            info['baseline']=self.anchor[2]
+            info['baseline']=self.anchor[2].copy()
+            if self.world is not None:
+                info['baseline_clay']=self.anchor[3]
             rows.insert(0,self.anchor[1])
         if hold:
-            self.anchor=(layout,panels,opt)
+            self.anchor=(layout,panels,opt.copy(),clay)
         proof=contact(rows)
         info['ms']=round((perf_counter()-start)*1000,2)
         return info,proof
