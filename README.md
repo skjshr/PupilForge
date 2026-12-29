@@ -10,6 +10,8 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 Look right into the door mirror. The sedan passes on the right, signals left and crosses into your lane. The queue brakes under the flyover. Watch the high stop lamp reflect off the boot lid and the bonnet. The last shot ends just short of contact. Both eight-second POV movies use the same 3D traffic and camera at 24 fps. The four-second [exterior inspection](docs/city.md#follow-a-moving-taxi) pairs the shaded street with the bare geometry at the same instant. All three movies are silent.
 
+[Compare the shaded view with the geometry](docs/city.md#city29--compare-the-drivers-view-with-the-geometry) from inside the car. On the main branch, `inspect_boulevard.py --pov-pair` renders both views for the entire drive. The linked movies above are from release 0.22.0.
+
 [City28](docs/city.md#city28--braking-at-night) uses original geometry and an analytic road. No dashcam footage is loaded by the city renderer. The separate short windshield example uses a [credited clip](pupilforge/CREDITS.txt).
 
 In a trusted Python session you can [replace one traffic model](docs/agents.md#replace-a-traffic-model-in-python) without rebuilding the street. On City26 a taxi change and two small previews took [266 ms at the median](docs/benchmark.md#city26--replacing-a-vehicle) on an RX 9070 XT. A resident HIP worker can also [preview road changes](docs/agents.md#repeat-a-road-adjustment) without retracing every pixel. See the [measurements](docs/benchmark.md#city24--revising-wet-pavement) for the tested setup.

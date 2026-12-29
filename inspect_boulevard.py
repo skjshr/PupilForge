@@ -1,4 +1,4 @@
-"""Inspect the sedan at a fixed instant or follow the taxi with a moving camera."""
+"""Inspect the sedan, track the taxi or compare the driver's view with bare geometry."""
 import argparse
 from math import cos, sin
 import os
@@ -11,7 +11,7 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from pupilforge import boulevard, sensor
+from pupilforge import BOULEVARD_FRAMES, boulevard, sensor
 from pupilforge.engine import controls, look_args
 from pupilforge.metropolis import Motorway, CityView, curve, ego, shot_time
 from pupilforge.tasks import _verify_video
@@ -105,6 +105,14 @@ def taxi_width(height):
 
 
 def inspection(world, u, args):
+    if not args.taxi_pair and args.pov_pair:
+        n = 1 + round(u * (BOULEVARD_FRAMES - 1))
+        h, lens = args.height, TAXI_LOOK["lens"]
+        raw = world.render(n, h, spp=args.samples, road=TAXI_LOOK["road"],
+                           lens=lens, **look_args(TAXI_LOOK))
+        lit = sensor.develop(*sensor.atmos(*raw, wet=False), n, TAXI_LOOK)
+        clay = world.clay_image(n, h, lens=lens, spp=min(args.samples, 4))
+        return np.hstack((lit, np.full((h, 8, 3), 14, 'u1'), clay))
     if not args.taxi_pair:
         return render(world, u, args.height, args.samples, args.clay)
     n = FIRST + round(u * (PASS_FRAMES-1))
@@ -125,6 +133,9 @@ def movie(world, dest, args):
     if args.taxi_pair:
         width, height = taxi_width(args.height), 2*args.height + 8
         frames = PASS_FRAMES
+    elif args.pov_pair:
+        width, height = 2 * (args.height * 9 // 16) + 8, args.height
+        frames = BOULEVARD_FRAMES
     else:
         width, height = args.height * 16 // 9, args.height
         frames = 192
@@ -155,17 +166,21 @@ def movie(world, dest, args):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--backend", choices=("hip", "native"), default="hip")
-    p.add_argument("--height", type=int, choices=(360, 540, 624, 720, 1080), default=540)
+    p.add_argument("--height", type=int, choices=(360, 540, 624, 720, 960, 1080, 1920), default=540)
     p.add_argument("--samples", type=int, default=8)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--clay", action="store_true", help="Render bare geometry")
     mode.add_argument("--taxi-pair", action="store_true",
                       help="Follow the moving taxi with lit and clay views stacked vertically")
+    mode.add_argument("--pov-pair", action="store_true",
+                      help="Show the driver's lit view and bare geometry side by side")
     p.add_argument("--at", type=float, help="Render one PNG at a path position from 0 to 1")
     p.add_argument("--out", type=Path, required=True, help="New MP4, or PNG with --at")
     args = p.parse_args()
     if args.height == 624 and not args.taxi_pair:
         p.error("624 is a panel height for --taxi-pair")
+    if args.height in (960, 1920) and not args.pov_pair:
+        p.error("960 and 1920 are panel heights for --pov-pair")
     ext = ".mp4" if args.at is None else ".png"
     if args.out.suffix.lower() != ext or os.path.lexists(args.out) or not args.out.parent.is_dir():
         p.error(f"Use an unused {ext} filename in an existing directory")

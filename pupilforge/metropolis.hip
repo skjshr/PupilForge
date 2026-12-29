@@ -1057,7 +1057,8 @@ struct Stage {
         return V{dx,dy,0}*(slope/r);
     }
     D V asphalt(V p,V ray,float distance,float rx,float ry)const{
-        float x=lateral(p),y=cam[20]+cam[25]*azimuth(p);
+        float theta=azimuth(p);
+        float x=lateral(p),y=cam[20]+cam[25]*theta;
         // Milled aggregate, longitudinal compaction and repairs are anchored in metres.
         float gravel=noise(x*133,y*127)+.58f*noise(x*318,y*216);
         float tar=noise(x*13.2f,y*3.3f)+.51f*noise(x*44.f,y*25.f);
@@ -1162,6 +1163,7 @@ struct Stage {
         float wet=sat(head+.057f);
         bool exitLane=cam[25]>0&&x<0&&y>40.f&&y<155.f;
         float broken=exitLane?(wrap((y-3.f)/4.5f)<.51f):(wrap((y+2.1f)/10)<.385f);
+        float stud=0;
         float white=(lane>(exitLane?1.598f:1.65f)+.008f*gravel&&fabsf(x)<4.9f)?broken:0;
         if(fabsf(fabsf(x)-5.035f)<.094f)white=1;
         float stripe=y-48.4f;
@@ -1175,7 +1177,7 @@ struct Stage {
             // One narrow reflector centred in the unpainted gap. Paired
             // patches either side of the stripe read as a continuous fork.
             float gap=fabsf(wrap((y+.175f)/10.f)-.5f);
-            float stud=sat((lane-1.673f)*140.f)*sat((.007f-gap)*530.f);
+            if(fabsf(x)<4.8f)stud=sat((lane-1.667f)*140.f)*sat((.007f-gap)*530.f);
             float wear=sat(.78f+.27f*channel-.27f*gravel+.37f*noise(8.f*x,2.1f*y));
             if(fabsf(x)<4.8f)white=fmaxf(white*wear,stud);
         }
@@ -1200,7 +1202,7 @@ struct Stage {
         }
         // The exposed stones form a connected, jagged shoreline. A single
         // smoothness value smears bright lamps across both sides of this edge.
-        float water=0,coat=0,chip=0,cut=0;
+        float water=0,coat=0,chip=0,cut=0,span=0;
         if(cam[25]<0){
             // Boundaries of milled patches cross successive wheel runs.
             // The coarser shoulder holds less water than the compacted bed.
@@ -1252,40 +1254,26 @@ struct Stage {
                      (.52f+.78f*drop)+micro*(.0043f*ry+.0032f*wavelet),1}+ring);
         }
         if(cam[25]<0){
-            // Low waves run across the wheel tracks. The film breaks up the
-            // sides of a reflected light without smearing its full width.
-            float drift=x+.008f*tar+.025f*apron;
+            // Parallel runs in the compacted deck form shallow, connected
+            // ponds. Where they fill, the free surface spans the stones.
+            float drift=x+.041f*weave+.005f*tar;
+            float rutLevel=noise(2.85f*drift,.056f*y);
+            float level=.34f+1.16f*rutLevel+.29f*apron+.16f*trough+.46f*coat-.16f*chip;
+            float pond=sat(level+.21f*channel+.16f*rut)*sat(.48f+.65f*water);
+            span=pond*sat(1.22f-.96f*wake-.85f*ridge-.59f*white);
+            float roll=.0015f*noise(x+.04f*apron,y*.61f);
             float crest=noise(8.2f*drift,43.f*y+1.7f*coarse-4.6f*(cam[2]+time));
-            float chop=(.27f+.75f*sat(.51f+.70f*trough+.4f*coarse));
-            // A flooded footprint sees an almost level free surface.
-            // The higher-frequency chop persists on the exposed ridges.
-            float scale=1.f-.72f*coat;
             float swash=noise(19.f*x+.47f*trough,y*5.f-.71f*(cam[2]+time));
-            float rip=.0031f*noise(x*2.2f+coarse*.09f,y*2.1f-.31f*cam[2]);
-            // Keep shallow cross-ripples on the surface of deep water.
-            // Pooling damps the fine grain below, not these longer slopes.
-            // Gaps between chips expose fragments of the wider specular lobe.
-            // Sample slopes per ray where the footprint spans several stones.
             float skim=sat((-ray.z-.055f)*9.f);
             float faceted=(.004f+.018f*chip+.014f*(1.f-water))*skim*cam[24];
             float churn=.013f*wake+.018f*ridge;
-            // A free surface spans neighbouring stones in a filled rut.
-            // Orient its long waves along the drain. Let the thin film on
-            // exposed aggregate follow the stone slopes independently.
-            float span=sat(2.34f*(.55f*coat+.26f*sheet+.23f*poolDepth-.21f*chip-.26f));
-            // Millimetre-scale lips disturb a reflected sign in thin lines.
-            // Keep them continuous along a wheel run, not fixed to the lens.
-            float runnels=sat(.53f+.38f*channel+.42f*rut+.24f*trough-.23f*gravel);
-            // Long puddles settle behind the crown of a wheel path.
-            // The air-water interface outlasts the coarse gravel relief
-            // there, while a blade of exposed tar splits the highlight.
-            float calm=sat(.18f+.66f*trough+.39f*sheet+.26f*channel-.19f*tracks);
-            float slope=(1.f-(.51f+.30f*runnels)*span)*(1.f-.56f*calm);
-            float roll=.0015f*noise(x+.04f*apron,y*.61f);
-            n=unit(V{(n.x*scale+.0027f*channel+(.010f-.0063f*coat)*swash+
-                     faceted*(.86f*rx+.42f*a))*slope+roll+churn*swash,
-                     (n.y*scale+(.025f-.019f*coat)*chop*crest+.0032f*swash+rip+
-                     faceted*(1.24f*ry+.64f*b))*slope+.60f*roll+churn*crest+.0075f*crest*(1.f-.75f*runnels)*span,1.f});
+            float across=n.x+.0074f*swash+faceted*(.86f*rx+.42f*a);
+            float along=n.y+(.019f-.012f*coat)*crest+faceted*(1.24f*ry+.64f*b);
+            float slope=(1.f-.86f*span)*(1.f-.54f*coat);
+            n=unit(V{across*slope+roll+churn*swash,
+                     along*slope+.60f*roll+churn*crest+(.007f+.012f*skim)*span*crest+.0034f*span*ry,1.f});
+            // Rotate the longitudinal slopes with the tangent of the bend.
+            n=turn(n,cosf(theta),-sinf(theta));
         }
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
@@ -1296,7 +1284,7 @@ struct Stage {
             float cross=sat(fabsf(ray.x)*1.5f);
             // Crossfall and the edge of the water sheet spread an
             // inverted silhouette along the road, even in a side view.
-            float broadside=sq(cross)*sat((-ray.z-.055f)*11.f);
+            float broadside=sq(cross)*sat((-ray.z-.055f)*11.f)*(1.f-.86f*span);
             float crest=noise(12.2f*x+.7f*channel,2.15f*y);
             float fold=.53f*noise(31.f*x,1.28f*y)+.47f*trough;
             reflected=unit(reflected+V{.038f*fold,.067f*crest,.085f*crest+.044f*fold}*broadside);
@@ -1382,8 +1370,8 @@ struct Stage {
                 float u=L.x*ray.y-L.y*ray.x;
                 float v=L.z+ray.z;
                 float angular=l[6]*rsqrtf(d2+.01f);
-                float across=.71f*angular+.0064f+.31f*rough;
-                float along=angular+.087f+rough*2.24f;
+                float across=.56f*angular+.0064f+.31f*rough;
+                float along=angular+.170f+rough*2.24f;
                 float energy=1.f/(1.f+sq(u/across)+sq(v/along));
                 float integral=fres*sq(energy)/(.001f+across*along);
                 float spread=.17f+.63f*sat(1.86f-fall*9.1f);
@@ -1514,10 +1502,18 @@ struct Stage {
             // Only diffuse fill and the unresolved source lobe are subject
             // to the full soft body shadow. The specular path already
             // intersects the car, including the tyre in front of a lamp.
+            // Return from the beaded face of the raised pavement marker.
+            float retro=stud*sat((49.f-distance)*.052f)*sat((distance-3.4f)*.29f)*sat((ray.y-.78f)*5.f);
+            baseTerm=baseTerm+V{.94f,.87f,.65f}*(retro*sat(.67f+.36f*gravel));
             baseTerm=baseTerm*occlusion;
             bounce=bounce*occlusion;
             glintTerm=glintTerm*occlusion;
             float skin=1.f-.89f*sat(filmLoss);
+            // A connected sheet favours the traced image over the broad
+            // highlight from unresolved facets and the exposed aggregate.
+            reflectTerm=reflectTerm*(.61f+.92f*span);
+            baseTerm=baseTerm*(1.f-.34f*span);
+            glintTerm=glintTerm*(1.f-.51f*span);
             reflectTerm=reflectTerm*((.73f+.27f*occlusion)*skin);
             glintTerm=glintTerm*skin;
             occlusion=1.f;
@@ -1553,7 +1549,7 @@ struct Stage {
         // scatter light differently. Coarser drops settle more quickly.
         float slip=sat(fabsf(obj[10])*.6f);
         // The impact energy driving atomisation drops rapidly on braking.
-        float strength=.22f+.42f*speed+.19f*slip;
+        float strength=.15f+.33f*speed+.16f*slip;
         V rear=origin(obj)+V{-.756f*obj[7],.756f*obj[6],0};
         float across=cam[31]-lateral(rear+V{obj[7],-obj[6],0});
         float step=(end-start)/7.f;
@@ -1575,8 +1571,8 @@ struct Stage {
             float wind=noise(q.x*2.2f,drift*1.43f);
             float x=fabsf(q.x-.64f*offset)-.794f-(.047f+.037f*atom)*trail+.079f*wind;
             float height=.012f+(.083f+.085f*atom)*trail-.017f*sq(trail);
-            float dx=x/(.124f+.126f*trail);
-            float dz=(q.z-height+.086f*wind)/(.074f+.179f*trail);
+            float dx=x/(.105f+.107f*trail);
+            float dz=(q.z-height+.086f*wind)/(.064f+.155f*trail);
             if(fabsf(dx)>3.f||fabsf(dz)>3.f)continue;
             float water=sat(.83f+.35f*noise(q.x*1.93f,(cam[30]-trail)*.55f));
             float grain=noise(q.x*19.f+q.z*8.f,drift*3.6f+q.z*9.3f);

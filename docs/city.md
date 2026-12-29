@@ -2,6 +2,21 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City29 · compare the driver's view with the geometry
+
+![The sedan signals as it cuts in at frame 98. The same car, guardrail and shop fronts appear in the unshaded view on the right.](city29.jpg)
+
+From a source checkout, inspect a single instant before committing to the full shot. The first command shows frame 63. The second streams all 192 pairs to FFmpeg at 24 fps without writing a frame sequence. Use fresh output names. The example defaults to HIP. For CPU rendering, rebuild the [native library](native.md) from this revision and add `--backend native`.
+
+```sh
+python inspect_boulevard.py --pov-pair --at .3246 --height 960 --samples 24 --out bend.png
+python inspect_boulevard.py --pov-pair --height 960 --samples 24 --out drive.mp4
+```
+
+The two 540 × 960 panels share the driver's pose, frame number, focal length and lens distortion. The left side shows the shaded scene through clear glass, including motion during the exposure. The right side traces the geometry at the centre of the exposure with up to four samples per pixel. The blank panels and plain road on that side show where lettering, lane paint and reflected light come from shading. An eight-pixel divider brings the movie width to 1088.
+
+Watch the long reflections on the bend at 2.58 seconds. The water film bridges the aggregate in shallow depressions. The surface slopes turn with the bend. At 4.04 seconds the sedan's tyres displace water and the spray opens up behind the tread. These are local approximations. Use the [City28 source](https://github.com/skjshr/PupilForge/tree/v0.22.0) to reproduce the earlier reflections.
+
 ## City28 · braking at night
 
 ![Crops from the driver's clear view during braking, passing the restaurant and following the sedan.](city28.jpg)
