@@ -6,7 +6,7 @@ import numpy as np
 
 from . import boulevard as arc, cabin, city, highway, sedan, truck, taxi, signs, van, estate, railway, commuter
 from .geometry import Mesh
-from . import CITY_FRAMES, BOULEVARD_INTRO
+from . import CITY_FRAMES, BOULEVARD_INTRO, MOTION_HEIGHT
 
 
 ROOT=Path(__file__).parent
@@ -437,7 +437,7 @@ class Motorway:
         w=int(cam[0])
         # Slot 16 is private to the city trace here. The post pass uses the original cam.
         p[16]=probe
-        samples=spp or {640:5,1280:10,1920:16}[h]
+        samples=spp or {MOTION_HEIGHT:2,640:5,1280:10,1920:16}[h]
         result=self.kernel.accumulate(np.empty((h,w,4),'f'),*self.arrays,objects,
                                       self.signs,lights,p,samples=samples)
         result/=samples

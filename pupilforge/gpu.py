@@ -176,11 +176,14 @@ class Kernel:
                 base = mem[-1].value
                 mem[-1] = Ptr(base)
             args = (Ptr*len(mem))(*(ct.addressof(x) for x in mem))
-            gx,gy=groups or ((w+15)//16,(h+7)//8)
+            # One 32-lane wave per tile for the city ray tracer. Keep the
+            # original grouping for optics, including explicit search grids.
+            bx,by=(8,4) if rows is not None else (16,8)
+            gx,gy=groups or ((w+bx-1)//bx,(h+by-1)//by)
             for sample in range(1 if rows is None else len(rows)):
                 if rows is not None:
                     mem[-1].value = base + sample*rows.strides[0]
-                check(hip.hipModuleLaunchKernel(fn,gx,gy,1,16,8,1,0,None,args,None))
+                check(hip.hipModuleLaunchKernel(fn,gx,gy,1,bx,by,1,0,None,args,None))
             check(hip.hipDeviceSynchronize())
             check(hip.hipMemcpy(Ptr(arrays[0].ctypes.data),mem[0],ct.c_size_t(arrays[0].nbytes),2))
             return arrays[0]

@@ -1,5 +1,5 @@
 """Night commercial district with a left bend and a passing vehicle."""
-from math import sin, cos, sqrt, pi
+from math import sin, cos, sqrt, pi, atan2, tanh
 
 RADIUS = -248.
 
@@ -11,7 +11,7 @@ def _ease(t, begin, end):
 
 def camera_pose(t):
     """Driver looks past the nearest corner, checks the passing car and brakes."""
-    from .metropolis import ego, joint
+    from .metropolis import ego, joint, curve
     s, _ = ego(t)
     up = _ease(t,-1.65,-.39)-_ease(t,-.39,.12)
     look = _ease(t,-.38,.11)-_ease(t,.12,.91)
@@ -21,10 +21,10 @@ def camera_pose(t):
     brace = _ease(t,3.11,4.17)
     bounce = joint(s)
     scan = 1.-_ease(t,-.55,.12)
-    yaw = -.012+.170*up+.154*look-.077*_ease(t,.1,.69)+.243*follow
+    yaw = -.012+.170*up-.077*_ease(t,.1,.69)
     yaw += .039*notice-.014*brace+.013*sin(3.8*t-.21)+.008*sin(8.2*t)
     yaw += .0011*sin(27.1*t)+.00053*sin(63.6*t)
-    pitch = .063+.066*up-.049*look-.034*_ease(t,.05,.67)-.023*notice-.019*lean-.065*brace
+    pitch = .063+.066*up-.034*_ease(t,.05,.67)-.023*notice-.019*lean-.065*brace
     pitch += .072*scan
     pitch += .012*sin(3.1*t+.43)+.004*sin(9.8*t)+.004*bounce+.001*sin(43.5*t)
     roll = .032+.022*up-.035*look-.048*_ease(t,.02,.81)+.015*follow+.012*sin(2.98*t)-.037*brace+.003*sin(13*t)
@@ -43,25 +43,27 @@ def camera_pose(t):
     # Lean back as attention returns to the tangent of the bend. Unwind
     # the tilt before looking right again to follow the passing car.
     bend = _ease(t,-2.46,-1.54)-_ease(t,-1.12,.09)
-    yaw -= .106*bend
-    pitch += .022*bend
-    roll -= .123*bend
-    # Recover the horizon after checking the mirror. The weight of the
-    # shoulders follows the eyes and the gaze settles just above the queue.
-    # Follow the vanishing point down the inside of the bend before
-    # looking across to the overtaking vehicle. The neck settles first.
     settle = _ease(t,-2.21,-1.31)-_ease(t,-1.04,-.08)
-    yaw += .017*bend-.069*settle
-    pitch -= .012*bend+.051*settle
-    roll -= .068*bend-.052*settle
-    eye = (eye[0]-.043*bend,eye[1]-.028*bend,eye[2]-.044*bend)
-    # Finish unwinding from the mirror with the vanishing point slightly
-    # left of centre. Raise the eye before the cut-in, keeping the new
-    # sightline through the turn without stepping between camera poses.
-    yaw += .058*settle
-    pitch += .034*settle
-    roll -= .022*settle
-    eye = (eye[0]-.021*settle,eye[1]+.014*settle,eye[2]+.036*settle)
+    yaw -= .089*bend+.011*settle
+    pitch += .010*bend-.017*settle
+    roll -= .191*bend-.030*settle
+    eye = (eye[0]-.043*bend-.021*settle,eye[1]-.028*bend+.014*settle,
+           eye[2]-.044*bend+.036*settle)
+
+    # Follow the passing car's actual bearing, with a short delay. The
+    # eyes take up most of the excursion when it is still alongside.
+    track = _ease(t,-.86,.19)-_ease(t,1.34,2.33)
+    if track > 0.:
+        at = t-.115
+        x, y = curve(_merge(at)[0], _distance(at)-ego(at)[0], RADIUS)
+        bearing = atan2(x-eye[0], y-eye[1])
+        aim = .317*tanh(bearing/.423)
+        yaw += track*(aim-yaw+.006*sin(7.4*t)+.0021*bounce)
+        pitch += track*(.012-pitch+.008*sin(5.2*t)+.005*bounce)
+        pitch += .046*track*(1.-_ease(t,-.16,.58))
+    reach = _ease(t,-.67,.32)-_ease(t,.69,1.95)
+    roll -= .019*reach
+    eye = (eye[0]+.022*reach,eye[1]+.013*reach,eye[2]-.012*reach)
     # A short belt load, then a smaller rebound. The driver starts to
     # check the gap alongside the taxi, fixes on the brake lights and
     # finally ducks. Translation lags the turn of the head.

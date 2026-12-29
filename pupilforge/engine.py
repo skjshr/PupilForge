@@ -9,7 +9,7 @@ from time import perf_counter
 import cv2 as cv
 import numpy as np
 
-from . import (BOULEVARD_LOOK, CITY_FRAMES, CLEAR_CITY_MODES, ROAD_PASSES,
+from . import (BOULEVARD_LOOK, CITY_FRAMES, CLEAR_CITY_MODES, MOTION_FRAMES, MOTION_HEIGHT, ROAD_PASSES,
                city_frames, optics, scene, rain, sensor, scene_mode)
 
 HERE=Path(__file__).parent
@@ -63,6 +63,21 @@ def contact(rows):
     if scale<1:
         sheet=cv.resize(sheet,None,fx=scale,fy=scale,interpolation=cv.INTER_AREA)
     return sheet
+
+
+def motion_contact(takes):
+    """Keep every tile at native size, including both halves of a comparison."""
+    count=len(takes[0])
+    rows=(count+3)//4
+    cols=(count+rows-1)//rows
+    h,w=takes[0][0].shape[:2]
+    sheet=np.zeros((len(takes)*rows*h,cols*w,3),'u1')
+    for i,panels in enumerate(takes):
+        for j,frame in enumerate(panels):
+            row,col=divmod(j,cols)
+            y,x=(i*rows+row)*h,col*w
+            sheet[y:y+h,x:x+w]=frame
+    return sheet,dict(columns=cols,rows=rows,width=w,height=h)
 
 
 class Engine:
@@ -257,7 +272,8 @@ class Engine:
     def inputs_for(self,n,h=640,road=1.,lens=1.,**look):
         if self._closed:
             raise RuntimeError('Engine is closed')
-        if type(n) is not int or n<1 or n>self.max_frame or h not in (640,1280,1920):
+        motion=h==MOTION_HEIGHT and self.world is not None
+        if type(n) is not int or n<1 or n>self.max_frame or (not motion and h not in (640,1280,1920)):
             raise ValueError('Invalid frame or height for this scene.')
         materials=self._look_key(look)
         def build():
@@ -430,17 +446,29 @@ class Engine:
         rgb,lights=sensor.atmos(*raw,wet=False)
         return sensor.develop(rgb,lights,n,opt)
 
+    def _preview_frames(self,frames=None,quality='fast',crop=None):
+        motion=quality=='motion'
+        if quality not in ('fast','full','motion'):
+            raise ValueError('Invalid preview quality')
+        if motion and (self.world is None or crop is not None):
+            raise ValueError('Motion requires a 3D city preview without a crop')
+        if frames is None:
+            if motion:
+                return np.rint(np.linspace(1,self.max_frame,MOTION_FRAMES)).astype(int).tolist()
+            # Sample the opening, then keep the same two moments in traffic.
+            return [24 if self.intro_frames else 12,51+self.intro_frames,134+self.intro_frames] if self.world else [1,12,21]
+        limit=MOTION_FRAMES if motion else 6
+        if not isinstance(frames,list) or not 1<=len(frames)<=limit:
+            raise ValueError(f'Choose 1 to {limit} frames')
+        if any(type(n) is not int or not 1<=n<=self.max_frame for n in frames):
+            raise ValueError('Invalid frame for this scene.')
+        return frames
+
     def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None,clay=False,
                 road_pass=None):
         start=perf_counter()
-        if frames is None:
-            # Sample the opening, then keep the same two moments in traffic.
-            frames=[24 if self.intro_frames else 12,51+self.intro_frames,134+self.intro_frames] if self.world else [1,12,21]
-        if not isinstance(frames,list) or not 1<=len(frames)<=6:
-            raise ValueError('Choose one to six frames')
-        if any(type(n) is not int or not 1<=n<=self.max_frame for n in frames):
-            raise ValueError('Invalid frame for this scene.')
-        if quality not in ('fast','full') or any(type(flag) is not bool for flag in (hold,compare,clay)):
+        frames=self._preview_frames(frames,quality,crop)
+        if any(type(flag) is not bool for flag in (hold,compare,clay)):
             raise ValueError('Invalid preview options')
         if clay and self.world is None:
             raise ValueError('Clay preview requires a 3D city scene')
@@ -457,7 +485,7 @@ class Engine:
         layout=(tuple(frames),quality,tuple(crop) if crop else None)
         if compare and (not self.anchor or self.anchor[0]!=layout):
             raise ValueError('Hold a preview with matching frames and crop first')
-        height=1920 if quality=='full' else 640
+        height={'fast':640,'full':1920,'motion':MOTION_HEIGHT}[quality]
         panels=[]
         keep=[]
         if quality=='full' and self.scene.startswith('city-') and not clay and road_pass is None:
@@ -490,7 +518,10 @@ class Engine:
                 if self.anchor[6] is not None or road_pass is not None:
                     info['baseline_road_pass']=self.anchor[6]
             rows.insert(0,self.anchor[1])
-        proof=contact(rows)
+        if quality=='motion':
+            proof,info['grid']=motion_contact(rows)
+        else:
+            proof=contact(rows)
         if keep:
             self._full_proof=proofs
         if hold:

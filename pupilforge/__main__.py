@@ -25,7 +25,8 @@ def parser():
     preview=cmds.add_parser("preview")
     preview.add_argument("--frames",nargs="+",type=int)
     preview.add_argument("--crop",nargs=4,type=int)
-    preview.add_argument("--quality",choices=["fast","full"])
+    preview.add_argument("--quality",choices=["fast","full","motion"],
+                         help="Motion is a city-only sheet of up to 12 frames at 180x320. Omit --crop.")
     view=preview.add_mutually_exclusive_group()
     view.add_argument("--clay",action="store_true",default=None,
                       help="Show bare geometry at the same camera pose (3D city only)")

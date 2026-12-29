@@ -894,10 +894,10 @@ struct Stage {
             // A shallow transverse gradient changes where the intact film
             // gives way to the tops of the stones. Rain fills the depressions
             // over metres. The last tyre paths shed water much more locally.
-            float basin=noise(flow*1.73f+.12f*trough,y*.054f);
+            float basin=noise(flow*1.53f+.12f*trough,y*.125f);
             float grade=noise(flow*.83f,y*.117f);
-            float relief=.56f+.23f*basin+.13f*grade+.068f*trough+.029f*channel;
-            sheet=sat((relief+.047f*middle+.35f*gutter-.14f*tracks-.408f)*4.57f);
+            float relief=.58f+.164f*basin+.11f*grade+.080f*trough+.039f*channel;
+            sheet=sat((relief+.047f*middle+.35f*gutter-.12f*tracks-.408f)*3.87f);
             head+=.054f+.057f*channel+.092f*bank+.33f*gutter-.033f*tracks+.018f*middle;
             // A submerged wheel path returns as much of the low-angle
             // skyline as its neighbours. A fresh tyre pass below still
@@ -926,7 +926,9 @@ struct Stage {
                 float depth=sat(.31f+head)*sat(12-lag)*expf(-(1.95f+.73f*poolDepth)*age);
                 wake=depth*expf(-sq(d/spread));
                 ridge=depth*expf(-sq((fabsf(d)-spread-.05f-age*.16f)/(.067f+.14f*age)));
-                head+=.24f*ridge-.65f*wake;
+                // The tread displaces water once. The residual sheet
+                // still reflects, with more slope variance at its edges.
+                head+=(.14f*ridge-.29f*wake)*(1.f-.46f*poolDepth);
             }
         }
         float puddle=sat(5.6f*(head-.46f));
@@ -974,7 +976,7 @@ struct Stage {
         float water=0,coat=0;
         if(cam[25]<0){
             float bed=.51f*tar+.26f*gravel+.28f*rut+.23f*apron;
-            float depth=.42f*sheet+.28f*poolDepth+.62f*wet-.52f*wake-.05f*tracks;
+            float depth=.42f*sheet+.28f*poolDepth+.62f*wet-.05f*tracks;
             // The crown of the deck drains toward the edges. Separate
             // flooded areas from isolated wet aggregate at their boundary.
             float shallow=noise(2.22f*x+.07f*apron,y*.19f);
@@ -1020,8 +1022,11 @@ struct Stage {
             float scale=1.f-.72f*coat;
             float swash=noise(19.f*x+.47f*trough,y*5.f-.71f*(cam[2]+time));
             float rip=.0031f*noise(x*2.2f+coarse*.09f,y*2.1f-.31f*cam[2]);
-            n=unit(V{n.x*scale+.0027f*channel+(.011f-.008f*coat)*swash,
-                     n.y*scale+(.031f-.027f*coat)*crest*chop+.0032f*swash+rip,1.f});
+            // Keep shallow cross-ripples on the surface of deep water.
+            // Pooling damps the fine grain below, not these longer slopes.
+            float churn=.013f*wake+.018f*ridge;
+            n=unit(V{n.x*scale+.0027f*channel+(.013f-.006f*coat+churn)*swash,
+                     n.y*scale+((.039f-.024f*coat)*chop+churn)*crest+.0032f*swash+rip,1.f});
         }
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
@@ -1150,16 +1155,16 @@ struct Stage {
             lambert=lambert*V{1.027f,1.07f,.981f};
             glitter=glitter*V{1.f,1.042f,.891f};
             float farFilm=sat((distance-8.1f)*.091f);
-            fill*=(.47f+.093f*puddle+.12f*gutter+.049f*channel+.74f*sheet)*(1-.73f*wake);
-            glitter=glitter*((1.04f+.23f*puddle+.47f*ridge+.17f*sheet)*(1-.71f*wake));
-            diffuse=diffuse*(.49f-.16f*wake-.083f*sheet);
+            fill*=(.47f+.093f*puddle+.12f*gutter+.049f*channel+.74f*sheet);
+            glitter=glitter*(1.04f+.23f*puddle+.47f*ridge+.17f*sheet);
+            diffuse=diffuse*(.49f-.083f*sheet);
             // The fine texture of submerged aggregate has little effect
             // on a shallow ray compared with the wave slopes above it.
             texture+=sat(puddle+.34f*farFilm)*(.95f-texture)*.61f;
             // The cleared film already enters fill and the microfacet
             // distribution. Keep the same light budget across each rut.
             float grazing=sat((.28f-fall)*6.2f);
-            fill+=poolDepth*sat(1.21f-fill)*(.95f-.63f*white)*(1-.82f*wake);
+            fill+=poolDepth*sat(1.21f-fill)*(.95f-.63f*white);
             fill+=grazing*sat(.17f-head*.19f)*sat(tracks)*(1-.75f*white);
             // A worn marking has a recessed, water-filled centre but a ridge
             // of glass beads at the edges returning the driver's headlights.
@@ -1172,7 +1177,7 @@ struct Stage {
             // At shallow incidence a ray sees a continuous water film
             // across most of the footprint, including the exposed aggregate.
             float skim=sat((.115f-fall)*15.f)*sat(.86f+.16f*channel-.34f*tracks);
-            fill+=skim*sat(.98f-fill)*(.94f-.54f*white)*(1.f-.64f*wake);
+            fill+=skim*sat(.98f-fill)*(.94f-.54f*white);
             // The narrow unresolved crests also scatter light sideways,
             // smoothing contrast where the lamps disappear in the ripples.
             float soft=sat(.56f+.27f*sheet+.23f*trough-.25f*tracks);
@@ -1186,18 +1191,18 @@ struct Stage {
             // Blend that return into the fraction of the footprint left
             // uncovered by the sharp reflection, preserving its highlights.
             float continuous=sat(.26f+.46f*wet+.24f*sheet-.21f*tracks);
-            float scatter=sat(1.f-fill*.73f)*continuous*(1-.78f*wake)*(1-.87f*white);
+            float scatter=sat(1.f-fill*.73f)*continuous*(1-.87f*white);
             diffuse=diffuse*(1.f+.51f*scatter);
             mirror=mirror+broad*(scatter*(.082f+.102f*grazing));
             fill+=scatter*sat(1.f-fill)*.62f;
-            fill*=(.32f+.82f*water)*(.90f+.24f*coat);
+            fill*=(.39f+.75f*water)*(.90f+.24f*coat);
             fill*=.56f+.44f*cam[63];
             glitter=glitter*(.35f+.55f*water)*(.69f+.31f*cam[63]);
             // The near ridges reveal black aggregate between sheets of water.
             // Lamp highlights persist in the contiguous film.
             float brokenFilm=sat((.84f-water)*2.34f)*sat((fall-.078f)*15.f);
             diffuse=diffuse*(1.f-.32f*brokenFilm*(1.f-white));
-            fill*=1.f-.51f*brokenFilm;
+            fill*=1.f-.23f*brokenFilm;
             glitter=glitter*(1.f+.22f*coat-.32f*brokenFilm);
             diffuse=diffuse*(1.f-.28f*water);
             mirror=mirror*V{1.021f,1.063f,.927f}*(1.f-.05f*farFilm*film)*(1.41f+.085f*sat((distance-5.f)*.12f));

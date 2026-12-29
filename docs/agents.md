@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) runs for **144 frames**. The commercial district (City19) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district (City20) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) runs for **144 frames**. The commercial district (City19
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City19 settings](city.md#commercial-district--city19), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.098`. For the [City20 settings](city.md#commercial-district--city20), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -55,6 +55,22 @@ To separate problems with shape from problems with light, call `preview` twice i
 ```json
 {"frames":[51,84,144],"values":{"lens":1.063,"road":0.76,"ev":-0.035,"density":1.18},"compare":true}
 ```
+
+### Check motion
+
+With a city worker, call `preview` with `{"quality":"motion"}`. The result shows 12 frames spaced across the shot. Each 180 × 320 tile uses two samples per pixel. Read the tiles from left to right, then top to bottom. The reply includes the frame numbers and the grid dimensions. Empty trailing tiles are black.
+
+To check the overtake, hold the untextured view and compare it with the lit scene in the same session.
+
+```json
+{"quality":"motion","frames":[82,86,90,94,98,102,106,110,114,118,122,126],"values":{"lens":1.098},"clay":true,"hold":true}
+```
+
+```json
+{"quality":"motion","frames":[82,86,90,94,98,102,106,110,114,118,122,126],"values":{"lens":1.098},"compare":true}
+```
+
+The first three rows show the held geometry. Match the frame at row two, column one with row five, column one to see how the indicator reads at frame 98. Use this preview for timing and framing. Return to `full` or request a crop to judge materials and fine highlights. Motion previews accept 1–12 frames and cannot be cropped. They stay in memory in MCP. The CLI writes a single sheet to the specified file.
 
 ### Adjust boulevard materials
 
@@ -137,7 +153,7 @@ Set the client timeout above 300 seconds for the city, for example `tool_timeout
 
 > Call preview with frames [24, 99, 182] on the boulevard, [12, 51, 134] on the expressway or [1, 12, 21] on the short track and hold true. Inspect the JPEG. Can you distinguish the vehicle silhouette from the road reflections? Call optimize with count 512, focus road and the preview revision. Compare the lower row with the upper row for lost reflections and clipped lights. Call preview again with compare true, the original frames, the returned options as values and the same revision. Keep the better settings and tell me which frame drove your choice. If export is enabled and requested, try 3 frames at height 640 first.
 
-- `preview` accepts 1–6 frames numbered 1–192 on the boulevard, 1–144 on the expressway or 1–24 elsewhere. Quality defaults to `fast`. A crop [x,y,width,height] selects `full` quality at 1080 × 1920. One baseline is held. Match the frame order, quality and crop for `compare`.
+- `preview` accepts 1–6 frames (up to 12 for city motion previews) numbered 1–192 on the boulevard, 1–144 on the expressway or 1–24 elsewhere. Quality defaults to `fast`. A crop [x,y,width,height] selects `full` quality at 1080 × 1920. One baseline is held. Match the frame order, quality and crop for `compare`.
 - Request `{"frames":[63,98,185],"crop":[230,884,520,418],"hold":true}` on the boulevard. Keep the worker running, then try the same frames and crop with `"values":{"ev":0.3,"density":0.9},"compare":true`. When starting from the release settings, send the full set of values again, including `lens` and `road`.
 - A full preview retains two linear RGB layers and a developed image for the first three distinct frames of the active sheet in RAM. This costs about 53.4 MiB per frame and 160.2 MiB for three. Panning over a retained image reuses it. Changing `ev` or `density` develops only the requested rows plus a margin for the lens and filters. Noise is replayed from RAM checkpoints, preserving the grain and the previous full image. New poses, `road`, `lens` or wet glass controls require tracing again. Single-frame requests release other poses. Export bypasses these previews.
 - On HIP with clear glass, a full preview with two or three new retained poses traces the next pose while a CPU worker develops the previous one. If a trace or sensor step fails, the previous sheet remains available. During replacement, both sets of up to three images can be live at the same time, plus render scratch space. Request one frame at a time if memory is limited.

@@ -10,7 +10,7 @@ import tempfile
 from time import perf_counter
 import uuid
 
-from . import BOULEVARD_FRAMES, BOULEVARD_LOOK, ROAD_PASSES
+from . import BOULEVARD_FRAMES, BOULEVARD_LOOK, MOTION_FRAMES, ROAD_PASSES
 
 NAMES = ("film", "sparkle", "reflection", "ev", "density", "road")
 VALUES = dict(type="object", additionalProperties=False, properties={
@@ -52,7 +52,7 @@ def available(writable,max_frame=24,*,city=False,switchable=False):
         description="Inspect a road layer with clear glass. In a wet worker set glass to clear. Incompatible with clay.")) if city else {}
     tools = [
         schema("preview", "Render ordered frames to an inline JPEG. Hold stores a baseline. Compare shows it above a matching new view. Crop uses full-resolution x,y,w,h.",
-               values, frames=dict(type="array", minItems=1, maxItems=6,
+               values, frames=dict(type="array", minItems=1, maxItems=MOTION_FRAMES if city else 6,
                            items=dict(type="integer", minimum=1, maximum=max_frame)),
                hold=BOOL, compare=BOOL, quality=dict(type="string", enum=["fast","full"]),
                crop=dict(type="array", minItems=4, maxItems=4, items=dict(type="integer", minimum=0)),
@@ -61,6 +61,15 @@ def available(writable,max_frame=24,*,city=False,switchable=False):
                values, count=dict(type="integer", minimum=64, maximum=4096),
                focus=dict(type="string", enum=["balanced","glass","road"]), scout=BOOL)
     ]
+    if city:
+        preview=tools[0]["inputSchema"]
+        quality=preview["properties"]["quality"]
+        quality["enum"].append("motion")
+        quality["description"]=("Fast and full accept 1–6 frames. Motion shows 1–12 frames at 180x320 "
+                                "in row order, no crop. Omit frames for 12 evenly spaced views.")
+        preview["if"]=dict(required=["quality"],properties=dict(quality=dict(const="motion")))
+        preview["then"]={"not":dict(required=["crop"])}
+        preview["else"]=dict(properties=dict(frames=dict(maxItems=6)))
     if writable:
         tools.append(schema("export", "Write a unique silent MP4 under the host output directory. Pass revision and values from review.",
                             values, ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame, default=max_frame),
@@ -206,6 +215,8 @@ def action(engine, name, args, directory=None):
     args=args.copy()
     if engine.glass_modes:
         glass=args.pop("glass",engine.default_glass)
+        if name=="preview":
+            engine._preview_frames(args.get("frames"),args.get("quality","fast"),args.get("crop"))
         if "values" in args:
             # A bad control must not evict a reviewed view on a glass switch.
             engine.settings(args["values"])

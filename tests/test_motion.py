@@ -1,0 +1,72 @@
+"""Exercise motion sheets through the CPU sensor with no device or files."""
+import sys
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import numpy as np
+
+from pupilforge import metropolis
+from pupilforge.__main__ import parser
+from pupilforge.engine import Engine
+from pupilforge.tasks import action, available
+
+
+class MotionTests(unittest.TestCase):
+    def setUp(self):
+        world=metropolis.Motorway.__new__(metropolis.Motorway)
+        world.boulevard=False
+        world.radius=metropolis.RADIUS
+        world.art_hash=b"motion"
+        world.setup=Mock(return_value=([],[],0))
+        world.arrays=()
+        world.signs=None
+        def trace(out,*args,samples):
+            self.assertEqual(samples,2)
+            out[:]=(.2,.15,.1,35.)
+            return out
+        world.kernel=Mock(device="mock")
+        world.kernel.accumulate.side_effect=trace
+        fixture=patch.object(metropolis,"Motorway",return_value=world)
+        fixture.start()
+        self.addCleanup(fixture.stop)
+
+    def test_defaults_and_comparison(self):
+        with Engine("native") as e:
+            meta,held=e.preview(quality="motion",hold=True,clay=True)
+            self.assertEqual(held.shape,(960,720,3))
+            self.assertEqual(meta["grid"],dict(columns=4,rows=3,width=180,height=320))
+            self.assertEqual((meta["frames"][0],meta["frames"][-1]),(1,e.max_frame))
+            self.assertEqual([c.args[0] for c in e.world.setup.call_args_list],meta["frames"])
+            _,pair=e.preview(quality="motion",compare=True,road_pass="mirror")
+            self.assertEqual(pair.shape,(1920,720,3))
+            np.testing.assert_array_equal(held,pair[:960])
+            self.assertGreater(pair[960:].mean(),0)
+            self.assertFalse(e.inputs or e._full_proof)
+
+    def test_wet_order_padding_and_limits(self):
+        gpu=SimpleNamespace(Kernel=Mock())
+        with patch.dict(sys.modules,{"pupilforge.gpu":gpu}), Engine("hip",city="wet") as e:
+            e.kernel.run.side_effect=lambda out,packed,*args:packed[:,:,:3].copy()
+            for args in (dict(quality="motion",crop=[1,1,3,3]),dict(quality="motion",frames=[1]*13),
+                         dict(frames=[1]*7),dict(quality="full",frames=[1]*7)):
+                with self.assertRaises(ValueError):
+                    action(e,"preview",dict(args,glass="clear"))
+                self.assertTrue(e.world.wet)
+            order=[8,3,6,3,1]
+            _,sheet=action(e,"preview",dict(quality="motion",frames=order))
+            self.assertEqual([c.args[0] for c in e.world.setup.call_args_list],order)
+            self.assertEqual(e.kernel.run.call_count,len(order))
+            self.assertEqual(sheet.shape,(640,540,3))
+            self.assertFalse(sheet[320:,360:].any())
+            np.testing.assert_array_equal(sheet[:320,180:360],sheet[320:,:180])
+
+    def test_city_only(self):
+        args=parser().parse_args(["--city","boulevard","preview","--quality","motion"])
+        self.assertEqual(args.quality,"motion")
+        for city in (True,False):
+            props=available(False,city=city)[0]["inputSchema"]["properties"]
+            self.assertEqual("motion" in props["quality"]["enum"],city)
+            self.assertEqual(props["frames"]["maxItems"],12 if city else 6)
+        with Engine("cpu") as e,self.assertRaises(ValueError):
+            e.preview(quality="motion")

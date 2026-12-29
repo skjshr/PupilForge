@@ -547,18 +547,19 @@ def build(m, moving=False, *, boulevard=False):
 
 
 def _driver_grip(m, wheel):
-    """Relaxed right hand at 1:50, briefly in frame during the mirror check."""
+    """Right hand just above 1:30, with light left lock for the boulevard."""
     # Stations in mm: outward from rim, along rim towards little finger,
     # towards driver, half width, half thickness, section roll in degrees.
     # Transport the entire grip around the actual leather, including the
     # inside of the curled fingers. The wrist leaves the rim on a tangent.
-    angle = radians(55)
+    angle = radians(46)
     palm = m.mat((.289,.148,.092),.57)
     skin = m.mat((.251,.120,.077),.55)
     joint = m.mat((.232,.094,.061),.59)
     fold = m.mat((.192,.081,.053),.60)
-    cuff = m.mat((.018,.022,.028),.66)
-    twill = m.mat((.024,.029,.036),.72)
+    cuff = m.mat((.016,.019,.022),.74)
+    twill = m.mat((.029,.034,.041),.71)
+    welt = m.mat((.025,.027,.030),.65)
 
     def loft(stations, finishes, *, n=18, dorsum=False):
         # Rounded longitudinal interpolation, with shared normals across
@@ -573,7 +574,7 @@ def _driver_grip(m, wheel):
         rise = h*c
         if dorsum:
             tendon = np.exp(-((s[:,None]-np.array([-.68,-.23,.24,.69]))/.175)**2).sum(1)
-            rise += np.maximum(c,0)*tendon*np.exp(-((d-13)/29)**2)*3.5
+            rise += np.maximum(c,0)*tendon*np.exp(-((d-17)/25)**2)*2.6
         rings = np.stack((u+np.cos(b)*rise,v+w*s,d+np.sin(b)*rise),axis=-1)
         slope = np.gradient(rings,axis=0)
         sections = []
@@ -582,6 +583,10 @@ def _driver_grip(m, wheel):
                             + t*(1-t)*((1-t)*slope[:-1]-t*slope[1:]))
         p=np.concatenate((np.stack(sections,axis=1).reshape(-1,n,3),rings[-1:]))
         u,v,d=(p*.001).transpose(2,0,1)
+        # Compress the pads against the elliptical grip. A small overlap
+        # keeps the skin in contact between the rim's polygon vertices.
+        squash = np.maximum(1.,.0185 / np.maximum(np.hypot(u,d/.91),1e-6))
+        u,d = u*squash,d*squash
         # A fixed hand span follows a shorter arc on the outside of the rim.
         bend = np.clip((.079-d)/.035,0,1)
         a = angle+bend*v/(.178+u)
@@ -603,16 +608,17 @@ def _driver_grip(m, wheel):
                        normals=(normals[i,j-1],normals[i,j],normals[i+1,j],normals[i+1,j-1]))
 
     # Wrist merges into the cuff. Lower knuckles slope away from the index.
-    loft((( 6,40,105,25,17, 3),( 9,30,85,29,19, 7),(11,18,61,35,20,14),
-          (12,10,48,40,19,28),(18,4,35,43,17,37),(25,1,21,43,14,29),
-          (29, 0,10,42,13,14),(29,0,5,41,12,7),(27,0,-1,39,10,0),
-          (26,0,-7,35, 7,-8),(26,0,-9,31,.1,-10)),
+    loft((( 6,40,105,24,15, 3),( 9,30,85,26,16, 5),(10,18,61,33,19,14),
+          (10,10,48,38,19,28),(16,4,35,41,17,37),(24,1,21,42,13,29),
+          (27, 0,10,40,11,12),(26,0,5,39,10,7),(25,0,-1,36,8,0),
+          (24,0,-4,33, 4,-8),(23,0,-5,30,.1,-10)),
          (skin,skin,skin,skin,skin,skin,skin,joint,skin,skin),n=56,dorsum=True)
 
     # Proximal joints, two fine creases on the flexed index, then the pads
     # of the distal phalanges disappearing behind the inner leather edge.
-    for y,k in ((-30,1),(-10,1.035),(10,.975),(29,.87)):
-        loft(((29,y,14,9*k,9*k,23),(30,y,5,11*k,11*k,8),(29,y,-4,10*k,10*k,-8),
+    for y,k,knuckle in ((-30,1,1.8),(-10,1.035,3.7),(10,.975,1),(29,.87,-2)):
+        loft(((27,y,19,8*k,7*k,23),(30+knuckle,y,6,11*k,11*k,8),
+              (29+.45*knuckle,y,-4,10*k,10*k,-8),
               (28,y,-9,9.6*k,9.2*k,-16),(27.7,y,-10,9.4*k,8.9*k,-19),
               (27.1,y,-11,9.5*k,9.4*k,-22),(26.7,y,-12,9.4*k,9.1*k,-24),
               (25,y,-16,9.8*k,10*k,-37),(21,y,-20,10*k,10*k,-55),
@@ -623,16 +629,17 @@ def _driver_grip(m, wheel):
 
     # Opposed thumb, lying along the inside of the rim with its heel
     # tucked into the palm rather than hooked over the outer knuckle.
-    loft(((11, -4,48,10,9,43),(2,-16,44,19,14,56),(-11,-26,36,16,15,56),
-          (-21,-33,28,13,13,48),(-25,-39,20,12,12,28),(-27,-43,14,11,10,16),
-          (-28,-46,10,11,10,12),(-28,-48,8,11,10,10),(-28,-51,3,11,10,4),
-          (-27,-53,-4,10,8,0),(-26,-54,-8,7,6,-4),(-26,-54,-10,.1,.1,-8)),
-         (skin,skin,palm,skin,skin,joint,fold,joint,skin,skin,palm))
+    loft(((12, -4,46,11,9,-38),(1,-16,41,21,16,-53),(-11,-25,34,18,16,-55),
+          (-19,-34,27,14,13,-45),(-23,-41,20,12,12,-29),(-25,-46,14,11,10,-17),
+          (-26,-49,11,11,10,-9),(-26,-51,9,11,9,-6),(-26,-53,4,11,10,-2),
+          (-25,-55,-2,10,8,4),(-24,-56,-6,7,6,7),(-24,-56,-8,.1,.1,9)),
+         (skin,skin,skin,skin,skin,joint,fold,joint,skin,skin,palm),n=28)
 
-    # Ribbed jacket cuff with a folded return and a continuous forearm
+    # Jacket cuff with a folded return and a continuous forearm
     # running down to the elbow, entirely below the side glass.
-    loft(((9,29,83,25,16,0),(9,29,83,36,26,0),(9,30,85,38,28,0),
-          (8,34,94,38,28,0),(7,37,96,39,29,0),(7,39,98,38,28,0),
-          (6,42,105,39,29,0),(6,45,108,43,36,0),(2,57,124,47,39,0),
-          (-4,75,145,45,38,0),(-21,113,195,51,47,0),(-48,175,295,62,59,0),
-          (-85,232,368,72,72,0)),(cuff,)*6+(twill,)*6,n=20)
+    loft(((10,24,76,25,14,-7),(10,24,74,35,24,-7),(10,25,75,37,26,-7),
+          (9,26,77,37,26,-7),(9,27,78,36,25,-7),(8,34,91,37,27,-4),
+          (7,37,96,38,28,-1),(6,40,99,43,34,5),(4,44,107,46,37,8),
+          (3,49,114,42,33,10),(1,57,125,48,41,2),(-4,75,145,45,38,-6),
+          (-21,113,195,51,47,0),(-48,175,295,62,59,0),(-85,232,368,72,72,0)),
+         (cuff,welt,welt,cuff,cuff,cuff)+(twill,)*8,n=28)

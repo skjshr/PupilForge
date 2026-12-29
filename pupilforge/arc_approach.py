@@ -271,11 +271,15 @@ def build(mesh):
                 u = 5.5*(i-1.5)
                 side.box(u,.047,z-.175,5.49,.287,.468,web)
                 side.box(u,.209,z-.396,5.49,.308,.051,zinc)
-                side.box(u,.272,z+.239,5.482,.192,.377,stone)
+                # The last flight of the escape stair opens onto levels 5–6.
+                landing = j>=2 and i==1
+                edge = u-.842 if landing else u
+                span = 3.802 if landing else 5.482
+                side.box(edge,.272,z+.239,span,.192,.377,stone)
                 side.panel(u,.211,z-.016,5.47,.094,seal)
-                side.panel(u,.387,z+.381,5.481,.078,strip[j])
+                side.panel(edge,.387,z+.381,span-.001,.078,strip[j])
                 for k in range(3):
-                    v = u-1.835+k*1.833
+                    v = edge+span*(k-1)/3 if landing else u-1.835+k*1.833
                     side.panel(v,.392,z+.219,.038,.423,iron)
                     side.panel(v,.226,z-.193,.129,.367,zinc)
                     if (i+j+k)%3==1:
@@ -283,8 +287,9 @@ def build(mesh):
                 if j==3:
                     continue
                 for h in (.502,.856):
-                    side.box(u,.322,z+h,5.497,.084,.085,galvanized)
-                for v in (u-1.342,u+1.342):
+                    side.box(edge,.322,z+h,span+.015,.084,.085,galvanized)
+                post = 1.154 if landing else 1.342
+                for v in (edge-post,edge+post):
                     side.box(v,.326,z+.665,.063,.074,.452,zinc)
                 if (j,i) in ((0,3),(2,0),(1,3)):
                     for k in range(12):
@@ -404,9 +409,13 @@ def build(mesh):
                 face.box(u,-.319,1.33,.367,.642,14.154,stone)
                 face.box(u,.049,3.494,.16,.128,11.461,zinc)
             for z in (9.031,9.392):
-                face.box(0,.272,z,span+.13,.073,.073,aluminium)
+                if face is side:
+                    face.box(5.404,.272,z,11.322,.073,.073,aluminium)
+                else:
+                    face.box(0,.272,z,span+.13,.073,.073,aluminium)
             for i in range(12):
-                face.box(span*(i/11-.5),.272,9.081,.074,.074,.681,iron)
+                x = -1.824 if face is side and i==5 else span*(i/11-.5)
+                face.box(x,.272,9.081,.074,.074,.681,iron)
         # Enamel and acrylic parking pylon, a separate green vacancy light.
         for x in (-9.42,-6.412):
             front.box(x,-.501,9.862,.164,.192,4.28,iron)
@@ -568,3 +577,155 @@ def build(mesh):
                         front.box(u,.963,z+2.97,.604,.165,.092,
                                   amber if (j+k)%5 else white)
                     front.box(u-2.23,.863,z+1.55,.143,1.08,3.11,enamel)
+
+    # External fit-out of the corner office in arc_right. Keep the curtain
+    # wall in place behind the projecting conference room and sun screens.
+    front = Face(m,37.4,-37.,-.128)
+    sx,sy,_ = front.at(-10.,-9.,0.)
+    flank = Face(m,sx,sy,front.yaw-pi/2)
+    brass = m.mat((.237,.135,.063),.27,.47)
+    timber = m.mat((.326,.169,.083),.61,emit=(.053,.023,.007))
+    shade = m.mat((.289,.313,.312),.51,emit=(.045,.049,.051))
+    linen = m.mat((.421,.337,.221),.71,emit=(.217,.138,.069))
+    pendant = m.mat((.493,.313,.141),emit=(1.22,.741,.323))
+    anode = m.mat((.067,.077,.084),.26,.38,kind=16)
+
+    # Upper plant deck set behind a perforated parapet. The two little
+    # rooftop beacons on the original street elevation are left uncovered.
+    front.box(-5.41,-4.71,37.32,6.97,5.21,2.53,enamel)
+    front.box(-5.41,-4.71,38.62,7.17,5.46,.149,aluminium)
+    for i in range(8):
+        front.box(-5.41,-2.037,36.35+.274*i,6.82,.228,.158,iron)
+    for i in range(3):
+        front.box(-7.73+i*2.21,-4.16,39.13,.141,.112,1.134,zinc)
+    for f,length,centre in ((front,12.35,-3.82),(flank,7.65,5.162)):
+        f.box(centre,.449,31.41,length,.412,3.048,anode)
+        for i in range(12):
+            f.box(centre,.733,30.17+.212*i,length,.323,.111,zinc if i%4==0 else iron)
+        for j in range(5):
+            f.box(centre+length*(j/4-.5),.83,31.46,.091,.287,2.88,enamel)
+        f.box(centre,.587,32.821,length+.31,1.004,.198,aluminium)
+
+    # Blinds fall in groups of desks rather than across a whole floor.
+    # Keep all edges on the 13 by 12 bay grid of the glazed shell.
+    for f,span,bays,blocks in (
+            (front,20.,13,((0,6,(.77,1.52,1.54,1.12)),(2,1,(2.,2.,1.37)),
+                           (4,5,(.62,1.03,1.43)),(5,10,(1.93,1.96)),
+                           (7,2,(.58,1.03,1.91,1.91)),(9,6,(1.3,.91)))),
+            (flank,18.,12,((0,3,(1.93,1.93,.88)),(3,5,(1.12,.33,1.38,.74)),
+                           (5,7,(2.,1.83,1.91,1.54)),(7,3,(.99,1.54,1.33)),
+                           (8,6,(.93,.94)),(9,7,(1.91,1.91,1.91,1.77))))):
+        pitch = span/bays
+        for floor,start,drops in blocks:
+            head = 36-floor*FLOOR-.309
+            for j,h in enumerate(drops):
+                u = (start+j+.5)*pitch-span*.5
+                f.panel(u,.243,head-h*.5,pitch-.154,h,linen if floor in (4,8) else shade)
+                f.panel(u,.266,head-h,pitch-.113,.082,zinc)
+                for k in range(1,round(h/.153)):
+                    f.panel(u,.257,head-k*.153,pitch-.172,.028,anode)
+        # Two deep horizontal reveals, not a ribbon around every slab.
+        for j in (3,8):
+            f.box(0,.431,36-j*FLOOR-.046,span+.52,.867,.19,anode)
+            f.box(0,.854,36-j*FLOOR-.107,span+.62,.136,.117,zinc)
+
+    # A timber-lined meeting room cantilevered over the corner. The long
+    # table sits behind the sill so the pendant cords and chairs move in
+    # parallax against the existing wall when the driver turns.
+    def meeting(f,mid,width,z,depth,seats):
+        f.box(mid,.562,z+1.594,width,.223,3.119,timber)
+        f.panel(mid,.687,z+1.782,width-.385,2.339,linen)
+        for h in (.144,3.14):
+            f.box(mid,depth*.5,z+h,width+.39,depth+.24,.267,anode)
+            f.box(mid,depth+.13,z+h+.076,width+.463,.193,.084,brass)
+        f.box(mid,depth,z+.595,width,.183,.706,glass)
+        f.box(mid,depth,z+.931,width,.155,.078,zinc)
+        for i in range(seats+1):
+            u = mid+width*(i/seats-.5)
+            f.box(u,depth,z+1.613,.111,.235,3.02,anode)
+            if i==seats:
+                break
+            x = u+.51*width/seats
+            f.box(x,depth-.547,z+1.143,.537,.187,.608,iron)
+            if i%2:
+                f.box(x-.224,1.423,z+2.747,.031,.038,.59,zinc)
+                f.box(x-.224,1.423,z+2.411,.469,.398,.209,pendant)
+        f.box(mid,1.403,z+.972,width-.83,.86,.138,brass)
+        f.box(mid,1.44,z+2.988,width-.46,.149,.071,counter)
+        for direction in (-1,1):
+            f.box(mid+direction*width*.5,depth*.5,z+1.546,.129,depth,2.842,anode)
+            f.box(mid+direction*width*.31,1.4,z+.577,.121,.724,.786,iron)
+
+    meeting(front,-3.85,12.29,36-7*FLOOR,2.61,8)
+    meeting(flank,4.49,8.96,36-7*FLOOR,2.53,6)
+    for x in (-6.98,-5.21):
+        m.ball(front.at(x,1.01,14.214),(.232,.147,.32),iron,6,4)
+        m.ball(front.at(x-.083,1.087,14.575),(.118,.111,.152),seal,6,4)
+    for i in range(8):
+        front.box(-9.87+i*.277,.572,7.676,.134,.921,10.064,brass)
+
+    # Rooftop access to the car park, clear of the cars on either side of
+    # the aisle. A high landing and a vented return break the open skyline.
+    deck = Face(m,19.82,-58.84,-pi/2)
+    roof_z = -.89+3*3.041
+    deck.box(8.107,-3.23,roof_z+1.69,5.647,5.149,3.373,enamel)
+    deck.box(8.107,-2.983,roof_z+3.41,5.985,6.355,.267,zinc)
+    deck.box(8.079,-.312,roof_z+3.211,5.804,1.082,.152,iron)
+    deck.panel(8.081,-.641,roof_z+1.62,5.43,2.97,shade)
+    deck.box(7.24,-.54,roof_z+1.167,1.91,.331,2.332,anode)
+    for u in (6.801,7.662):
+        deck.panel(u,-.354,roof_z+1.393,.739,1.435,counter)
+        deck.box(u,-.289,roof_z+1.012,.811,.096,.091,zinc)
+    deck.box(7.255,-.401,roof_z+2.571,.747,.292,.267,mint)
+    for i in range(10):
+        deck.box(9.497,-.52,roof_z+1.38+i*.146,2.04,.324,.077,iron)
+    # A small translucent canopy over the pedestrian strip, with a visible
+    # soffit and beams. Keep the driver's sightline to the loading hatch.
+    for u in (-5.44,-.04,5.444):
+        deck.box(u,-.328,roof_z+1.658,.177,.203,3.31,zinc)
+        deck.box(u,-1.479,roof_z+3.154,.163,3.325,.196,iron)
+        m.tube(deck.at(u,-.329,roof_z+2.16),deck.at(u,-1.763,roof_z+3.154),.076,zinc,5)
+    deck.box(.05,-1.481,roof_z+3.285,11.27,3.315,.147,anode)
+    deck.box(.05,.126,roof_z+3.275,11.306,.26,.343,enamel)
+    for u in (-2.714,2.668):
+        deck.box(u,-1.26,roof_z+3.182,5.221,2.535,.078,soffit)
+    deck.box(2.881,-.733,roof_z+3.127,1.433,.263,.081,white)
+
+    # The enclosed stairs stop at the last covered storey. Two exposed
+    # flights to the roof pass over the station canopy, outside the deck.
+    low = roof_z-3.041
+    for z in (9.031,9.392):
+        deck.box(-6.437,.272,z,9.252,.073,.073,aluminium)
+    for u in (-5.344,-.358):
+        deck.box(u,2.729,low+2.189,.142,.144,4.946,anode)
+        m.tube(deck.at(u,.197,low-1.473),deck.at(u,2.716,low),.092,zinc,5)
+        deck.box(u,1.452,low-.131,.181,2.682,.244,anode)
+    for j in range(3):
+        z = low+1.5205*j
+        u = -4.763 if j==1 else -1.043
+        deck.box(u,1.422,z-.103,1.301,2.624,.206,zinc)
+        deck.box(u,2.71,z-.112,1.315,.14,.241,anode)
+        for h in (.553,1.118):
+            deck.box(u,2.71,z+h,1.309,.071,.069,aluminium)
+            deck.box(u+(-.622 if j==1 else .622),1.509,z+h,.079,2.478,.073,zinc)
+        for x in (u-.601,u+.601):
+            deck.box(x,2.711,z+.57,.058,.073,1.136,iron)
+        if j==2:
+            continue
+        v = 1.019 if j==0 else 2.149
+        a,b = (-1.689,-4.117) if j==0 else (-4.117,-1.689)
+        for k in range(9):
+            x = a+(b-a)*(k+.5)/9
+            h = z+(k+1)*1.5205/9
+            deck.box(x,v,h-.048,.281,1.108,.091,enamel)
+            deck.box(x,v+.542,h-.023,.283,.051,.046,aluminium)
+        for out in (v-.537,v+.537):
+            for lift,r,metal in ((-.074,.118,anode),(1.11,.047,aluminium),(.558,.028,zinc)):
+                m.tube(deck.at(a,out,z+lift),deck.at(b,out,z+lift+1.5205),r,metal,4)
+            for k in range(5):
+                deck.box(a+(b-a)*k/4,out,z+.551+1.5205*k/4,.057,.055,1.138,zinc)
+    # Light under the intermediate platform and a shaded fixture over
+    # the upper landing, kept to the outside of the hatchback below.
+    deck.box(-4.769,2.196,low+1.291,.943,.318,.086,soffit)
+    deck.box(-.909,2.683,roof_z+1.493,1.228,.231,.272,iron)
+    deck.panel(-.909,2.808,roof_z+1.482,1.117,.141,counter)
