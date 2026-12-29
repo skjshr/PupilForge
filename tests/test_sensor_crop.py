@@ -7,6 +7,22 @@ from pupilforge import sensor
 
 
 class SensorCropTests(unittest.TestCase):
+    def test_near_field_preserves_street_and_softens_closest_detail_most(self):
+        # Place equal point sources at hand, dial and street distances.
+        # The street borders the focus mask inside the padded work area.
+        rgb=np.zeros((80,120,3),'f')
+        depth=np.full(rgb.shape[:2],12.,'f')
+        depth[25:56,5:36]=.34
+        depth[25:56,45:76]=.87
+        rgb[40,[20,60,77]]=1
+        original=rgb.copy()
+        sensor._near_field(rgb,np.empty_like(rgb),depth,980.)
+        np.testing.assert_array_equal(rgb[depth==12],original[depth==12])
+        self.assertGreater(rgb[40,20,0],0)
+        self.assertLess(rgb[40,20,0],rgb[40,60,0])
+        self.assertLess(rgb[40,60,0],1)
+        self.assertTrue(np.isfinite(rgb).all())
+
     def test_first_pass_and_replay_at_export_height(self):
         rng=np.random.default_rng(19)
         rgb=rng.random((1280,720,3),dtype='f')

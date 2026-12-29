@@ -40,6 +40,32 @@ def scatter_kernel(h):
     return dust/dust.sum()
 
 
+def _near_field(rgb,scratch,depth,focal):
+    """Interpolate two blur levels by variance for a 2.2 mm pupil."""
+    # A defocus disk of diameter D has per-axis sigma D/4. Approximate
+    # the focus distance by the ray range and fade out before the road.
+    mask=depth<1.6
+    left,top,width,height=cv.boundingRect(mask.view(np.uint8))
+    if not height:
+        return
+    sigma=max(.62,focal*.001)
+    pad=int(sigma*9)+2
+    box=np.s_[max(0,top-pad):top+height+pad,max(0,left-pad):left+width+pad]
+    src=rgb[box]
+    target=scratch[box]
+    radius=np.maximum(depth[box],.195)
+    variance=np.square((focal*.00055/sigma)*(1/radius-1/4.5))
+    variance*=np.clip((1.6-radius)*3.,0,1)
+    first=np.minimum(variance,1)
+    cv.GaussianBlur(src,(0,0),sigma,dst=target)
+    mixed=cv.blendLinear(src,target,1-first,first)
+    if variance.max()>1:
+        second=np.clip((variance-1)/3,0,1)
+        cv.GaussianBlur(target,(0,0),sigma*1.732,dst=target)
+        cv.blendLinear(mixed,target,1-second,second,mixed)
+    cv.copyTo(mixed,mask[box].view(np.uint8),src)
+
+
 def _wipe_glare(source,depth,cam):
     """Scatter distant light across the fine arcs left by the two blades."""
     h,w=source.shape[:2]
@@ -166,7 +192,7 @@ def atmos(rgb,z,cam,wet=True):
     haze=np.minimum(z,220)
     # Keep the background sky luminous, but preserve silhouettes in
     # front of it. A nearby shop window only lights a short air column.
-    haze*=-.0039 if len(cam)>18 and cam[18]<0 else -.00875
+    haze*=-.0047 if len(cam)>18 and cam[18]<0 else -.00875
     np.exp(haze,out=haze)
     np.subtract(1,haze,out=haze)
     haze*=np.clip((z-1.6)/8,0,1)
@@ -188,7 +214,7 @@ def atmos(rgb,z,cam,wet=True):
         cv.transform(remote,np.float32([[.52,.25,.13],[.13,.62,.16],[.12,.24,.39]]),dst=remote)
         np.minimum(remote,.221,out=remote)
         cv.multiply(remote,(.169,.202,.263),dst=remote)
-        cv.add(remote,(.038,.034,.029),dst=remote)
+        cv.add(remote,(.046,.045,.041),dst=remote)
         # A neighbouring wall sees the coloured forward scatter from bright
         # signs through almost the same air column. Preserve that distribution
         # in linear radiance before exposure and the camera glare response.
@@ -196,7 +222,7 @@ def atmos(rgb,z,cam,wet=True):
         np.maximum(excess,0.,out=excess)
         cloud=cv.GaussianBlur(excess,(0,0),max(1.2,h*.00197),borderType=cv.BORDER_CONSTANT)
         cv.addWeighted(cloud,.58,cv.GaussianBlur(excess,(0,0),max(3.,h*.0053),borderType=cv.BORDER_CONSTANT),.42,0,dst=cloud)
-        cv.multiply(cloud,(.59,.67,1.07),dst=cloud)
+        cv.multiply(cloud,(.79,.84,1.23),dst=cloud)
         cv.add(remote,cloud,dst=remote)
     elev*=-.98
     elev+=.91
@@ -219,11 +245,11 @@ def atmos(rgb,z,cam,wet=True):
         cv.transform(elev,np.float32([[.056],[.051],[.042]]),dst=smooth)
     cv.add(rgb,smooth,dst=rgb)
     del elev,haze
-    # Near cabin details fall out of focus when accommodating to the cars outside.
-    aperture=h*(.00109 if radius<0 else .00206)
-    _focus(rgb,smooth,z<1.15,aperture,aperture,.96)
-    near=h*(.00138 if radius<0 else .0037)
-    _focus(rgb,smooth,z<.58,near,near,.97)
+    if radius<0:
+        _near_field(rgb,smooth,z,cam[15])
+    else:
+        _focus(rgb,smooth,z<1.15,h*.00206,h*.00206,.96)
+        _focus(rgb,smooth,z<.58,h*.0037,h*.0037,.97)
     radiance=smooth
     np.subtract(rgb,.32,out=radiance)
     np.maximum(radiance,0,out=radiance)

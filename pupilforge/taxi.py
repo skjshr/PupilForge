@@ -62,7 +62,6 @@ def build(m):
     decal=m.mat((.018,.172,.22),.38,.04,emit=(.011,.091,.147))
     ivory=m.mat((.72,.60,.39),.37,.07,emit=(1.66,1.186,.584))
     amber=m.mat((.68,.215,.019),.23,.08,emit=(3.06,.722,.042))
-    projector=m.mat((.63,.67,.72),.17,.09,emit=(4.26,4.87,6.18))
 
     def band(vertices,material):
         for (a,b),(c,d) in zip(vertices,vertices[1:]):
@@ -106,9 +105,11 @@ def build(m):
         def panel(i,j):
             z=levels[i]
             u=abs((cuts[j]+cuts[j+1])*.5)
+            if front and z<.992:
+                return None
             if z<.285:
                 return skirt
-            if z>=1.642 or (front and .85<=z<.992):
+            if z>=1.642:
                 return roof
             if .992<=z<1.601 and u<.856:
                 if z<1.040 or z>=1.570 or u>.82:
@@ -266,12 +267,8 @@ def build(m):
             lens(rows,.026,spill,.218,.659)
             lens(rows,.028,diode if 0<i<16 else red,.275,.48+.065*sin(i*.39))
         lens([(.796,.782,.948),(.844,.77,.959)],.027,indicator,.42,.78)
-        band([(end(s*u,.389,.009,True),end(s*u,.727,.009,True))
-              for u in half if u<.58],skirt)
-        band([(end(s*u,.702,.012,True),end(s*u,.826,.012,True))
-              for u in half if .58<=u<=.95],projector)
-        for z in (.412,.482,.525,.579,.640,.673):
-            rail([end(s*u,z,.023,True) for u in (0,.24,.48,.55)],.009,polished)
+    from . import taxi_front
+    taxi_front.build(m,section,half,skin,lacquer,skirt,brushed,polished,plate)
     for z in np.linspace(1.105,1.511,15):
         rail([end(u,z) for u in (-.77,-.34,.34,.77)],.0007,filament)
     # A sprung wiper, spoiler with inset high stop lamp and radio antenna.
@@ -304,7 +301,9 @@ def build(m):
               (-.48,-.5,.19,1),(-.48,.5,.19,1),(0,0,1,.18)]
         for idx in glyph:
             dx,dz,w,h=bars[int(idx)]
-            m.box((x+dx*k,.074,z+dz*k),(w*k,.003,h*k),white)
+            u,v=x+dx*k,z+dz*k
+            m.box((u,.074,v),(w*k,.003,h*k),white)
+            m.box((-u,4.425,v-.201),(w*k,.003,h*k),white)
     for x,code in zip((-.083,-.029,.063,.119),("01236","012345","02356","012")):
         stamp(x,.640,code,.036)
     stamp(.018,.64,"6",.021)
@@ -314,6 +313,7 @@ def build(m):
         stamp(x,z,"012345",.005)
     for x in (-.024,-.015,-.006):
         m.box((x,.073,.717),(.003,.004,.026),white)
+        m.box((-x,4.425,.516),(.003,.004,.026),white)
     stamp(-.134,.631,"02356",.012)
     # Offset fleet number pressed into the tailgate trim.
     for u in (.490,.558,.626):

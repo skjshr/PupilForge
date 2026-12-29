@@ -499,12 +499,20 @@ class Motorway:
                     blink=arc.indicator(t)
                     lights.append((x-.74*cos(yaw)-.087*sin(yaw),y-.74*sin(yaw)+.087*cos(yaw),
                                    .804+lift,6.7*blink,1.55*blink,.031*blink,.145,0,vx,vy))
-                # A paired low-beam source at the nose of each vehicle.
-                reach=front+(.97 if model!='truck' else 1.32)
                 gain=(1.,.74,.91,.8,.82,.71,.75,.88,.72,.76)[index]
-                tint=(1.,.77,.52) if index in (1,4,6,8) else (.77,.89,1.)
-                lights.append((x-sin(yaw)*reach,y+cos(yaw)*reach,.79 if model=='truck' else .63,
-                               *(np.asarray(tint)*63.*gain),.57,5.+yaw,vx,vy))
+                if self.boulevard and model in ('taxi','saloon'):
+                    # Split the flux between projectors just outside the
+                    # lens covers. Each source follows the pitching bonnet.
+                    dx,reach,z=(.651,4.315,.701) if model=='taxi' else (.675,4.738,.694)
+                    power=31.5*gain
+                    for side in (-dx,dx):
+                        lights.append((x+side*cos(yaw)-reach*sin(yaw),y+side*sin(yaw)+reach*cos(yaw),
+                                       z+lift+reach*pitch,.77*power,.89*power,power,.092,5.+yaw,vx,vy))
+                else:
+                    reach=front+(.97 if model!='truck' else 1.32)
+                    tint=(1.,.77,.52) if index in (1,4,6,8) else (.77,.89,1.)
+                    lights.append((x-sin(yaw)*reach,y+cos(yaw)*reach,.79 if model=='truck' else .63,
+                                   *(np.asarray(tint)*63.*gain),.57,5.+yaw,vx,vy))
         if self.boulevard:
             from .arc_deck import crossing
             bx,by,z,angle,slope,vx,vy=crossing(t,distance,radius)

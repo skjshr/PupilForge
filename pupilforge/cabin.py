@@ -523,7 +523,8 @@ def build(m, moving=False, *, boulevard=False):
         # points away from the driver and down towards the firewall.
         center=np.asarray(STEERING_CENTER)
         axis=np.array((0,.954,-.30))
-        m.tube(center+.035*axis,center+.224*axis,.052,graphite,32)
+        m.tube(center+.035*axis,center+.146*axis,.047,graphite,32)
+        m.tube(center+.141*axis,center+.224*axis,.035,blackout,28)
         m.tube(center+.017*axis,center+.057*axis,.046,blackout,32)
         if moving:
             return  # The steering assembly is instanced in Motorway.setup.
@@ -625,10 +626,13 @@ def _driver_grip(m, wheel, braced):
     angle = radians(48)
     palm = m.mat((.293,.158,.106),.57,kind=40)
     skin = m.mat((.251,.125,.081),.55,kind=40)
-    joint = m.mat((.262,.106,.073),.53,kind=40)
-    fold = m.mat((.202,.087,.061),.62,kind=40)
+    joint = m.mat((.257,.107,.074),.57,kind=40)
+    fold = m.mat((.164,.064,.048),.64,kind=40)
     vein = m.mat((.226,.121,.086),.56,kind=40)
     web = m.mat((.232,.110,.074),.59,kind=40)
+    nail = m.mat((.315,.158,.111),.45,kind=40)
+    cuticle = m.mat((.271,.121,.084),.55,kind=40)
+    tip_edge = m.mat((.366,.225,.154),.49,kind=40)
     cuff = m.mat((.016,.019,.022),.74)
     twill = m.mat((.029,.034,.041),.71)
     welt = m.mat((.025,.027,.030),.65)
@@ -645,6 +649,18 @@ def _driver_grip(m, wheel, braced):
         b = np.deg2rad(roll)
         rise = h*c
         rings = np.stack((u+np.cos(b)*rise,v+w*s,d+np.sin(b)*rise),axis=-1)
+        if thumb:
+            # The thumb reaches along the wheel. Transport each section
+            # perpendicular to its phalanx, turning the nail towards the eye.
+            tangent=np.gradient(rows[:,:3],axis=0)
+            tangent/=np.linalg.norm(tangent,axis=1,keepdims=True)
+            side=np.cross((0.,0.,1.),tangent)
+            side/=np.linalg.norm(side,axis=1,keepdims=True)
+            back=np.cross(tangent,side)
+            across=side*np.cos(b)+back*np.sin(b)
+            normal=back*np.cos(b)-side*np.sin(b)
+            rings=(rows[:,None,:3]+across[:,None,:]*(w*s)[...,None]
+                   +normal[:,None,:]*(h*c)[...,None])
         slope = np.gradient(rings,axis=0)
         sections = []
         for t in (0,.333,.667):
@@ -662,26 +678,46 @@ def _driver_grip(m, wheel, braced):
             for base,tip,weight in ((-.38,-.72,1.),(-.11,-.25,1.22),
                                     (.13,.23,.94),(.34,.70,.61)):
                 delta=offset-(base+(tip-base)*spread)
-                relief+=weight*(1.65*np.exp(-(delta/.115)**2-((along-4)/2.6)**2)
-                                +3.1*np.exp(-(delta/.22)**2-((along-6.1)/1.25)**2))
+                relief+=weight*(1.05*np.exp(-(delta/.14)**2-((along-4)/2.5)**2)
+                                +2.5*np.exp(-(delta/.207)**2-((along-5.9)/1.44)**2))
             # A shallow Y-shaped vein and two short compression lines
             # fade into the skin before crossing the knuckles.
             path=.14+.17*np.sin(1.27*along+.54)-.082*along
             channels=np.maximum(np.exp(-((offset-path)/.092)**2),
                                 np.exp(-((offset-path-.34*(along-3))/.075)**2))
             channels*=np.exp(-((along-3.45)/1.55)**2)*np.maximum(c,0)
-            relief+=channels*.84
+            relief+=channels*.49
             for crease in (2.16,2.55):
                 relief-=.77*np.exp(-((along-crease-.31*offset)/.15)**2-(offset/.65)**2)
             if braced:
-                relief*=1.44
+                relief*=1.28
             p[:,:,0]+=np.maximum(c,0)*relief
+            # The web spreads below the extended first metacarpal, then
+            # narrows again before the knuckle, freeing the index to curl.
+            web_side=np.clip((-s-.64)/.36,0,1)
+            p[:,:,1]+=web_side*(2.6*np.exp(-((along-5.45)/1.1)**2)
+                                 -2.9*np.exp(-((along-3.4)/1.03)**2))
         if thumb:
-            # The flexion lines stop on the sides of the joint. Only the
-            # thumb's side and pad face the eye; its nail curls behind the rim.
+            # The two small flexion creases taper out before the nail bed.
+            # Shape the plate on the same grid so it cannot lift off under load.
             along=np.arange(len(p))[:,None]/3
-            lines=np.exp(-((along-6.23-.23*c)/.14)**2)+.65*np.exp(-((along-6.86-.21*c)/.17)**2)
-            p[:,:,1]+=.66*lines*np.maximum(-s,0)
+            lines=np.exp(-((along-6.77-.33*s)/.21)**2)+.79*np.exp(-((along-7.49-.2*s)/.19)**2)
+            lines+=.80*np.exp(-((along-4.26-.34*s)/.18)**2)
+            bed=np.abs((along-10.61)/2.02)**2.9+np.abs((s+.045)/.687)**2.8
+            plate=np.clip((1.25-bed)*2.2,0,1)*np.maximum(c,0)
+            p[:,:,2]+=.29*plate-.48*lines*np.maximum(c,0)
+            boundary=(bed[:-1]+bed[1:])*.5
+            boundary=.5*(boundary+np.roll(boundary,1,axis=1))
+        if finger:
+            # Short, off-axis folds on the visible side of each knuckle.
+            along=np.arange(len(p))[:,None]/3
+            wrinkle=(np.exp(-((along-1.28-.28*s)/.16)**2)
+                     +.77*np.exp(-((along-1.83-.22*s)/.15)**2))
+            wrinkle*=np.clip(.45+.63*c-.56*s,0,1)
+            p[:,:,0]-=.66*wrinkle*c
+            p[:,:,1]-=.66*wrinkle*s
+            if rows[0,1]<-25:
+                p[:,:,1]-=3.6*np.exp(-((along-2.65)/2.15)**2)
         if braced:
             # The forearm takes the load first. Carry the cuff and wrist
             # forward together; fade to zero where the hand meets the rim.
@@ -692,13 +728,13 @@ def _driver_grip(m, wheel, braced):
             v+=4.6*load
             d-=9.5*load+.037*np.maximum(0,d-88)
             if thumb:
-                # Oppose the index. The joint rolls over the inner edge,
-                # the web compresses and the tip stays behind the leather.
-                joint_load=np.exp(-((along-5.2)/2.8)**2)
-                v+=3.9*joint_load
-                d-=3.5*joint_load
-                u+=1.8*np.exp(-((along-3.5)/2.3)**2)-.96*joint_load*np.maximum(-c,0)
-                v+=.45*lines*np.maximum(-s,0)
+                # The joint rolls inward and the pad sinks into the leather.
+                joint_load=np.exp(-((along-5.8)/3.8)**2)
+                v+=3.1*joint_load
+                d-=2.6*joint_load
+                u+=1.65*np.exp(-((along-3.5)/2.3)**2)-1.1*joint_load
+                u+=1.9*np.clip((along-7)/6,0,1)
+                d-=.11*lines*np.maximum(c,0)
             elif finger:
                 # Expose the proximal knuckles and draw the pads inward.
                 # The distal contacts on the far side stay planted.
@@ -732,8 +768,15 @@ def _driver_grip(m, wheel, braced):
                     mat=palm
                 if dorsum and channels[i,j]>.53:
                     mat=vein
-                if thumb and lines[i,j]>.52 and s[j]<-.36:
-                    mat=fold
+                if finger and wrinkle[i,j]>.53:
+                    mat=web
+                if thumb and c[j]>.24:
+                    if 5.5<along[i,0]<8.5 and lines[i,j]>.55:
+                        mat=web
+                    if boundary[i,j]<1.16:
+                        mat=cuticle if boundary[i,j]>.82 else nail
+                        if i>=36 and boundary[i,j]<.97:
+                            mat=tip_edge
                 m.quad(pos[i,j-1],pos[i,j],pos[i+1,j],pos[i+1,j-1],mat,
                        normals=(normals[i,j-1],normals[i,j],normals[i+1,j],normals[i+1,j-1]))
 
@@ -746,15 +789,15 @@ def _driver_grip(m, wheel, braced):
 
     # Proximal joints, two fine creases on the flexed index, then the pads
     # of the distal phalanges disappearing behind the inner leather edge.
-    for y,k,knuckle in ((-30,1,1.8),(-10,1.035,3.7),(10,.975,1),(29,.87,-2)):
+    for y,k,knuckle in ((-31,.916,1.1),(-10,1.01,3.1),(10,.945,.8),(29,.87,-2)):
         # The shorter little finger reaches only the back of the leather.
         # Curling all four equally exposes its tip below the thumb web.
         tip=((-10,y,-24,7,7,-117),(-13,y,-22,6,6,-128),
              (-16,y,-20,4,4,-138),(-17,y,-18,.1,.1,-146)) if y>20 else (
              (-14,y,-21,8*k,8*k,-132),(-21,y,-12,8*k,7*k,-154),
              (-22,y,-8,6*k,5*k,-164),(-22,y,-6,.1,.1,-170))
-        loft(((26,y,22,7*k,6*k,23),(29+.65*knuckle,y,13,10*k,9.5*k,17),
-              (30+knuckle,y,6,11*k,11*k,8),
+        loft(((24,y,24,6*k,5*k,23),(29+.55*knuckle,y,13,9.6*k,9.4*k,17),
+              (30+knuckle,y,6,10.8*k,10.6*k,8),
               (29+.45*knuckle,y,-4,10*k,10*k,-8),
               (28,y,-9,9.6*k,9.2*k,-16),(27.7,y,-10,9.4*k,8.9*k,-19),
               (27.1,y,-11,9.5*k,9.4*k,-22),(26.7,y,-12,9.4*k,9.1*k,-24),
@@ -763,14 +806,17 @@ def _driver_grip(m, wheel, braced):
              (skin,joint,joint,skin,fold,joint,joint,joint,joint,skin,skin,palm,palm,palm,palm),
              finger=True)
 
-    # Opposed thumb, lying along the inside of the rim with its heel
-    # tucked into the palm rather than hooked over the outer knuckle.
-    loft(((9,-1,52,12,9,-47),(1,-10,45,18,14,-58),(-7,-20,38,18,14.5,-49),
-          (-14,-29,31,16,12.5,-40),(-19,-36,25,12,10,-36),(-23,-42,18,11,9.5,-29),
-          (-25,-46,14,11.8,10.6,-18),(-25,-49,10,10.8,9.5,-11),
-          (-25,-51,5,10,9,-4),(-25,-53,-1,9,8,3),(-24,-54,-6,7,6,7),
-          (-24,-54,-9,.1,.1,9)),
-         (skin,skin,skin,web,skin,skin,joint,skin,skin,palm,palm),n=36,thumb=True)
+    # The thumb pad rests on the inner shoulder of the leather. Preserve
+    # the hollow between the base of the index and the first thumb joint.
+    loft(((9,-3,48,9,8,-8),(1,-12,43,14,12,-8),(-6,-22,38,14,12,-9),
+          (-13,-31,31,12,11,-10),(-19,-39,27,10.8,10,-12),
+          (-21,-46.5,23,9.4,9,-14),(-21,-52.3,20.4,9.5,8.7,-15),
+          (-20,-56,19.6,10.6,9.1,-16),(-18.5,-59,20.2,10,8.9,-17),
+          (-16,-62,20.9,9.8,8.8,-18),(-12,-66,22.2,9.5,8.55,-19),
+          (-9,-69,23.4,9,7.9,-20),(-6.5,-71.8,23.8,7.9,6.7,-21),
+          (-5,-73.6,23.9,5.3,4.8,-22),(-3.9,-74.5,24,.1,.1,-22)),
+         (skin,skin,web,web,skin,skin,joint,joint,skin,skin,skin,skin,palm,palm),
+         n=48,thumb=True)
 
     # Jacket cuff with a folded return. The higher grip extends the
     # forearm while the elbow stays low, inboard of the door card.

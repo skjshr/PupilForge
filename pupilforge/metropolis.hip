@@ -778,7 +778,12 @@ struct Stage {
                 float angle=sat(dot(dir,s.n));
                 if(angle<=0)continue;
                 float beam=beamWeight(dir,l[7],d2);
-                if(board&&s.k==6)beam*=p.z<1.28f?1.38f:.64f;
+                if(board&&s.k==6)beam*=p.z<1.28f?2.82f:.64f;
+                if(board&&(s.k==15||s.k==16||s.k==18||s.k==14)){
+                    // Vertical returns catch the broad light of the signs
+                    // across the street, strongest on outward-facing fins.
+                    beam*=1.f+1.33f*sat(s.n.x)*sat((30.f-p.z)*.06f);
+                }
                 if(l[7]==3&&(s.k==15||s.k==16||s.k==6))beam*=1.87f;
                 if(board){
                     float spill=1.43f+4.66f*sat((p.z+1)*.39f);
@@ -954,6 +959,18 @@ struct Stage {
         float direct=(deck&&(other.k==7||other.k==8||(cam[25]<0&&other.k==19)))?
                      (cam[25]<0?.56f:.105f):1.f;
         V distant=other.e*direct+other.c*V{.12f,.13f,.145f};
+        bool wheel=false;
+        if(deck&&cam[25]<0&&b.t<35.f){
+            // A wet patch sees the face of the passing car. Evaluate the
+            // lighting there, including the lamp cut-off on the lower door.
+            float type=objects[b.inst*12+11];
+            wheel=type==-2.f;
+            if(type>=0.f||wheel)litReturn=fmaxf(litReturn,sat((35.f-b.t)*.084f));
+            // The strip of water beside the kerb sees the illuminated face
+            // of the crash barrier and its rail at grazing incidence.
+            if(other.k==6||other.k==14||other.k==16)
+                litReturn=fmaxf(litReturn,sat((35.f-b.t)*.065f));
+        }
         if(litReturn>0.f&&b.t<44.f&&other.k<19&&other.k!=4&&other.k!=7&&other.k!=8){
             // A lamp illuminating a wall or a rail must also appear in the
             // wall or rail's image on the passing car. Use the reflected
@@ -961,6 +978,12 @@ struct Stage {
             V response=shadeSimple(other,pos,dir,1.f)-other.e;
             float peak=fmaxf(response.x,fmaxf(response.y,response.z));
             response=response*(1.f/(1.f+.091f*peak));
+            if(wheel){
+                // The road sees the same arch shading as a primary ray.
+                float access=sat((pos.z-.009f)*6.31f);
+                float arc=sat(pos.z*13.f)*sat((.39f-pos.z)*4.2f);
+                response=response*((.21f+.12f*arc)*access);
+            }
             // Blend distant hits back to the cheap ambient approximation.
             float nearHit=sat((44.f-b.t)*.0625f);
             distant=blend(distant,other.e*direct+response,nearHit*litReturn);
@@ -969,7 +992,7 @@ struct Stage {
             // Resolve emissive LED modules only within the water film's
             // specular footprint. Light from the rest of the panel scatters.
             float y=dot(distant,V{.239f,.646f,.115f});
-            distant=blend(distant,splat(y),.32f)*(.145f+.39f*sat(1.55f-dir.z*4.75f));
+            distant=blend(distant,splat(y),.32f)*(.27f+.53f*sat(1.55f-dir.z*4.75f));
         }
         return blend(skyColor,distant,expf(-.006f*b.t))*film;
     }
@@ -1180,7 +1203,7 @@ struct Stage {
             float micro=cam[24]*(.56f+.44f*taper)*(.76f+.30f*trough+.13f*channel);
             n=unit(V{n.x*(1-.71f*pool)+.00061f*channel+.007f*ridges*cross+.0039f*wavelet,
                      n.y*(1-.43f*pool)*(.59f+.41f*taper)+(.0016f+.0031f*sat(-ray.z*3.f))*pool*wave*
-                     (.52f+.78f*drop)+micro*(.0051f*ry+.0039f*wavelet),1}+ring);
+                     (.52f+.78f*drop)+micro*(.0043f*ry+.0032f*wavelet),1}+ring);
         }
         if(cam[25]<0){
             // Low waves run across the wheel tracks. The film breaks up the
@@ -1213,18 +1236,28 @@ struct Stage {
             float calm=sat(.18f+.66f*trough+.39f*sheet+.26f*channel-.19f*tracks);
             float slope=(1.f-(.51f+.30f*runnels)*span)*(1.f-.56f*calm);
             float roll=.0015f*noise(x+.04f*apron,y*.61f);
-            n=unit(V{(n.x*scale+.0027f*channel+(.013f-.006f*coat)*swash+
+            n=unit(V{(n.x*scale+.0027f*channel+(.010f-.0063f*coat)*swash+
                      faceted*(.86f*rx+.42f*a))*slope+roll+churn*swash,
-                     (n.y*scale+(.032f-.020f*coat)*chop*crest+.0032f*swash+rip+
+                     (n.y*scale+(.025f-.019f*coat)*chop*crest+.0032f*swash+rip+
                      faceted*(1.24f*ry+.64f*b))*slope+.60f*roll+churn*crest+.0075f*crest*(1.f-.75f*runnels)*span,1.f});
         }
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
-        V mirror=secondary(p+V{0,0,.001f},reflected,.00071f,rx,ry);
-        // Bound rare isolated lamp hits. Direct highlights below integrate their footprint.
-        mirror=V{fminf(3.3f+4.f*coat,mirror.x),fminf(3.2f+4.f*coat,mirror.y),fminf(3.1f+4.f*coat,mirror.z)};
+        // Sideways glances read the transverse ripples across a rut.
+        // A low camera looking along the road sees much narrower streaks.
+        float footprint=.00071f;
+        if(cam[25]<0){
+            float cross=sat(fabsf(ray.x)*1.5f);
+            // Crossfall and the edge of the water sheet spread an
+            // inverted silhouette along the road, even in a side view.
+            float broadside=sq(cross)*sat((-ray.z-.055f)*11.f);
+            float crest=noise(12.2f*x+.7f*channel,2.15f*y);
+            float fold=.53f*noise(31.f*x,1.28f*y)+.47f*trough;
+            reflected=unit(reflected+V{.038f*fold,.067f*crest,.085f*crest+.044f*fold}*broadside);
+            footprint+=broadside*(.031f+.055f*(1.f-coat))+.002f*(1.f-water);
+        }
         float fall=sat(-ray.z),fres=fresnel(sat(-dot(ray,n)),1.333f);
-        float occlusion=1,backwash=0;
+        float occlusion=1,backwash=0,filmLoss=0;
         // An exterior rig replaces the first three interior slots with a
         // road vehicle, so its contact patches also occlude the wet deck.
         for(int j=objects[11]>=0.f?0:3;j+2<(int)cam[18];j++){
@@ -1240,8 +1273,15 @@ struct Stage {
                 float aft=fminf(rear,front),fore=fmaxf(rear,front);
                 float x=fabsf(offset.x);
                 float patch=fminf(fabsf(offset.y-aft),fabsf(offset.y-fore));
-                float track=front>4.6f?.884f:.792f;
+                float track=j==6?.746f:front>4.6f?.884f:.792f;
                 float tyre=expf(-sq((x-track)*7.3f)-sq(patch*5.3f));
+                // Water is displaced beneath the contact patch. A thin,
+                // broken film refills from the shoulders behind each tyre.
+                float aftGap=aft-offset.y,foreGap=fore-offset.y;
+                float gap=aftGap>-.06f?aftGap:foreGap;
+                float wake=sat(1.f-gap*.18f)*sat(1.f+gap*6.f);
+                float tread=sat((.228f-fabsf(x-track))*10.f);
+                filmLoss=fmaxf(filmLoss,.94f*tyre+.54f*sat(wake)*tread*(.8f+.39f*trough));
                 float well=expf(-sq((x-track)*4.94f)-sq(patch*2.56f));
                 // Raised centre tray admits light from behind the car. At
                 // either side the tyres block that light before the bumper
@@ -1268,6 +1308,12 @@ struct Stage {
             occlusion*=1-.99f*expf(-sq((fabsf(offset.x)-width)*5.2f)-sq(ty*3.78f));
             j+=2;
         }
+        // Rough slopes at the edges of a fresh track obscure wheel
+        // detail. Evaluate this before tracing the specular return.
+        footprint+=.104f*sat(filmLoss);
+        V mirror=secondary(p+V{0,0,.001f},reflected,footprint,rx,ry);
+        // Bound rare isolated lamp hits. Direct highlights below integrate their footprint.
+        mirror=V{fminf(3.3f+4.f*coat,mirror.x),fminf(3.2f+4.f*coat,mirror.y),fminf(3.1f+4.f*coat,mirror.z)};
         V lambert={.12f,.14f,.17f},glitter={};
         for(int i=0;i<(int)cam[19];i++){
             const float *l=lights+10*i;
@@ -1300,7 +1346,10 @@ struct Stage {
                 flux=flux*.94f;
             }
             lambert=lambert+flux*(L.z*(cam[25]<0&&l[7]==1?.47f:1.f));
-            if(l[7]>=2||delta.y<=0)continue;
+            // The exterior lens can look back into an approaching low beam.
+            // Gate that lobe along the viewing ray, not the lane direction.
+            bool projector=cam[25]<0 && l[7]>3;
+            if(projector ? dot(delta,ray)<=0 : (l[7]>=2||delta.y<=0))continue;
             // Anisotropic specular lobe around the half vector. The inverse
             // distance angular size of the emitter widens the reflection nearby.
             V halfVector=unit(L-ray);
@@ -1330,6 +1379,11 @@ struct Stage {
             }
             float dx=(halfVector.x-n.x)/across;
             float dy=(halfVector.y-n.y)/along;
+            if(projector){
+                V h=halfVector-n;
+                dx=(h.x*ray.y-h.y*ray.x)/across;
+                dy=(h.x*ray.x+h.y*ray.y)/along;
+            }
             float lobe=1/sq(1+dx*dx+dy*dy);
             float spec= lobe*fres/(.00008f+across*along*.83f)*(l[7]==1?.028f:.043f);
             glitter=glitter+flux*spec;
@@ -1396,12 +1450,32 @@ struct Stage {
             diffuse=diffuse*(1.f-.28f*water)*(.99f+.35f*chip);
             fill*=1.f-(.41f*cut)*sat(.19f+fall*4.f);
             glitter=glitter*(1.f+.23f*chip-.37f*cut);
-            mirror=mirror*V{1.078f,1.137f,.899f}*(1.f-.05f*farFilm*film)*(1.56f+.14f*sat((distance-5.f)*.12f));
+            mirror=mirror*V{1.093f,1.149f,1.031f}*(1.f-.05f*farFilm*film)*(1.56f+.14f*sat((distance-5.f)*.12f));
         }
         V baseTerm=diffuse*lambert*(1-.65f*fres);
         V reflectTerm=mirror*(fill*fres);
         V glintTerm=glitter*((.18f+.79f*wet)*(1-.51f*white)*texture*drainage);
         V bounce=V{.019f,.020f,.024f}*(backwash*texture);
+        if(cam[25]<0){
+            // An exposed rib of thermoplastic has a diffuse shoulder.
+            // Keep a weaker specular image in the water on top of it.
+            float height=sat((lane-1.654f)*17.f);
+            float granules=sat(.64f+.27f*gravel+.36f*coarse-.41f*trough);
+            float abrasion=white*height*granules;
+            reflectTerm=reflectTerm*(1.f+.58f*abrasion);
+            float ridge=sat((1.696f-lane)*34.f);
+            baseTerm=baseTerm*(1.f-.61f*abrasion+.085f*white*ridge);
+            // Only diffuse fill and the unresolved source lobe are subject
+            // to the full soft body shadow. The specular path already
+            // intersects the car, including the tyre in front of a lamp.
+            baseTerm=baseTerm*occlusion;
+            bounce=bounce*occlusion;
+            glintTerm=glintTerm*occlusion;
+            float skin=1.f-.89f*sat(filmLoss);
+            reflectTerm=reflectTerm*((.73f+.27f*occlusion)*skin);
+            glintTerm=glintTerm*skin;
+            occlusion=1.f;
+        }
         V value=baseTerm+reflectTerm+glintTerm+bounce;
         // Preview-only probes. Preserve street geometry and the camera response.
         if(cam[16]!=0){
@@ -1512,9 +1586,9 @@ struct Stage {
                 float w=noise(drop.x*6.f+drop.z*11.f,cam[2]*13.f-wake*2.5f);
                 float u=(fabsf(drop.x)-.803f-.17f*wake+.04f*w)/(.067f+.165f*wake);
                 float v=(drop.z-.044f-.103f*wake+.031f*w)/(.059f+.14f*wake);
-                volume+=sat(.65f+w)*expf(-sq(u)-sq(v)-wake);
+                volume+=sat(.65f+w)*expf(-sq(u)-sq(v)-wake)*sat((wake-.085f)*2.7f);
             }
-            color=blend(color,V{.071f,.085f,.098f},reach*(1.f-expf(-.94f*volume*step)));
+            color=blend(color,V{.051f,.063f,.078f},reach*(1.f-expf(-.89f*volume*step)));
         }
         return color;
     }
@@ -1529,6 +1603,8 @@ struct Stage {
             V rear=origin(obj);
             float distance=rear.y-eye.y;
             if(distance<1||distance>45||distance>t*dir.y+5)continue;
+            // The cab already has two clipped plumes, including in profile.
+            if(cam[25]<0&&j==6)continue;
             if(cam[25]<0&&j==3){
                 color=wheelSpray(color,eye,dir,t,obj,jitter);
                 continue;
@@ -1754,6 +1830,21 @@ struct Stage {
                         // Lights and occupants inside the sedan bypass this loss.
                         if(cam[25]<0)through*=1.f-.952f*sat((s.metal-.025f)*21.f);
                         transmission=secondary(behind+ray*.008f,ray,.001f,rx,ry)*through;
+                    }
+                    else if(cam[25]<0&&inner.inst==h.inst&&behind.z>1.00f&&m.k!=7&&m.k!=8){
+                        // A closed cabin is lit mostly from its sides. Separate
+                        // soft light through the windows from the low display.
+                        const float *car=objects+12*h.inst;
+                        V eye=turn(behind-origin(car),car[6],-car[7]);
+                        V face=turn(m.n,car[6],-car[7]);
+                        float side=face.x*copysignf(1.f,eye.x);
+                        float open=sat(.33f+.71f*side+.19f*face.z);
+                        float band=sat((1.59f-eye.z)*4.1f)*sat((eye.z-.94f)*6.3f);
+                        float dash=sat((eye.y-1.77f)*2.f)*sat(.73f*face.y-.64f*face.z);
+                        float back=sat(-face.y+.21f*face.z)*sat(1.94f-eye.y);
+                        V fill=V{.107f,.104f,.104f}+V{.24f,.264f,.32f}*(open*band)
+                             +V{.048f,.093f,.121f}*dash+V{.114f,.116f,.127f}*back;
+                        transmission=m.c*fill+m.e;
                     }
                     else transmission=m.c*V{.31f,.34f,.37f}+m.e;
                 }

@@ -471,12 +471,21 @@ def build(m):
         for i in range(8):
             angle=(i-7.5)*pi/16
             bay=offset(f,-w/2+radius*sin(angle),radius*cos(angle),angle)
-            bay.box(0,-1.11,top-8.35,span,2.22,16.7,black)
-            bay.panel(0,.015,top-8.35,span,16.7,panes[1])
+            # Recess the inner skin to leave room for the spiral flights.
+            # Radial sills span the annular gap under each landing.
+            back=span*(radius-.716)/radius
+            bay.box(0,-1.469,top-8.35,back,1.494,16.7,black)
+            bay.panel(0,-.716,top-8.35,back,16.7,panes[1])
+            if i in (0,7):
+                side=-.5 if i==0 else .5
+                m.quad(bay.at(side*back,-.716,top-16.7),bay.at(side*span,0,top-16.7),
+                       bay.at(side*span,0,top),bay.at(side*back,-.716,top),steel)
             bay.box(span/2,.076,top-8.35,.041,.13,16.7,steel)
             for floor in range(5):
                 z=top-.23-floor*FLOOR
                 bay.box(0,.033,z,span+.08,.33,.452,dark)
+                m.quad(bay.at(-span/2,0,z),bay.at(span/2,0,z),
+                       bay.at(back/2,-.716,z),bay.at(-back/2,-.716,z),black)
                 bay.box(0,.187,z+.128,span+.071,.135,.072,rim)
                 bay.box(0,.157,z-.207,span+.067,.125,.054,strip)
                 bay.box(0,.087,z-2.64,span+.04,.099,.634,glass)
@@ -1746,7 +1755,7 @@ def build(m):
         face=offset(watch,-7.656+2.53*sin(a),2.53*cos(a),a)
         for base in (2.791,9.391):
             z=base+j*.168
-            face.box(0,.068,z,.524,.127,.124,bronze)
+            face.box(0,-.238,z,.512,.731,.124,bronze)
             face.box(0,.147,z+.051,.529,.056,.052,cream)
             angle(face,(-.261,.144,z+.961),(.261,.145,z+1.129),.056,rim)
             face.box(-.224,.164,z+.543,.044,.052,.916,nickel)
@@ -2380,3 +2389,111 @@ def build(m):
         wing.box(u,2.068,8.043,.074,.094,2.43,nickel)
     for j in range(5):
         wing.box(2.263+j*.131,1.728,7.945,.091,.222,.109,carton if j%2 else milk)
+
+    # The upper workshop faces the ring stair. A shallow bay sits under
+    # the sign apron and stops short of the illuminated shop name.
+    task=m.mat((.43,.496,.504),.53,emit=(.41,.534,.552))
+    frost=m.mat((.35,.37,.39),.21,.18,emit=(.116,.163,.18))
+    for z,mat in ((9.834,dark),(12.328,mill)):
+        watch.box(-3.565,1.534,z,4.81,1.307,.143,mat)
+        watch.box(-3.578,2.197,z+.036,4.831,.069,.058,nickel)
+    watch.box(-3.546,1.026,11.085,4.762,.099,2.346,frost)
+    watch.box(-5.861,1.62,11.088,.201,1.139,2.497,zinc)
+    watch.box(-1.253,1.62,11.088,.147,1.139,2.497,black)
+    watch.panel(-3.179,1.093,11.149,2.323,2.163,milk)
+    watch.box(-3.442,1.557,12.184,4.36,1.044,.157,steel)
+    for x,span,mat in ((-4.618,.974,silk),(-2.642,1.755,white)):
+        watch.box(x,1.728,12.071,span,.236,.078,mat)
+    watch.box(-3.523,1.43,10.269,4.531,.629,.723,mill)
+    watch.box(-3.53,1.408,10.662,4.551,.667,.071,nickel)
+    for x,level in ((-4.816,10.743),(-4.198,10.729),(-2.539,10.799)):
+        watch.box(x,1.631,level,.411,.276,(level-10.69)*2,reed)
+    # A long-arm task lamp and the silhouette of the last technician.
+    seated(watch,-3.447,1.99,9.906,1,jacket)
+    angle(watch,(-2.156,1.457,10.707),(-2.016,1.456,11.427),.038,nickel)
+    angle(watch,(-2.016,1.456,11.427),(-2.518,1.561,11.203),.047,steel)
+    watch.box(-2.594,1.569,11.204,.412,.212,.122,black)
+    watch.box(-2.587,1.572,11.119,.37,.198,.048,task)
+    for x in (-5.792,-4.463,-2.809,-1.27):
+        watch.box(x,2.134,11.088,.069,.12,2.42,dark)
+        watch.box(x,2.206,11.098,.031,.036,2.417,nickel)
+    for x,w,h in ((-5.149,1.267,1.583),(-3.638,1.57,.274),(-2.038,1.443,.522)):
+        watch.box(x,2.093,12.218-h*.5,w,.055,h,silk if x<-4 else frost)
+        watch.box(x,2.137,12.211-h,w,.093,.061,steel)
+    watch.box(-3.529,2.16,10.129,4.548,.068,.345,tinted)
+    watch.box(-3.529,2.212,10.324,4.579,.069,.072,rim)
+
+    # Light follows the stair landing around the curved corner, separated
+    # by the original dark beams and projected rails. Different panes
+    # face the dark service door, the lit lobby and a frosted stair well.
+    for i in range(8):
+        a=(i-7.5)*pi/16
+        face=offset(watch,-7.656+2.53*sin(a),2.53*cos(a),a)
+        if 1<=i<=6:
+            face.panel(0,-.702,7.37,.361,2.47,
+                       (glass,frost,frost,task,milk,milk,silk,glass)[i])
+            face.box(0,.076,8.517,.501,.129,.105,white if i in (2,3,4) else nickel)
+            face.box(0,.107,6.576,.497,.124,.833,rosewood if i<5 else tinted)
+            face.box(0,.185,7.021,.492,.074,.064,brass)
+        if i>=3:
+            face.panel(0,-.701,10.812,.361,2.192,alabaster if i<6 else paper)
+            face.box(0,-.351,11.911,.414,.31,.098,strip if i>=5 else silk)
+        if i==4:
+            visitor(face,0,-.294,10.125,1,bottle,1.632)
+        if i==5:
+            face.box(0,-.581,7.649,.297,.091,.729,black)
+            face.panel(0,-.531,7.682,.258,.593,milk)
+        if i in (1,5,7):
+            face.box(-.234,.126,7.42,.057,.128,2.969,brass)
+    # A second curved rail crosses the bright band at the half landing.
+    for i in range(7):
+        a=(i-7.5)*pi/16
+        face=offset(watch,-7.656+2.53*sin(a),2.53*cos(a),a)
+        z=7.14+i*.126
+        angle(face,(-.274,.255,z),(.274,.255,z+.126),.042,bronze)
+        face.box(-.249,.235,(z+6.64)*.5,.043,.045,z-6.64,steel)
+
+    # Bank block, below the headframe. The office in the corner still
+    # has an illuminated desk, but the outer blind is pulled almost shut.
+    hotel.box(-3.468,1.614,12.861,3.736,1.451,.114,mill)
+    hotel.box(-3.468,1.624,15.198,3.762,1.435,.159,bronze)
+    hotel.box(-3.468,1.652,15.106,3.644,1.267,.066,milk)
+    for x in (-5.299,-1.676):
+        hotel.box(x,1.649,14.074,.155,1.36,2.241,bronze)
+    hotel.panel(-3.49,1.102,14.029,3.492,2.181,frost)
+    hotel.panel(-4.245,1.133,14.113,1.781,1.902,task)
+    hotel.box(-3.811,1.699,15.047,2.249,.191,.064,white)
+    hotel.box(-3.474,1.286,13.25,3.491,.273,.661,steel)
+    hotel.box(-3.458,1.594,13.65,3.467,.458,.079,rosewood)
+    for u in (-4.874,-3.433,-1.972):
+        hotel.box(u,1.658,13.253,.085,.443,.712,black)
+    for x,mat in ((-4.421,task),(-2.409,black)):
+        hotel.box(x,1.618,13.819,.068,.126,.263,steel)
+        hotel.box(x,1.645,14.057,.646,.103,.404,dark)
+        hotel.panel(x,1.706,14.053,.593,.346,mat)
+    seated(hotel,-3.722,2.035,12.923,-1,charcoal)
+    for x,span,h in ((-4.769,.924,.36),(-3.621,1.30,.298),(-2.329,1.159,1.572)):
+        hotel.box(x,2.237,15.061-.5*h,span,.049,h,milk if h<1 else reed)
+        hotel.box(x,2.243,15.05-h,span,.069,.059,mill)
+        hotel.box(x-.5*span,2.321,14.003,.063,.107,2.186,brass)
+    hotel.box(-3.477,2.326,13.145,3.619,.076,.423,tinted)
+    hotel.box(-3.477,2.349,13.392,3.659,.057,.063,nickel)
+
+    # Practice rooms in the return of the music store. Their shades
+    # expose a warmly lit piano and close off the neighbouring room.
+    music.box(3.826,.929,13.872,4.301,.136,2.334,paper)
+    for z in (12.794,15.179):
+        music.box(3.816,1.391,z,4.486,1.215,.163,bronze)
+    music.box(3.91,1.012,13.941,2.762,.073,2.055,silk)
+    music.box(3.869,1.134,14.325,2.269,.084,1.089,alabaster)
+    music.box(3.967,1.231,13.481,1.716,.44,1.216,onyx)
+    music.box(3.968,1.484,13.622,1.793,.289,.111,black)
+    music.box(3.969,1.533,13.691,1.517,.169,.055,milk)
+    music.box(3.948,1.48,13.914,.562,.048,.314,linen)
+    seated(music,3.502,1.812,12.882,1,velvet)
+    hanging_light(music,4.486,1.719,15.093,.295,.359,lantern)
+    for u in (1.748,2.814,4.979,5.933):
+        music.box(u,1.957,13.963,.081,.128,2.361,brass)
+    for x,w,h in ((2.216,.907,1.723),(5.473,.89,2.001),(3.929,2.085,.228)):
+        music.box(x,1.859,15.084-h*.5,w,.069,h,rosewood if x<3 else silk)
+        music.box(x,1.887,15.08-h,w,.087,.064,bronze)

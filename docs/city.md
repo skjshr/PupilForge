@@ -2,11 +2,24 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City27 · headlights on wet asphalt
+
+![Two cars approach the exterior camera with separate headlight reflections. Below, a view into the clock shop and the driver's hand on the wheel.](city27.jpg)
+
+City27 uses 589,466 packed triangles and an analytic road. The panel above combines one frame from the [exterior inspection](#follow-a-moving-taxi) with two crops from the [clear windshield movie](#city24--wet-pavement-and-car-reflections). Both use the same moving traffic. Only the driver's view is part of the POV shot.
+
+- At frame 88, look below the watch billboard. A spiral staircase passes behind the glass. A task lamp lights a workbench. The bank has a partly closed blind and a practice room in the music store has a piano. The figures in these rooms are static.
+- At frame 135 in the exterior inspection, each low beam has a separate reflection. The lamps move with the pitching bodies. The taxi has a recessed grille, projector lenses and a curved bumper. The projected light uses two finite sources per car on the taxi and sedan. The distant vans use a single wider source.
+- At frame 159, watch the taxi on the left. The wheel reflections break up where the tyres have displaced water. The track is a local approximation based on the axle positions. Spray from each taxi axle is clipped against the body and the road.
+- At frame 192 the hand and stitched wheel have different amounts of defocus. Focus stays on the traffic. Two blur levels approximate a 2.2 mm entrance pupil.
+
+Use the [City26 source](https://github.com/skjshr/PupilForge/tree/d947a12649a0a3ad2293116bba9fa11a1ca0782e) for comparison. Rebuild the [native library](native.md) when switching revisions.
+
 ## City26 · the taxi
 
 ![Three points of view in the same CG street. An exterior camera follows the taxi at frame 124. The lower panels show the taxi reflecting brake lights at 186 and the view from behind at 157.](city26.jpg)
 
-The current scene has 579,295 packed triangles and a procedural wet road. The exterior camera and both driver views above use the same street, traffic and lights.
+City26 used 579,295 packed triangles and a procedural wet road. The exterior camera and both driver views above use the same street, traffic and lights.
 
 - **Frame 63**. Watch the reflection of the bank sign cross the long puddles. Narrow ridges break up the image. The camera still picks up the smaller light sources between the wheel paths.
 - **Frames 124–157**. The taxi's tyres and wheel covers spin inside fixed wheel wells. The taxi has a driver, a rear passenger, fitted seat covers and a fare display. The high red running lights end above the separate lower reflectors. Pass the hotel dining room, then a quieter bar with a cooler service opening.
