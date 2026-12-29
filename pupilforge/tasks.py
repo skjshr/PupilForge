@@ -69,14 +69,32 @@ def _stream_frames(engine, stream, values, frames, height):
         rgb,lights=raw if wet else sensor.atmos(*raw,wet=False)
         write(sensor.develop(rgb,lights,n,values))
 
-    # Motorway.render returns independent host arrays. Only the calling thread
-    # touches HIP. Join the previous frame before submitting the next one so
-    # at most one CPU frame overlaps the trace and all writes stay ordered.
+    def trace(n):
+        return engine.world.render(n,height,road=values["road"],lens=values.get("lens",1.))
+
+    def prepare(n,raw):
+        rgb,z,cam=raw
+        rgb,lights=sensor.atmos(rgb,z,cam,wet=True)
+        return engine._pack_glass(n,height,values,(rgb,z,lights,cam))
+
+    def through_glass(pool):
+        # Keep one independent street view ahead of the glass pass. The
+        # caller traces N+1 while the worker prepares the airlight for N.
+        # Resume after the caller has queued the write, bounding the queue.
+        pending=pool.submit(prepare,1,trace(1))
+        for n in range(2,frames+1):
+            street=trace(n)
+            yield engine._trace_glass(height,pending.result())
+            pending=pool.submit(prepare,n,street)
+            del street
+        yield engine._trace_glass(height,pending.result())
+
+    # Only the caller touches HIP. One CPU worker serializes atmospheric
+    # filtering and ordered writes, including slow or failed FFmpeg pipes.
     with ThreadPoolExecutor(max_workers=1,thread_name_prefix="sensor") as pool:
         previous=None
-        for n in range(1,frames+1):
-            raw=(engine.hip_linear(n,height,values) if wet
-                 else engine.world.render(n,height,road=values["road"],lens=values.get("lens",1.)))
+        views=through_glass(pool) if wet else map(trace,range(1,frames+1))
+        for n,raw in enumerate(views,1):
             if previous is not None:
                 previous.result()
             previous=pool.submit(finish,n,raw)

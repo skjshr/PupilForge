@@ -98,6 +98,33 @@ class CityTests(unittest.TestCase):
         tools=available(True,CITY_FRAMES)
         self.assertEqual(tools[-1]["inputSchema"]["properties"]["frames"]["maximum"],144)
 
+    def test_wet_pipeline_order_and_errors(self):
+        from io import BytesIO
+        from threading import get_ident
+        from types import SimpleNamespace
+        driver=get_ident()
+        def trace(n,h,**kw):
+            self.assertEqual(get_ident(),driver)
+            return n,0,0
+        def glass(h,args):
+            self.assertEqual(get_ident(),driver)
+            return args[0],args[2]
+        def develop(rgb,lights,n,values):
+            self.assertEqual((rgb,lights),(n,n+10))
+            return np.array([n],dtype='uint8')
+        e=SimpleNamespace(backend="hip",world=SimpleNamespace(wet=True,render=trace),
+                          _pack_glass=lambda n,h,v,data:data,_trace_glass=glass)
+        with patch("pupilforge.sensor.atmos",side_effect=lambda n,*a,**k:(n,n+10)), \
+                patch("pupilforge.sensor.develop",side_effect=develop):
+            out=BytesIO()
+            _stream_frames(e,out,{"road":1.},5,1280)
+            self.assertEqual(out.getvalue(),bytes(range(1,6)))
+            class BrokenPipe:
+                def write(self,data):
+                    raise BrokenPipeError("test sink stopped")
+            with self.assertRaisesRegex(BrokenPipeError,"test sink stopped"):
+                _stream_frames(e,BrokenPipe(),{"road":1.},5,1280)
+
     @unittest.skipUnless(os.getenv("PUPILFORGE_TEST_HIP")=="1","Requires RX 9070 XT and Windows ROCm")
     def test_plate_free_hip(self):
         with patch("pupilforge.scene.plate",side_effect=AssertionError("Unexpected plate read")), \
@@ -113,11 +140,11 @@ class CityTests(unittest.TestCase):
                 settings=controls({"road":.76,"ev":.06,"density":1.14})
                 serial=hashlib.sha256()
                 parallel=hashlib.sha256()
-                for n in (1,2):
+                for n in (1,2,3):
                     serial.update(e.render(n,settings,1280))
                 class Sink:
                     write=staticmethod(parallel.update)
-                _stream_frames(e,Sink(),settings,2,1280)
+                _stream_frames(e,Sink(),settings,3,1280)
                 self.assertEqual(parallel.digest(),serial.digest())
                 with self.assertRaises(ValueError):
                     e.render(CITY_FRAMES+1,{})

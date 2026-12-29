@@ -220,7 +220,12 @@ class Engine:
         return cached(self.inputs,key,6,build) if h==640 else build()
 
     def hip_args(self,n,h,v,bake=False):
-        rgb,z,pool,cam=self.inputs_for(n,h,v['road'],v.get('lens',1.))
+        inputs=self.inputs_for(n,h,v['road'],v.get('lens',1.))
+        return self._pack_glass(n,h,v,inputs,bake)
+
+    def _pack_glass(self,n,h,v,inputs,bake=False):
+        """Prepare host arrays only. Exports may do this off the HIP thread."""
+        rgb,z,pool,cam=inputs
         # The windshield and search shaders expect 18 camera floats before the controls.
         p=np.r_[cam[:18],np.array([v['road'],v['film'],v['sparkle'],v['reflection'],
                               2 if bake else int(h==640),2**v['ev'],v['density']],'f'),self.lut]
@@ -249,7 +254,9 @@ class Engine:
         return cached(self.bases,(n,road,lens),3,make)
 
     def hip_linear(self,n,h,v):
-        args=self.hip_args(n,h,v)
+        return self._trace_glass(h,self.hip_args(n,h,v))
+
+    def _trace_glass(self,h,args):
         linear=self.kernel.run(np.empty((h,h*9//16,3),'f'),*args)
         if not np.isfinite(linear).all():
             raise ValueError('Nonfinite radiance')

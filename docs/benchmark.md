@@ -1,5 +1,18 @@
 # What was measured
 
+## Overlapping city passes in 0.8.1
+
+For wet city exports at heights of 1280 and 1920, the GPU can trace the next street view while one CPU worker prepares the current frame's atmosphere and glass inputs. HIP calls remain on the calling thread. The change keeps an additional street view in memory and requires no intermediate image files. It does not change clear glass, single frames or the 640-pixel preview.
+
+On the 0.8 machine below, a warm session traced City09 frames 1–10 at 1080 × 1920 into a SHA-256 sink without FFmpeg. The runs used the same engine and alternated the original 0.8.0 and revised `_stream_frames` functions in A/B/B/A order, in two sessions. The input was [the City09 wet preset](city.md#commercial-district--city09) with one warm-up render of frame 1 per session.
+
+| Implementation | Session 1 (s) | Session 2 (s) | Median across six runs (s) |
+| --- | --- | --- | ---: |
+| 0.8.0 | 5.2974, 6.7296 | 5.2594, 5.4186, 5.3811, 5.2180 | 5.339 |
+| 0.8.1 | 6.1191, 4.8751 | 3.7538, 3.8400, 3.6972, 3.6840 | 3.797 |
+
+All twelve streams matched. The median elapsed time fell by 29% for this short test, with a slowdown on the first pair. In a separate full export, 144 frames took 58.80 s including FFmpeg, verification and hashing. The MP4 matched [City09-wet.mp4](https://github.com/skjshr/PupilForge/releases/download/v0.8.0/City09-wet.mp4) byte for byte. That full export and the 104.20 s observation below ran with different background loads. Use the paired test to assess the change.
+
 ## Commercial district in 0.8
 
 City09 has 331,165 packed triangles. The following observations come from a Windows 11 machine with a Ryzen 9 5900X, RX 9070 XT, ROCm 7 and CPython 3.12.9. Run `pupilforge --backend hip --city boulevard benchmark --count 512` to repeat the first four rows. Startup and program compilation are outside that timer.
