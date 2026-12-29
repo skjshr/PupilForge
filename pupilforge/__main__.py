@@ -19,7 +19,10 @@ def parser():
     modes.add_argument("--procedural",action="store_true",help="Use the synthetic test track")
     cmds=cli.add_subparsers(dest="command",required=True)
     cmds.add_parser("doctor")
-    cmds.add_parser("serve").add_argument("--output-dir",type=Path,help="Enable MP4 export here")
+    server=cmds.add_parser("serve")
+    server.add_argument("--output-dir",type=Path,help="Enable MP4 export here")
+    server.add_argument("--export-timeout",type=int,metavar="SECONDS",
+                        help="Set the MCP export deadline with --output-dir. Defaults to 300 seconds for cities and 150 elsewhere.")
     bench=cmds.add_parser("benchmark")
     bench.add_argument("--count",type=int,default=512)
     preview=cmds.add_parser("preview")
@@ -95,7 +98,7 @@ def run(args):
     directory=args.pop("output_dir",None)
     if name=="serve":
         from .server import serve
-        serve(backend,plate,directory,city)
+        serve(backend,plate,directory,city,export_timeout=args.get("export_timeout"))
         return
     import cv2 as cv
     from .engine import Engine

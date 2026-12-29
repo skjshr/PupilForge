@@ -45,10 +45,17 @@ def worker(conn,backend,plate,directory,city):
 
 
 class Session:
-    def __init__(self,backend,plate,directory,timeout=None,city=None):
+    def __init__(self,backend,plate,directory,timeout=None,city=None,*,export_timeout=None):
         plate,city=scene_mode(backend,plate,city)
         self.config=(backend,plate,directory,city)
         self.timeout=(300 if city else 150) if timeout is None else timeout
+        if export_timeout is not None:
+            if directory is None:
+                raise ValueError("--export-timeout requires --output-dir")
+            # Connection.poll on POSIX takes signed 32-bit milliseconds.
+            if type(export_timeout) is not int or not 1<=export_timeout<=2_147_483:
+                raise ValueError("--export-timeout must be 1 to 2147483 seconds")
+        self.export_timeout=self.timeout if export_timeout is None else export_timeout
         self.process=None
 
     def close(self):
@@ -71,7 +78,8 @@ class Session:
             child.close()
         try:
             self.conn.send_bytes(json.dumps(params).encode())
-            if not self.conn.poll(self.timeout):
+            deadline=self.export_timeout if params.get("name")=="export" else self.timeout
+            if not self.conn.poll(deadline):
                 self.close()
                 return failure("Render timed out. Worker reset. Try a smaller request.")
             return json.loads(self.conn.recv_bytes())
@@ -107,8 +115,8 @@ def response(session,message):
     return out
 
 
-def serve(backend,plate,directory,city=None):
-    session=Session(backend,plate,directory,city=city)
+def serve(backend,plate,directory,city=None,*,export_timeout=None):
+    session=Session(backend,plate,directory,city=city,export_timeout=export_timeout)
     try:
         while line:=sys.stdin.buffer.readline(LIMIT+1):
             try:

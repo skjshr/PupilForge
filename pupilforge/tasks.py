@@ -175,6 +175,16 @@ def encode(engine, directory, values, frames=None, height=640, *, samples=None):
     if engine.scene=="ljubljana":
         cmd+=["-metadata","comment=Adapted with rain from On the Road: Foggy Ljubljana by Renato Lozinšek. CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ https://commons.wikimedia.org/wiki/File:On_the_Road-_Foggy_Ljubljana.webm"]
     with tempfile.TemporaryDirectory(dir=directory,prefix=".pupilforge-") as workspace:
+        if os.name!="nt":
+            # Test the destination volume before rendering. Keep both names
+            # inside this private directory. The final link remains exclusive.
+            probe=Path(workspace)/"probe"
+            probe.touch(exist_ok=False)
+            try:
+                os.link(probe,probe.with_suffix(".link"))
+            except OSError as exc:
+                raise ValueError("Cannot create a hard link in the output directory. "
+                                 "Set --output-dir to a writable filesystem with hard links, such as ext4.") from exc
         pending=Path(workspace)/"render.partial.mp4"
         cmd+=["-f","mp4",str(pending)]
         with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL) as process:

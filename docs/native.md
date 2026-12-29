@@ -32,7 +32,7 @@ python -B run.py --backend native --city clear export --height 640 --frames 3 --
 
 The first command shows the default three frames at 360 × 640 each. A crop renders at 1080 × 1920 before extracting the detail. Choose unused image names on each run. For repeated crop and exposure changes on one frame, keep an [MCP worker](agents.md) running to reuse its last full preview.
 
-Video export requires FFmpeg with libx264 on PATH. The example writes only the opening three frames. Omit `--frames 3` for all 144 expressway frames or all 192 boulevard frames. Choose `--height 1920` for 1080 × 1920. The renderer uses up to 32 CPU workers. A full take may exceed the MCP worker's 300-second deadline, so use the CLI for long renders.
+Video export requires FFmpeg with libx264 on PATH. The example writes only the opening three frames. Omit `--frames 3` for all 144 expressway frames or all 192 boulevard frames. Choose `--height 1920` for 1080 × 1920. The renderer uses up to 32 CPU workers. A full take may exceed the default 300-second MCP deadline. Use the CLI or set [the export timeout](agents.md) when launching the server from a current checkout.
 
 ## Reuse or rebuild
 

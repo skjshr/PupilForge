@@ -155,7 +155,13 @@ For a lens comparison in the same worker, send these two `preview` arguments in 
 {"frames":[51,84,144],"values":{"lens":1.15},"compare":true}
 ```
 
-Set the client timeout above 300 seconds for the city, for example `tool_timeout_sec = 360` in Codex. The server still stops a city request after 300 seconds. Use the CLI for long exports, especially full-resolution CPU takes.
+The server allows 300 seconds per city request and 150 seconds for other scenes by default. Set the client's tool timeout above the server deadline, for example `tool_timeout_sec = 360` in Codex for the city.
+
+For a long native CPU export, set `--export-timeout` in seconds when launching the server with `--output-dir`. This example allows one hour per export. Set the client timeout above one hour too, for example `tool_timeout_sec = 3660`. The host controls this limit. Preview and optimization keep their usual deadlines.
+
+```sh
+python -B run.py --backend native --city boulevard serve --output-dir out --export-timeout 3600
+```
 
 ### Sampling the final take
 
@@ -205,8 +211,8 @@ Call only between draws on the same thread. Restart Python after editing other s
 
 ### Boundaries
 
-Tool arguments cannot select paths or execute code. Trust the host command, SDK, native library, input media, FFmpeg and destination before use. The worker isolates native crashes and provides no security sandbox. Requests run serially with a 64 KiB line limit. Outside the city the deadline is 150 seconds. On worker loss, repeat the held preview. A connected model provider may receive images and reports from your client. Use only media you may share.
+Tool arguments cannot select paths or execute code. Trust the host command, SDK, native library, input media, FFmpeg and destination before use. The worker isolates native crashes and provides no security sandbox. Requests run serially with a 64 KiB line limit. On worker loss, repeat the held preview. A connected model provider may receive images and reports from your client. Use only media you may share.
 
-Limit exports to avoid filling the disk. The worker streams a single MP4 into a temporary folder in the output directory, verifies the decoded count, size and rate, then publishes a unique filename on the same volume. Check the reported SHA-256. A hard interruption can leave a hidden `.pupilforge-*` folder. Use a local filesystem with hard-link support on Linux or macOS.
+Limit exports to avoid filling the disk. The worker streams a single MP4 into a temporary folder in the output directory, verifies the decoded count, size and rate, then publishes a unique filename on the same volume. Check the reported SHA-256. A timeout or hard interruption can leave a hidden `.pupilforge-*` folder. Use a local filesystem with hard-link support on Linux or macOS.
 
 Codex CLI was exercised through preview, optimize and a short MP4 export. Claude Code configuration is supplied for testing. Its signed-in end-to-end run is still unverified.
