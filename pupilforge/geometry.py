@@ -164,6 +164,16 @@ class Mesh:
 
 def bvh(points,spatial=False):
     """Stable median splits, optionally minimizing child area on static street meshes."""
+    if spatial and len(points)>=4096:
+        # The three axis candidates are independent. Reuse the workers
+        # across tree levels, and avoid thread overhead on small models.
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=3) as workers:
+            return _bvh(points,spatial,workers.map)
+    return _bvh(points,spatial)
+
+
+def _bvh(points,spatial,dispatch=map):
     a,b,c=points.transpose(1,0,2)
     lo=np.minimum(np.minimum(a,b),c)
     hi=np.maximum(np.maximum(a,b),c)
@@ -202,13 +212,18 @@ def bvh(points,spatial=False):
             counts=np.diff(halves)
             best=np.full(k,np.inf)
             chosen=np.empty_like(ids)
-            for shift in range(3):
+
+            def candidate(shift):
                 ranked=rank((axis+shift)%3)
                 valid=ranked[~pad]
-                extent=np.maximum.reduceat(hi[valid],halves[:-1])
-                extent-=np.minimum.reduceat(lo[valid],halves[:-1])
+                extent=np.maximum.reduceat(hi.take(valid,axis=0),halves[:-1])
+                extent-=np.minimum.reduceat(lo.take(valid,axis=0),halves[:-1])
                 x,y,z=extent.T
                 cost=((x*y+y*z+x*z)*counts).reshape(k,2).sum(1)
+                return ranked,cost
+
+            # Both map variants preserve axis order, including cost ties.
+            for ranked,cost in dispatch(candidate,range(3)):
                 take=cost<best
                 chosen[take]=ranked[take]
                 best[take]=cost[take]

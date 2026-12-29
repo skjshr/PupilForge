@@ -294,20 +294,38 @@ class Engine:
             raise ValueError('Nonfinite radiance')
         return optics.resolve(b,v)
 
-    def _clear_proof(self,n,v):
-        # One 1080x1920 clear preview: two float32 RGB layers plus the last
-        # uint8 image (53.4 MiB). No depth, camera, or export frames retained.
-        pose=(self.revision,n,v['road'],v['lens'])
+    def _proof(self,n,v,crop):
+        # Two linear RGB layers and one developed image per pose. Strip off
+        # the rain kernel's auxiliary layers so they cannot pin the entire pool.
+        pose=(self.revision,v['road'],v['lens'])
+        if not self.clear_city:
+            pose+=(v['film'],v['sparkle'],v['reflection'])
         grade=(v['ev'],v['density'])
-        if self._full_proof is None or self._full_proof[0]!=pose:
-            self._full_proof=None
-            rgb,_,lights,_=self.inputs_for(n,1920,v['road'],v['lens'])
+        proof=self._full_proof.get(n)
+        if proof is None or proof[0]!=pose:
+            self._full_proof.pop(n,None)
+            del proof
+            if self.clear_city:
+                rgb,_,lights,_=self.inputs_for(n,1920,v['road'],v['lens'])
+            else:
+                rgb,pool=self.hip_linear(n,1920,v)
+                lights=(None,pool[1].copy(),None)
+                del pool
         else:
-            _,rgb,lights,last_grade,image=self._full_proof
+            _,rgb,lights,last_grade,image=proof
             if last_grade==grade:
-                return image
+                if not crop:
+                    return image
+                x,y,w,h=crop
+                return image[y:y+h,x:x+w].copy()
+            if crop:
+                # Keep the full image available for the previous grade.
+                return sensor.develop_crop(rgb,lights,n,v,crop)
         image=sensor.develop(rgb,lights,n,v)
-        self._full_proof=(pose,rgb,lights,grade,image)
+        self._full_proof[n]=(pose,rgb,lights,grade,image)
+        if crop:
+            x,y,w,h=crop
+            return image[y:y+h,x:x+w].copy()
         return image
 
     def preview(self,frames=None,values=None,quality='fast',hold=False,compare=False,crop=None,clay=False):
@@ -336,11 +354,20 @@ class Engine:
             raise ValueError('Hold a preview with matching frames and crop first')
         height=1920 if quality=='full' else 640
         panels=[]
+        keep=set()
+        if quality=='full' and self.scene.startswith('city-') and not clay:
+            # Keep at most three poses from this sheet. A single frame still
+            # costs 53.4 MiB and switching to a new sheet drops unused poses.
+            keep=set(list(dict.fromkeys(frames))[:3])
+            old=self._full_proof or {}
+            self._full_proof={n:old[n] for n in keep if n in old}
+            del old
         for n in frames:
             if clay:
                 im=self.world.clay_image(n,height,lens=opt['lens'])
-            elif quality=='full' and self.clear_city:
-                im=self._clear_proof(n,opt)
+            elif n in keep:
+                panels.append(self._proof(n,opt,crop))
+                continue
             else:
                 im=self.render(n,opt,height)
             panels.append(im[y:y+h,x:x+w].copy() if crop else im)

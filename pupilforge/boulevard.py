@@ -46,7 +46,12 @@ def camera_pose(t):
     yaw -= .106*bend
     pitch += .022*bend
     roll -= .123*bend
-    eye = (eye[0]-.043*bend,eye[1]-.068*bend,eye[2]-.041*bend)
+    # Recover the horizon after checking the mirror. The weight of the
+    # shoulders follows the eyes and the gaze settles just above the queue.
+    yaw += .017*bend
+    pitch -= .012*bend
+    roll -= .068*bend
+    eye = (eye[0]-.043*bend,eye[1]-.028*bend,eye[2]-.044*bend)
     return eye, yaw, pitch, roll
 
 
@@ -139,7 +144,7 @@ def traffic(t):
            6.32*_ease(t,1.09,1.292),_ease(t,1.09,1.17))
     for model,paint,x,offset,v,phase,brake,decel in (
         ('taxi',0,-3.73,24.8,18.2,1.39,7.,0.),
-        ('van',0,.51,57.,18.23,.09,.29,3.44),
+        ('van',0,.42,57.,18.23,.09,.29,3.44),
         ('estate',1,3.12,60.,21.25,2.58,7.,0.),
         ('van',0,-3.53,76.4,20.5,5.24,7.,0.),
         ('estate',2,-.25,79.,18.1,2.11,1.01,2.78)):

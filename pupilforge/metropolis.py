@@ -214,8 +214,8 @@ class Motorway:
         self.offsets={}
         self.rotors={}
         if boulevard:
-            from . import arc_deck
-            static=[('track',arc_deck.build),('blocks',arc.buildings)]
+            from . import arc_deck, shuttle
+            static=[('track',arc_deck.build),('blocks',arc.buildings),('shuttle',shuttle.build)]
         else:
             static=[('track',highway.build),('blocks',city.build),('bridge',railway.build),
                     ('commuter',commuter.build),('truck',truck.build)]
@@ -326,7 +326,11 @@ class Motorway:
                 tint=(1.,.77,.52) if index in (1,4,6,8) else (.77,.89,1.)
                 lights.append((x-sin(yaw)*reach,y+cos(yaw)*reach,.79 if model=='truck' else .63,
                                *(np.asarray(tint)*63.*gain),.57,5.+yaw,vx,vy))
-        if not self.boulevard:
+        if self.boulevard:
+            from .arc_deck import crossing
+            bx,by,z,angle,slope,vx,vy=crossing(t,distance,radius)
+            place('shuttle',bx,by,vy,-4,angle,slope,z,vx)
+        else:
             # A rigid crossing in the instantaneous vehicle frame.
             bx,by=curve(0,railway.CHAINAGE-distance)
             angle=railway.SKEW-(railway.CHAINAGE-distance)/radius
@@ -404,7 +408,7 @@ class Motorway:
             omega=np.cross(motion[:3],cam[12:15])
         else:
             omega=(camera(frame+.02,h)[12:15]-camera(frame-.02,h)[12:15])*600
-        exposure=.0104 if self.boulevard else .0102
+        exposure=.0075 if self.boulevard else .0102
         pan=np.dot(omega,cam[6:9])+(0. if self.boulevard else velocity/self.radius)
         p=np.r_[cam,np.array([len(objects),len(lights),y,0,exposure,float(clay),road,self.radius,velocity,pan,
                                 np.dot(omega,cam[9:12]),arc.indicator(t) if self.boulevard else 0.],'f')]

@@ -99,9 +99,11 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         # Recessed red clusters use separate optics for the running light,
         # the brake emitters and their dimmer, internally reflected image.
         red_wall = m.mat((.078,.002,.001),.184,.22,(.077,.0007,.0002))
-        red_return = m.mat((.151,.007,.004),.17,.24,(.57,.006,.0015),kind=7)
-        red_core = m.mat((.381,.014,.005),.21,.16,(7.2,.061,.013),kind=7)
-        red_cell = m.mat((.529,.018,.009),.22,.09,(11.9,.195,.061),kind=7)
+        red_return = m.mat((.151,.007,.004),.17,.24,(.282,.0026,.0009),kind=7)
+        red_core = m.mat((.381,.014,.005),.21,.16,(2.44,.017,.007),kind=7)
+        red_cell = m.mat((.529,.018,.009),.22,.09,(8.96,.135,.039),kind=7)
+        stop_die = m.mat((.28,.009,.004),.204,.12,(21.1,.304,.067),kind=8)
+        nickel = m.mat((.207,.209,.218),.183,.78)
         diffuser = m.mat((.031,.033,.036),.508,.096)
         carbon = m.mat((.011,.012,.013),.625)
         # The forward optics are also directly sampled by mirror rays. Their
@@ -112,9 +114,13 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         unlit = m.mat((.022,.042,.068),.074,.47,(.037,.054,.095))
         intake = m.mat((.005,.006,.009),.49,.15)
         graphite = m.mat((.008,.009,.010),.68,.05)
+        recess_black = m.mat((.0034,.0038,.0041),.79)
+        rib_edge = m.mat((.013,.014,.015),.55)
         soot = m.mat((.0013,.0011,.001),.88)
-        rolled = m.mat((.137,.139,.142),.244,.77)
-        hot_steel = m.mat((.049,.043,.035),.32,.73)
+        rolled = m.mat((.047,.045,.042),.385,.72)
+        hot_steel = m.mat((.027,.024,.019),.469,.67)
+        heat_wrap = m.mat((.059,.056,.050),.559,.43)
+        wet_plastic = m.mat((.023,.024,.029),.393,.17)
 
     def section(z):
         i = min(len(_SECTIONS)-2, max(0, int(_SECTIONS[:, 0].searchsorted(z))-1))
@@ -546,9 +552,11 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     if merging:
         # Wheel materials have their own surface class. The dark lower bumper
         # and tailpipe treatment must not cut across a rotating machined face.
-        sidewall=m.mat((.015,.017,.020),.58,kind=1)
-        tread=m.mat((.019,.021,.023),.47,kind=1)
-        shoulder_wet=m.mat((.022,.025,.029),.364,.029,kind=1)
+        # Only the exposed rubber carries a film. The grooves remain matte
+        # while each land can return a soft reflection of the wet asphalt.
+        sidewall=m.mat((.020,.022,.025),.386,kind=1)
+        tread=m.mat((.025,.027,.030),.334,kind=1)
+        shoulder_wet=m.mat((.024,.027,.031),.284,kind=1)
         channel=m.mat((.005,.006,.007),.71,kind=1)
         painted=m.mat((.117,.128,.138),.335,.64,kind=1)
         turned=m.mat((.254,.269,.278),.238,.78,kind=1)
@@ -793,52 +801,96 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                   (.535,.764,.85),(.62,.755,.858),(.672,.752,.86),(.75,.751,.862),
                   (.817,.76,.865),(.855,.773,.865),(.898,.796,.862),(.934,.818,.852),
                   (.961,.832,.846),(.981,.839,.841)]
-        strip([(u,a-.009,b+.008) for u,a,b in stations],black,.015)
-        strip(stations,lens,.021)
         if merging:
-            # Moulded running-light section. Its amber chamber has a separate
-            # cover below, so the brake cells stay visible over the full arc.
-            path=stations[1:-2]
-            strip([(u,a+(b-a)*.35,b-.008) for u,a,b in path],red_wall,.024)
-            # A tapered light pipe reaches into the boot-lid casting, with a
-            # darker return image below it rather than an abrupt square cut.
-            strip([(.207,.827,.829),(.244,.825,.83),(.297,.824,.831),
-                   (.336,.822,.832)],red_return,.030)
-            strip([(.258,.827,.828),(.294,.825,.829),(.335,.825,.830)],prism,.033)
-            strip([(.295,.809,.810),(.361,.805,.809),(.458,.794,.800)],ruby,.032)
-            grid([[end(s*u,b+dz*min(1,(b-a)/.075),False,depth)
-                   for u,a,b in path]
-                  for dz,depth in ((.003,.019),(-.002,.026),(-.007,.030),
-                                   (-.012,.034),(-.019,.034),(-.024,.031),
-                                   (-.028,.026),(-.032,.025))],
-                 lambda i,j: (red_wall,ruby,red_return,red_core,prism,red_return,lens)[i])
-            # Individual fine serrations on the return face, with tapered ends.
-            for u in np.linspace(.388,.884,37):
-                z=np.interp(u,[p[0] for p in path],[p[2] for p in path])
-                strip([(u-.002,z-.023,z-.019),(u+.002,z-.025,z-.021)],ruby,.035)
-            grid([[end(s*u,a+dz,False,d) for u,a,b in stations[2:-2]]
-                  for dz,d in ((-.005,.020),(.001,.026),(.005,.031),
-                               (.010,.031),(.014,.028),(.017,.023))],
-                 lambda i,j:(red_wall,red_return,guide,prism,red_wall)[i])
+            # Smoked red housings sit in a rubber seat. The tape-like upper
+            # running lamp ends at the boot joint. An array of separate deeper
+            # brake cups occupies the outboard section above the indicator.
+            stations=[(.201,.809,.840),(.272,.801,.842),(.335,.792,.845),
+                      (.425,.776,.850),(.487,.763,.854),(.542,.754,.858),
+                      (.622,.746,.866),(.649,.745,.867),(.679,.743,.868),
+                      (.751,.745,.872),(.812,.750,.873),(.851,.758,.873),
+                      (.899,.775,.869),(.927,.794,.864),(.951,.810,.859),
+                      (.973,.824,.851),(.986,.835,.844)]
+            strip([(u,a-.008,b+.006) for u,a,b in stations],rubber,.010)
+            grid([[end(s*u,a+(b-a)*t,False,d) for u,a,b in stations]
+                  for t,d in ((-.015,.010),(.024,.021),(.061,.025),(.211,.026),
+                              (.54,.022),(.801,.024),(.952,.025),(1.008,.014))],
+                 lambda i,j:(smoked,lens,red_wall,lens,red_wall,lens,ruby)[i])
+            def sill(u):
+                a,b=next((a,b) for a,b in zip(stations,stations[1:])
+                         if a[0]<=u<=b[0])
+                q=(u-a[0])/(b[0]-a[0])
+                return (a[1]+(b[1]-a[1])*q,a[2]+(b[2]-a[2])*q)
+            # Machined surround, deep ruby return faces and clear reverse
+            # reflector. Facets in two pitches break up the headlamp glint.
+            strip([(u,a+.007,a+.010) for u,a,b in stations[2:-1]],nickel,.028)
+            strip([(.282,.809,.819),(.365,.798,.814),(.434,.792,.810),
+                   (.486,.788,.808)],black,.033)
+            for u in np.linspace(.324,.475,13):
+                z=.813-.079*(u-.324)
+                strip([(u-.004,z-.006,z+.003),(u+.004,z-.007,z+.005)],
+                      nickel,.035)
+            # A narrow diffuser winds up from the inner casting. Slightly
+            # offset mould ribs, a diamond cutoff and dim lower return image.
+            spine=[(.241,.825,.06),(.289,.824,.42),(.359,.823,.91),
+                   (.427,.823,1.),(.501,.826,1.),(.593,.836,.91),(.638,.844,.67)]
+            grid([[end(s*u,z+h*w,False,d) for u,z,w in spine] for h,d in
+                  ((.016,.026),(.011,.032),(.006,.036),(-.003,.037),
+                   (-.009,.036),(-.015,.029))],
+                 lambda i,j:(red_wall,red_return,red_core,ruby,lens)[i])
+            for u in np.linspace(.352,.627,22):
+                z=np.interp(u,[p[0] for p in spine],[p[1] for p in spine])
+                strip([(u-.0017,z-.006,z+.002),(u+.0017,z-.002,z+.008)],
+                      red_wall,.038)
+            # Tapered rectangular light wells. Emit through the recessed face
+            # only, with the surrounding bevels acting as indirect light guides.
+            def cell(u,z,w,h,light):
+                def rim(scale,depth):
+                    return [end(s*(u+scale*(w*dx+h*.33*dy)),z+h*scale*dy,False,depth)
+                            for dx,dy in ((-.76,-1),(.71,-1),(1,-.52),(1,.65),
+                                          (.73,1),(-.7,1),(-1,.61),(-1,-.63),(-.76,-1))]
+                outer=rim(1,.029)
+                for scale,depth,mat in ((.902,.039,ruby),(.697,.040,red_return),
+                                        (.51,.034,prism)):
+                    inner=rim(scale,depth)
+                    ribbon(list(zip(outer,inner)),mat)
+                    outer=inner
+                for a,b in zip(outer,outer[1:]):
+                    m.tri(a,b,end(s*u,z,False,.036),light)
+            for i,u in enumerate((.504,.534,.564,.594,.624)):
+                cell(u,.793+i*.003,.013,.016+.0009*i,red_cell)
+            for i,u in enumerate((.674,.710,.746,.782,.818,.854,.89)):
+                cell(u,.841+.007*sin(i*.47),.016,.016 if i<6 else .012,stop_die)
+            # The corner tip carries a directional side marker.
+            strip([(.884,.854,.858),(.909,.833,.855),(.941,.828,.848),
+                   (.968,.835,.843)],red_return,.033)
+            for u in np.linspace(.908,.953,6):
+                z=.831+(u-.908)*.10
+                strip([(u-.002,z-.006,z+.013),(u+.002,z-.004,z+.009)],
+                      red_core,.034)
+            # Thin passive reflector and a lower row of shielded running-light
+            # modules. Vary the radius to follow the quarter panel.
+            for i,u in enumerate(np.linspace(.505,.891,14)):
+                z,_=sill(u)
+                h=.007+.004*sin(i*.42)
+                strip([(u-.013,z+.013,z+.013+h*.33),
+                       (u+.006,z+.012,z+.014+h),
+                       (u+.012,z+.018,z+.017+h)],red_return,.033)
+                if u>.653:
+                    strip([(u-.008,z+.014,z+.017),(u+.007,z+.017,z+.022)],
+                          prism,.035)
+            strip([(.469,.779,.782),(.533,.768,.775),(.616,.760,.768),
+                   (.635,.763,.766)],red_core,.032)
         else:
+            strip([(u,a-.009,b+.008) for u,a,b in stations],black,.015)
+            strip(stations,lens,.021)
             strip([(u,a+(b-a)*.35,b-.008) for u,a,b in stations[1:-2]],signal,.024)
             strip([(u,b-.024,b-.009) for u,a,b in stations[1:-2]],guide,.028)
             strip([(u,b-.019,b-.012) for u,a,b in stations[1:-2]],prism,.030)
             strip([(u,a+.005,a+.012) for u,a,b in stations[2:-2]],guide,.028)
             strip([(u,a-.005,a+.002) for u,a,b in stations[1:-2]],ruby,.028)
-        for z,width,mat in ((.802,.005,steel),(.809,.005,black),(.818,.004,alloy)):
-            strip([(u,z,z+width) for u in (.375,.425,.470,.498,.513)],mat,.035)
-        if merging:
-            # Chamfered light cups with discrete cores, tucked into the boot lid.
-            for u in np.linspace(.532,.628,5):
-                z=.801+.048*(u-.55)
-                grid([[end(s*(u+w*factor+t*.27),z+t,False,d) for w,d in
-                       ((-.011,.032),(-.008,.037),(-.005,.038),
-                        (.005,.038),(.008,.037),(.011,.032))]
-                      for t,factor in ((-.014,.48),(-.009,.91),(.008,1.),(.013,.56))],
-                     lambda i,j: red_cell if i==1 and j==2 else
-                     prism if j in (1,2,3) else red_wall)
-        else:
+            for z,width,mat in ((.802,.005,steel),(.809,.005,black),(.818,.004,alloy)):
+                strip([(u,z,z+width) for u in (.375,.425,.470,.498,.513)],mat,.035)
             for u in np.linspace(.552,.842,12):
                 if abs(u-.648)>.015:
                     z=.802+.018*(u-.55)
@@ -869,14 +921,10 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             for u in (arc_u[0],arc_u[-1]):
                 ribbon([(chamber(u,-h,d),chamber(u,h,d))
                         for h,d in ((.017,.043),(.021,.029))],steel)
-            # Faceted lower reflectors throw a series of fading ruby flecks
-            # toward the wraparound tip, clear of the amber aperture.
-            for u in np.linspace(.666,.841,9):
-                z=np.interp(u,[p[0] for p in stations],[p[1] for p in stations])
-                strip([(u-.007,z+.014,z+.018),(u+.004,z+.014,z+.027)],
-                      red_return,.035)
-        strip([(.640,.750,.865),(.649,.750,.865)],seam,.036)
-        strip([(u,.787,.794) for u in (.470,.505,.54,.59,.62)],alloy,.031)
+            strip([(.640,.744,.868),(.649,.744,.868)],seam,.047)
+        else:
+            strip([(.640,.750,.865),(.649,.750,.865)],seam,.036)
+            strip([(u,.787,.794) for u in (.470,.505,.54,.59,.62)],alloy,.031)
         # Flush proximity sensors interrupt the clearcoat at the bumper corners.
         for u in (.344,.821):
             px,py,pz=end(s*u,.470)
@@ -893,30 +941,82 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             for u in np.linspace(.638,.895,23):
                 z=np.interp(u,[p[0] for p in profile],[p[1] for p in profile])
                 strip([(u-.003,z-.006,z+.006),(u+.003,z-.006,z+.006)],signal,.016)
-            # One recessed heat shield encloses two separate rolled stainless
-            # tips. The slash cuts follow the outward sweep of the bumper.
+            # A continuous splash guard returns into the bumper. The ribs
+            # shelter the hot shield instead of leaving it hanging in the air.
+            def guard(row,dz,depth):
+                return [(s*x,y+depth,z+dz) for x,y,z in row]
+            shelf=((.391,.116,.254),(.462,.114,.255),(.524,.109,.281),
+                   (.603,.119,.288),(.691,.144,.287),(.757,.177,.266),
+                   (.795,.213,.259),(.835,.253,.268),(.859,.326,.279),
+                   (.868,.388,.301))
+            grid([guard(shelf,z,d) for z,d in (
+                (.043,.044),(.022,-.012),(.010,-.019),(.003,-.012),
+                (-.005,.007),(-.023,.059))],
+                lambda i,j:(graphite,wet_plastic,diffuser,graphite,soot)[i])
+            # Turn the outside of the guard back into the quarter panel. The
+            # flange disappears into the wheel arch as it sweeps forward.
+            grid([[(s*x,y+d,z) for x,y,z in row] for row,d in (
+                (((.743,.181,.269),(.795,.213,.259),(.835,.253,.268),
+                  (.859,.326,.279),(.868,.388,.301)),.001),
+                (((.744,.171,.245),(.792,.213,.237),(.827,.263,.237),
+                  (.855,.327,.249),(.869,.401,.269)),.004),
+                (((.748,.173,.187),(.783,.219,.177),(.814,.257,.177),
+                  (.839,.330,.198),(.859,.422,.224)),.002),
+                (((.747,.179,.150),(.775,.220,.146),(.789,.258,.147),
+                  (.821,.346,.161),(.837,.429,.194)),.015),
+                (((.742,.212,.141),(.758,.252,.137),(.767,.292,.138),
+                  (.787,.37,.144),(.804,.435,.177)),.036))],
+                lambda i,j:(graphite,carbon,diffuser,graphite)[i])
+            for sign in (-1,1):
+                x=.602+sign*.133
+                y=.105+.27*(x-.50)
+                grid([[(s*(x+sign*d),y+t,z) for d,t in
+                       ((-.013,.071),(0,.012),(.011,.004),(.034,.041),(.042,.086))]
+                      for z in (.148,.164,.237,.269,.283)],
+                     lambda i,j:(graphite,wet_plastic,carbon,graphite)[j])
+            # Smudged rolled tips project only slightly past the layered
+            # heat shield. The more exposed underside retains a small glint.
             circle=[(cos(t),sin(t)) for t in np.linspace(0,2*pi,25)]
             def surround(dx,dz,y):
                 pts=[]
                 for c,b in circle:
-                    x=.602+dx*np.sign(c)*abs(c)**.68
-                    z=.218+dz*np.sign(b)*abs(b)**.71
+                    x=.602+dx*np.sign(c)*abs(c)**.57
+                    z=.218+dz*np.sign(b)*abs(b)**.62+.009*c
                     pts.append((s*x,y+.27*(x-.50),z))
                 return pts
             grid([surround(*profile) for profile in (
-                (.147,.087,.158),(.138,.076,.093),(.123,.067,.081),
-                (.114,.059,.085),(.109,.056,.115),(.107,.056,.193))],
-                lambda i,j:(carbon,graphite,sooted,carbon,soot)[i])
+                (.163,.091,.165),(.146,.081,.101),(.125,.067,.081),
+                (.117,.059,.083),(.112,.054,.095),(.109,.053,.117),
+                (.107,.053,.196))],
+                lambda i,j:(carbon,wet_plastic,graphite,hot_steel,heat_wrap,soot)[i])
+            for x in (.476,.728):
+                y=.081+.27*(x-.50)
+                m.tube((s*x,y,.219),(s*x,y+.014,.219),.006,hot_steel,6)
             for center in (.551,.652):
                 def tip(radius,d):
-                    return [(s*(center+radius*c),.065+.269*(center+radius*c-.50)
-                             +d-.21*radius*b,.216+radius*b-.084*d)
+                    return [(s*(center+radius*c),.088+.269*(center+radius*c-.50)
+                             +d-.30*radius*b,.216+radius*b-.084*d)
                             for c,b in circle]
-                grid([tip(r,d) for r,d in ((.043,.173),(.046,.029),(.046,.007),
-                     (.045,.002),(.042,.000),(.040,.003),(.039,.009),
-                     (.038,.021),(.036,.067),(.032,.172))],
-                     lambda i,j:(sooted,hot_steel,rolled,belt_trim,rolled,
-                                 hot_steel,carbon,soot,soot)[i])
+                grid([tip(r,d) for r,d in ((.041,.153),(.044,.027),(.044,.006),
+                     (.043,.002),(.041,.000),(.039,.002),(.038,.007),
+                     (.037,.015),(.036,.067),(.031,.147))],
+                     lambda i,j:(graphite,hot_steel,rolled,
+                                 rolled if 13<=j<=19 else hot_steel,
+                                 hot_steel,graphite,soot,soot,soot)[i])
+            # Shallow ribs in the black liner turn away from the lamps.
+            # Their narrow crests fade back into the tunnel at the outlets.
+            liner=((.135,.029),(.171,.026),(.192,.010),(.196,.009),
+                   (.200,.026),(.215,.025),(.232,.014),(.235,.013),
+                   (.239,.028),(.274,.019))
+            def rib_finish(i,j):
+                if i in (2,6):
+                    return rib_edge if j<3 else graphite if j==3 else recess_black
+                if i in (1,5):
+                    return graphite if j<2 else recess_black if j<4 else soot
+                return soot
+            grid([[(s*x,.181+.24*x*x+d*(1-2.1*x*x),z+.067*x*x)
+                   for x in (0,.081,.161,.245,.331,.397,.469)] for z,d in liner],
+                 rib_finish)
             # Folded vanes tuck into the sloping floor. Chord and height change
             # from the middle to the corners. The edge meets a narrow black lip.
             for x in (.106,.264,.407):
@@ -931,7 +1031,7 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             grid([[(s*x,.109+.22*x*x+d,z+.052*x*x) for x in
                    (0,.08,.16,.249,.361,.414,.474)] for z,d in
                    ((.129,.108),(.134,.051),(.146,.028),(.158,.028),(.170,.093))],
-                 lambda i,j:(graphite,carbon,diffuser,graphite)[i])
+                 lambda i,j:(graphite,recess_black,carbon,recess_black)[i])
         else:
             strip([(u,.345+.045*(u-.69),.361+.063*(u-.69)) for u in half if .62<=u<=.934],signal,.011)
             # Chrome-trimmed trapezoidal exhausts in the valance.

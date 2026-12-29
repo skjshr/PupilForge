@@ -30,7 +30,9 @@ class GeometryViewTests(unittest.TestCase):
         clay=np.arange(32*24*3,dtype="u1").reshape(32,24,3)
         world.return_value.clay_image.return_value=clay
         args=dict(frames=[137],values=dict(lens=1.12),crop=[4,7,12,18])
-        with Engine("native") as e, patch.object(e,"_clear_proof",return_value=255-clay):
+        with (Engine("native") as e,
+              patch.object(e,"inputs_for",return_value=(clay,None,None,None)),
+              patch("pupilforge.sensor.develop",return_value=255-clay)):
             with self.assertRaises(ValueError):
                 e.preview(clay=1)
             info,held=action(e,"preview",dict(args,clay=True,hold=True))

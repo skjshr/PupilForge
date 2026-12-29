@@ -54,6 +54,26 @@ class RenderTests(unittest.TestCase):
         seed[KEYS.index("ev")]=-.12345678
         self.assertEqual(controls(seed,1.)["ev"],-.12345678)
 
+    def test_wet_proof_group_reuses_light_until_the_rain_changes(self):
+        with Engine("cpu") as e:
+            e.scene="city-boulevard-wet"
+
+            def layers(n,h,v):
+                rgb=np.full((64,36,3),.07*n,"f")
+                return rgb,np.stack([rgb,rgb*.12,rgb])
+
+            with patch.object(e,"hip_linear",side_effect=layers) as trace:
+                _,first=e.preview([1,2,3],crop=[4,7,11,13],hold=True)
+                _,pair=e.preview([1,2,3],values=dict(ev=.5),crop=[4,7,11,13],compare=True)
+                self.assertEqual(trace.call_count,3)
+                np.testing.assert_array_equal(first,pair[:13])
+                self.assertGreater(pair[13:].mean(),first.mean())
+                e.preview([3,2,4],quality='full')
+                self.assertEqual(trace.call_count,4)
+                for name in ('sparkle','film','reflection','lens','road'):
+                    e.preview([3,2,4],quality='full',values={name:1.1})
+                self.assertEqual(trace.call_count,19)
+
     def test_clear_proof_reuse(self):
         # Tiny stand-in for the traced layers. Use the actual sensor without HIP.
         from pupilforge import sensor

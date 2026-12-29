@@ -308,8 +308,8 @@ def _tone(signal,linear,h):
     return signal
 
 
-def _bands(rgb,lights,c,worker):
-    """Build complete source planes before sampling across strip boundaries."""
+def _bands(rgb,lights,c,worker,first,stop):
+    """Preserve full row width and absolute coordinates for bit-exact remaps."""
     h=rgb.shape[0]
     ev=2.**c['ev']
     coords,shade=maps(h)
@@ -322,12 +322,15 @@ def _bands(rgb,lights,c,worker):
         cv.split(linear[rows],[p[rows] for p in planes])
         for p,weight in zip(planes,_WHITE):
             cv.multiply(p[rows],shade[rows],scale=weight,dst=p[rows])
-    list(worker.map(split,range(0,h,_STRIP)))
+    # Lens distortion moves a sample by at most .0501*h/2 rows. Include
+    # 12 rows for the filters and one for bilinear interpolation.
+    margin=13+int(np.ceil(.0501*h/2))
+    list(worker.map(split,range(max(0,first-margin),min(h,stop+margin),_STRIP)))
 
     # At 1920 the two Gaussian kernels reach 3 and 7 rows. Include both
     # margins before discarding each strip's overlap.
     def stripe(start):
-        end=min(start+_STRIP,h)
+        end=min(start+_STRIP,stop)
         top=max(0,start-12)
         rows=slice(top,end+12)
         channels=[cv.remap(p,a[rows],b[rows],cv.INTER_LINEAR)
@@ -337,25 +340,25 @@ def _bands(rgb,lights,c,worker):
         signal=cv.GaussianBlur(buf,(0,0),max(.42,h*.000365))
         linear[start:end]=_tone(signal,buf,h)[start-top:end-top]
 
-    list(worker.map(stripe,range(0,h,_STRIP)))
-    return linear
+    list(worker.map(stripe,range(first,stop,_STRIP)))
+    return linear[first:stop]
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=6)
 def _grain_plan(h,n):
-    # Hold just the RNG states for the last frame, no full-resolution image.
+    # Hold just RNG states for one comparison sheet, no full-resolution images.
     return {}
 
 
-def _noise(worker,h,n):
+def _noise(worker,h,n,first,stop):
     w=h*9//16
     data=np.empty((4,h,w),'f')
-    blocks=data.reshape(8,-1)
+    blocks=data.reshape(32 if h==1920 else 8,-1)
     plan=_grain_plan(h,n)
 
     # Keep the mono plane followed by interleaved RGB in one stream. Read
     # exact states on the first pass since normal draws consume varying bits.
-    def first():
+    def seed_stream():
         rng=np.random.default_rng(932+n)
         snapshots=[]
         for part in blocks:
@@ -369,9 +372,13 @@ def _noise(worker,h,n):
         rng.standard_normal(part.shape,dtype='f',out=part)
 
     if 'states' in plan:
-        jobs=[worker.submit(repeat,part,s) for part,s in zip(blocks,plan['states'])]
+        # Jump to only the blocks covering these rows in the two streams.
+        size=blocks.shape[1]//w
+        indices={i for a,b in ((first,stop),(h+3*first,h+3*stop))
+                 for i in range(a//size,(b-1)//size+1)}
+        jobs=[worker.submit(repeat,blocks[i],plan['states'][i]) for i in indices]
     else:
-        jobs=[worker.submit(first)]
+        jobs=[worker.submit(seed_stream)]
     return data,jobs
 
 
@@ -384,18 +391,33 @@ def develop(rgb,lights,n,c):
         noise=(preview_grain if h==640 else grain)(h,n)
         return cv.addWeighted(signal,255.,noise,255.,0,dtype=cv.CV_8U)
 
+    return _develop_rows(rgb,lights,n,c,0,h)
+
+
+def develop_crop(rgb,lights,n,c,crop):
+    """Develop a full-size proof region, pixel-matched to slicing develop()."""
+    x,y,w,h=crop
+    if rgb.shape[:2]!=(1920,1080):
+        return develop(rgb,lights,n,c)[y:y+h,x:x+w].copy()
+    rows=_develop_rows(rgb,lights,n,c,y,y+h)
+    return rows[:,x:x+w].copy()
+
+
+def _develop_rows(rgb,lights,n,c,first,stop):
+    h=rgb.shape[0]
     with ThreadPoolExecutor(max_workers=min(cpu_count() or 1,6)) as worker:
-        data,jobs=_noise(worker,h,n)
-        signal=_bands(rgb,lights,c,worker)
+        data,jobs=_noise(worker,h,n,first,stop)
+        signal=_bands(rgb,lights,c,worker,first,stop)
         for job in jobs:
             job.result()
-        noise=data[1:].reshape(signal.shape)
+        noise=data[1:].reshape(rgb.shape)[first:stop]
+        mono=data[0,first:stop]
         out=np.empty(signal.shape,'uint8')
 
         def finish(start):
             rows=slice(start,start+_STRIP)
-            grain_rgb=_grain_mix(data[0,rows],noise[rows])
+            grain_rgb=_grain_mix(mono[rows],noise[rows])
             cv.addWeighted(signal[rows],255.,grain_rgb,255.,0,dst=out[rows],dtype=cv.CV_8U)
 
-        list(worker.map(finish,range(0,h,_STRIP)))
+        list(worker.map(finish,range(0,stop-first,_STRIP)))
         return out

@@ -51,7 +51,7 @@ def build(m):
     foliage = m.mat((.033,.061,.018),.78)
     # Mirror and occupied panes are different surfaces. Real mullions stand
     # proud of both; leave clear apertures for the opposite sign reflections.
-    mirror = m.mat((.015,.023,.027),.061,.16,kind=18)
+    mirror = m.mat((.006,.011,.014),.044,.12,kind=18)
     smoke = m.mat((.026,.039,.041),.096,.18,kind=18)
     night = m.mat((.026,.039,.047),.22,.26,(.127,.164,.19),10)
     studio = m.mat((.034,.044,.053),.21,.21,(.42,.51,.55),11)
@@ -140,6 +140,11 @@ def build(m):
                 elif not half and rng.random()<(.17 if main else .4):
                     glass_type=rng.choice((night,night,studio,amber))
                 if main:
+                    # The tangent faces both the watch and the white sign.
+                    # Keep the two mezzanine floors continuous reflective
+                    # glass, with the occupied galleries above and below.
+                    if 16<=k<=21 and j in (1,2):
+                        glass_type=mirror
                     if j==3 and half and k<16:
                         glass_type=reading if k in (6,7) else mirror if k>10 else night
                     if 16<=k<=21:
@@ -158,7 +163,7 @@ def build(m):
                         landings.append((f,width,k,j))
                 pocket=main and ((7<=k<=11 and j in (0,2))
                                  or (k,j) in ((4,1),(5,1),(12,4),(13,4),
-                                               (16,1),(17,0),(19,2),(20,4)))
+                                               (16,4),(17,0),(19,5),(20,4)))
                 if pocket:
                     depth=.91 if half else 1.12
                     px,py,_=f.at(0,-depth,0)
@@ -167,7 +172,7 @@ def build(m):
                     pockets.append((f,width,depth,k,j))
                 else:
                     glass(f,half,width,z,FLOOR,glass_type)
-                f.panel(0,.022,z+.025,width,.064 if main else .38,
+                f.panel(0,.011,z+.018,width,.038 if main else .38,
                         fin_back if main else cladding)
                 if j in (0,4,10,floors-1):
                     f.box(0,.05,z,width+.054,.166 if main else .219,
@@ -181,14 +186,17 @@ def build(m):
                 # A dark extrusion, satin leading cap and the shadow line
                 # left between them. A few wide fins mark structural columns.
                 major=(i==0 and not half)
-                size=(.142 if main else .188) if major else (.073 if main else .14)
+                size=(.081 if main else .188) if major else (.05 if main else .14)
                 # At the inside tangent, deep blades on every pane would
                 # obscure all of the glass. Use deep primary fins and thin
                 # secondary snap caps between them, as on a curtain wall.
                 if f.yaw==pi/2:
-                    extent=.241 if major else (.103 if i%3==0 else .052)
+                    if main:
+                        extent=.088 if major else .048
+                    else:
+                        extent=.241 if major else (.103 if i%3==0 else .052)
                 elif half:
-                    extent=.154 if main else .178
+                    extent=.078 if main else .178
                 else:
                     extent=.381 if major else .237
                 f.box(u,.5*extent-.017,(top-6.6)/2,size,extent,top+6.77,
@@ -237,7 +245,11 @@ def build(m):
             if r.random()<.37:
                 f.panel(u,1.38,z+2.64,w/modules-.09,.54,linen)
 
-    tower(-10.65,-12.,26.4,42.,19,5.43,12,True)
+    # Carry the road-facing glass across the full view on approach. The
+    # rounded corner now turns away before the lights opposite come into
+    # reflection. A setback behind the trailing edge reveals the next roof.
+    tower_x, tower_s, tower_length = -12.65, -26.5, 39.15
+    tower(tower_x,tower_s,26.4,tower_length,19,5.43,12,True)
     tower(-13.2,110.,19.6,27.,16,3.37,7,False)
 
     def hotel(x,s,w,d,stories):
@@ -341,7 +353,11 @@ def build(m):
             for i in range(bays+1):
                 u=span*(i/bays-.5)
                 face.box(u,.13,top/2,.29,.41,top+.76,wall)
-        plant(f,w,d,top,seed)
+        # Keep the front of the fifth-floor roof free for the terrace.
+        if seed==7:
+            plant(Face(m,x-w/2,s+8.59,0),w,d-8.59,top,seed)
+        else:
+            plant(f,w,d,top,seed)
         f.box(0,-d*.5,top+.156,w+.36,d+.39,.32,zinc)
         u=-d/2+1.48
         side.box(u,.51,top/2,2.62,.62,top,biscuit)
@@ -371,8 +387,8 @@ def build(m):
                 side.box(2.01+(i-1.5)*d*.117,1.37,3.436,.684,.24,.098,lantern)
 
     commercial(-14.95,-54.5,16.,16.4,8,night,slate,4)
-    commercial(-10.64,-34.8,13.6,16.1,6,studio,zinc,5)
-    commercial(-13.86,33.1,12.4,11.6,5,trades,slate,7)
+    commercial(-14.08,-34.8,13.6,7.03,6,studio,zinc,5)
+    commercial(-11.54,16.5,12.4,15.8,5,trades,slate,7)
     commercial(-10.85,142.2,16.2,13.71,7,amber,biscuit,8)
     commercial(-13.31,162.7,19.4,18.6,12,night,cladding,9)
     commercial(-11.43,188.8,15.3,15.5,8,rooms,bronze,11)
@@ -399,7 +415,7 @@ def build(m):
     # Entrance canopy of the near tower. Three separate sections follow
     # the bent street. The knife-edge lip hides the lamps from above.
     for i in range(3):
-        f=Face(m,-10.65,7.83+i*5.43,pi/2)
+        f=Face(m,tower_x,tower_s+tower_length-5.43+(i-2.5)*5.43,pi/2)
         f.box(0,.96,3.34,5.43,2.04,.214,cladding)
         f.box(0,1.97,3.33,5.43,.083,.32,zinc)
         f.box(0,.99,3.207,5.34,1.79,.057,plaster)
@@ -415,7 +431,7 @@ def build(m):
                 m.tube(f.at(u,.12,4.91),f.at(u,1.87,3.45),.034,satin,6)
     # The rooftop plant room is recessed behind a wind screen. Its last
     # few uprights catch the light at the extreme upper left of the shot.
-    roof=Face(m,-12.56,20.58,pi/2)
+    roof=Face(m,tower_x-1.91,tower_s+tower_length-9.42,pi/2)
     h=19*FLOOR
     roof.box(0,-2.36,h+1.29,8.31,4.92,2.66,slate)
     for i in range(8):
@@ -521,9 +537,7 @@ def build(m):
             outer=x+side*size*.173
             m.quad(f.at(x,extent+.020,-6.6),f.at(outer,extent-.011,-6.6),
                    f.at(outer,extent-.011,top),f.at(x,extent+.020,top),bevel)
-        if f.yaw<pi/2 or i%2==1:
-            # Shift the snap cap off centre on the tight front radius.
-            # Its companion sits behind, so neither masks the reflected signs.
+        if f.yaw<pi/2 or (f.yaw>pi/2 and i%2==1):
             x=u+pitch*(.33 if f.yaw<pi/2 else .5)
             f.box(x,.022,(top-6.6)/2,.043,.057,top+6.6,fin_back)
             f.box(x,.048,(top-6.6)/2,.016,.017,top+6.6,fin_cap)
@@ -537,7 +551,7 @@ def build(m):
     opal=m.mat((.287,.349,.377),.32,emit=(.186,.263,.284))
     mint=m.mat((.09,.22,.196),.23,emit=(.211,1.28,.88))
     wrap_sign=m.mat((.021,.116,.126),.36,emit=(1.87,2.25,2.15),kind=22)
-    directory=m.mat((.011,.021,.031),.34,emit=(.79,1.18,1.47),kind=21)
+    directory=m.mat((.009,.046,.043),.34,emit=(.69,1.61,1.72),kind=21)
     for f,w,depth,k,j in pockets:
         z=j*FLOOR
         f.box(0,-depth*.49,z+.122,w+.066,depth+.06,.246,cladding)
@@ -577,7 +591,8 @@ def build(m):
         f.box(0,-.63,z+1.24,w-.14,.59,.138,bronze)
         for a in (-.33,-.058,.30):
             u=w*a
-            f.box(u,-.43,z+2.87,.81,.28,.089,cool if k%2==0 else linen)
+            f.box(u,-.43,z+2.87,.81,.28,.089,
+                  mint if k==16 else cool if k%2==0 else linen)
             if k in (17,19):
                 f.box(u,-.58,z+1.48,.27,.28,.37,bronze)
                 for i in range(4):
@@ -643,7 +658,15 @@ def build(m):
         fold(f,(u-size*.32,depth+.02),ridge,-4,top,nickel)
         fold(f,ridge,(u+size*.32,depth+.02),-4,top,pewter)
         front=f.yaw<pi/2
-        if front or i%2==0:
+        if f.yaw==pi/2:
+            # A narrow flush pressure plate halfway between the blades.
+            # Near the corner it reads as a fine silver line, while further
+            # down the tangent its return cannot hide the reflected skyline.
+            x=u+pitch*.5
+            fold(f,(x-.017,.002),(x-.012,.026),-4,top,fin_back)
+            fold(f,(x-.012,.026),(x+.012,.028),-4,top,satin)
+            fold(f,(x+.012,.028),(x+.017,.002),-4,top,fin_back)
+        elif front or i%2==0:
             x=u+pitch*(.667 if front else .5)
             lip=.076 if front else .039
             f.box(x,.013,(top-4)/2,.043,.041,top+4,rubber)
@@ -655,6 +678,24 @@ def build(m):
         if i%3:
             for z in (3.38,13.28,23.18):
                 f.panel(u,depth+.041,z+.087*(i%3),size*.673,.074,rubber)
+
+    # The adjoining low block has a recessed roof terrace. Its cantilever
+    # stops short of the services on the back half of the roof, opening a
+    # narrow notch between the end of the tower and the hotel.
+    terrace=Face(m,-11.54,20.36,pi/2)
+    deck=5*FLOOR+.291
+    terrace.box(0,-1.63,deck+2.96,8.93,5.87,.246,zinc)
+    terrace.box(0,-1.63,deck+2.814,8.81,5.69,.057,linen)
+    terrace.box(0,-4.37,deck+1.46,8.2,.23,2.92,slate)
+    terrace.panel(0,-4.24,deck+1.31,7.73,2.39,reading)
+    for i in (-4.04,-.45,4.04):
+        terrace.box(i,.75,deck+1.43,.139,.162,2.91,satin)
+        terrace.box(i,.31,deck+2.746,.271,.389,.096,tungsten)
+    for n in range(8):
+        x=(n-3.5)*1.067
+        terrace.box(x,.98,deck+.48,1.02,.077,.966,smoke)
+        terrace.box(x-.514,.99,deck+.53,.063,.09,1.06,pewter)
+    terrace.box(0,.98,deck+1.036,8.62,.121,.082,satin)
 
     # The second tower turns an illuminated circulation gallery around
     # its north corner. Light behind the slats is deliberately local.

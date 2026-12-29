@@ -218,6 +218,46 @@ def build(m):
     return _overpass(m,dry,graphite,steel,shadow)
 
 
+def plan(x):
+    return 79+.54*x+.006*x*x
+
+
+def deck(x,u,z):
+    """Survey coordinates before bending the carriageway."""
+    if x < -9.45:
+        t=min(1.,(-x-9.45)/14)
+        return x,plan(-9.45)+.52*t+u,z-.104-.014*u
+    if x > 9.45:
+        # Continue through the service alley beyond the main span.
+        t=min(1.,(x-9.45)/13.)
+        centre=plan(9.45)+(80.5-plan(9.45))*t*t*(3-2*t)
+        pinch=max(0.,1-abs(x-34.8)/13.)
+        return x,centre-.26*pinch+u*(1-.41*t-.19*pinch),z+.104-.014*u
+    return x,plan(x)+u,z+.011*x-.014*u
+
+
+def crossing(t, station, radius):
+    """Position and tangent of a minibus crossing the ramp above the queue."""
+    from .metropolis import curve
+    from math import atan2, hypot
+
+    def axle(x):
+        # Average over the wheelbase to ease into the bend at the piers.
+        _, y, z = deck(x, 0, 7.51)
+        y = .5*y + .25*(deck(x-1.5,0,0)[1]+deck(x+1.5,0,0)[1])
+        return (*curve(x, y-station, radius), z)
+
+    # 22 km/h across the straight approach, continuing at roughly 25 km/h
+    # over the skew span. Both velocities are in the same frame as the eye.
+    dx = 6.16
+    x = dx*(t-2.10)
+    a,b,h = axle(x)
+    x0,y0,z0 = axle(x-1.74)
+    x1,y1,z1 = axle(x+1.74)
+    vx,vy = ((u-v)*dx/.02 for u,v in zip(axle(x+.01)[:2],axle(x-.01)[:2]))
+    return a,b,h+.005,atan2(y1-y0,x1-x0),atan2(z1-z0,hypot(x1-x0,y1-y0)),vx,vy
+
+
 def _overpass(m,concrete,graphite,steel,shadow):
     """A narrow swept ramp crossing the carriageway on a pair of T piers."""
     paint = m.mat((.096,.147,.147),.477,.27,kind=2)
@@ -228,21 +268,6 @@ def _overpass(m,concrete,graphite,steel,shadow):
     lens = [m.mat((.548,.536,.483),.23,emit=e) for e in
             ((14.2,12.1,8.87),(11.8,10.64,8.27),(15.1,13.74,11.79))]
     lamps=[]
-
-    def plan(x):
-        return 79+.54*x+.006*x*x
-
-    def deck(x,u,z):
-        if x < -9.45:
-            t=min(1.,(-x-9.45)/14)
-            return x,plan(-9.45)+.52*t+u,z-.104-.014*u
-        if x > 9.45:
-            # Continue through the narrow service alley beyond the main span.
-            t=min(1.,(x-9.45)/13.)
-            centre=plan(9.45)+(80.5-plan(9.45))*t*t*(3-2*t)
-            pinch=max(0.,1-abs(x-34.8)/13.)
-            return x,centre-.26*pinch+u*(1-.41*t-.19*pinch),z+.104-.014*u
-        return x,plan(x)+u,z+.011*x-.014*u
 
     def span(a,b,profile,mats):
         for (u,z),(v,h),mat in zip(profile,profile[1:],mats):
@@ -307,6 +332,8 @@ def _overpass(m,concrete,graphite,steel,shadow):
         for j in range(23 if s<0 else 19):
             a=s*(9.45+2.2*j)
             b=a+2.2*s
+            # The deck carries cross traffic beyond the visible piers.
+            span(a,b,((-3.011,7.51),(3.011,7.51)),(graphite,))
             span(a,b,((-3.026,7.472),(-3.018,8.012),(-2.976,8.065)),
                  (concrete[3],concrete[5]))
             span(a,b,((-3.036,7.902),(-3.036,7.926)),(concrete[0],))

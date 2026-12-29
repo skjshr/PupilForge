@@ -32,119 +32,198 @@ def _c(v):
 
 
 def _dial():
-    face=np.zeros((400,400,3),"f")
+    """Brushed midnight-blue chronograph, engraved scales and applied indices."""
     y,x=np.indices((400,400),dtype="f")-200
     r=np.hypot(x,y)
     a=np.arctan2(y,x)
-    # Guilloche dial with opposing sunburst highlights and engraved chapter ring.
-    lum=(.29+.245*np.sin(2*a-.5)+.035*np.cos(174*a)+.032*np.sin(r*2.6))
-    face[:]=_c([.012,.11,.36])*lum[:,:,None]
-    face[r>160]=(.004,.016,.066)
-    for radius,color,w in ((163,(.44,.68,.95),2),(182,(.032,.082,.18),8),(190,(.72,.94,1.6),3)):
-        cv.circle(face,(200,200),radius,color,w)
+    lum=.23+.18*np.sin(2*a-.43)+.032*np.cos(143*a)+.013*np.sin(r*2.23)
+    face=_c([.028,.148,.49])*lum[...,None]
+    face[r>161]=(.007,.015,.038)
+    for radius,tint,w in ((159,(.046,.132,.24),4),(164,(.46,.51,.59),1),
+                          (184,(.081,.12,.205),7),(190,(.8,.89,1.15),2)):
+        cv.circle(face,(200,200),radius,tint,w)
+
     def hand(c,t,start,end,color,width):
         def xy(v):
             return round(c[0]+v*sin(t*tau)),round(c[1]-v*cos(t*tau))
         cv.line(face,xy(start),xy(end),color,width)
-    white=(2.6,3.65,4.5)
-    metal=(.55,.85,1.25)
-    for i in range(60):
-        if i%5:
-            hand((200,200),i/60,166,175,metal,3)
+
+    ivory=(2.27,2.41,2.65)
+    metal=(.376,.487,.655)
+    dark=(.007,.014,.022)
+    for i in range(120):
+        if i%10:
+            hand((200,200),i/120,166 if i%2==0 else 173,179,metal,1)
         else:
-            hand((200,200),i/60,139,173,metal,14)
-            hand((200,200),i/60,140,168,white,6)
-    for center,angle in (((113,202),.89),((287,202),.66),((200,288),.15)):
-        cv.circle(face,center,44,metal,-1)
-        cv.circle(face,center,39,(.004,.015,.037),-1)
-        for i in range(12):
-            hand(center,i/12,30,36,metal,2)
-        hand(center,angle,-4,29,white,3)
-    _word(face,(148,100,252,118),"VOLTERA",white)
-    for t,length in ((.84,101),(.16,136)):
-        hand((200,200),t,-23,length,(.003,.009,.029),21)
-        hand((200,200),t,-20,length,metal,16)
-        hand((200,200),t,26,length-8,white,8)
-    hand((200,200),.48,-42,169,(4.,.04,.003),4)
-    cv.circle(face,(200,200),11,white,-1)
-    cv.circle(face,(200,200),7,(.04,.065,.1),-1)
+            t=i/120
+            hand((202,203),t,136,173,dark,12)
+            hand((200,200),t,136,173,metal,11)
+            hand((200,200),t-.003,137,172,ivory,2)
+            hand((200,200),t,142,165,(1.14,1.42,1.59),4)
+    # Sunken counter dials with concentric grooves and a bright turned lip.
+    for cx,cy,t in ((109,199,.915),(291,199,.66),(200,292,.136)):
+        dx,dy=x+200-cx,y+200-cy
+        radius=np.hypot(dx,dy)
+        theta=np.arctan2(dy,dx)
+        mask=radius<43
+        edge=.034+1.55*np.sin(theta+.65)**8
+        groove=.017+.006*np.cos(radius*2.7)+.098*np.cos(2*theta-.3)**4
+        face[mask]=np.where(radius>36,edge,groove)[mask,None]*_c([.57,.78,1.])
+        for i in range(24):
+            hand((cx,cy),i/24,27 if i%4==0 else 31,35,metal,2)
+        hand((cx,cy),t,-5,27,ivory,2)
+        cv.circle(face,(cx,cy),4,metal,-1)
+    _word(face,(145,97,255,116),"VOLTERA",ivory)
+    _word(face,(165,124,235,132),"AUTOMATIC",metal)
+    for t,length in ((.84,103),(.16,139)):
+        hand((204,205),t,-19,length,dark,15)
+        hand((200,200),t,-19,length,metal,14)
+        hand((200,200),t+.003,-12,length,ivory,4)
+        hand((200,200),t,20,length-9,(1.17,1.84,2.12),5)
+    hand((200,200),.517,-42,166,(3.9,.174,.003),3)
+    cv.circle(face,(200,200),9,ivory,-1)
+    cv.circle(face,(200,200),6,dark,-1)
     return face
+
+
+def _steel(phi):
+    """Cool broad strip lights and one hot reflector in the polished case."""
+    cool=.018+.36*np.sin(phi+.69)**8+2.18*np.cos(phi)**34
+    cool+=.681*np.cos(phi-.37)**64
+    warm=.91*np.maximum(0,np.sin(phi-.55))**22
+    return cool[...,None]*_c([.73,.891,1.32])+warm[...,None]*_c([1.24,.34,.067])
 
 
 def _watch():
     y,x=np.indices((512,728),dtype="f")
+    # A foil ribbon curls around the product. Tight hot streaks only catch
+    # part of the sweep, rather than passing under the whole wordmark.
+    sweep=y-.58*x+.00079*(x-436)**2
     im=np.empty((*x.shape,3),"f")
-    diagonal=x-y*.62
-    im[:]=_c([.017,.024,.09])+np.exp(-((diagonal-230)/285)**2)[:,:,None]*_c([.004,.13,.57])
-    for pos,width,tone in ((-100,181,(2.9,.016,.002)),(2,8,(3.4,.37,.012)),
-                           (97,32,(2.45,.012,.006)),(422,167,(3.5,.009,.001)),
-                           (545,42,(.94,.002,.002)),(527,6,(4.5,1.65,.21)),
-                           (587,13,(4.5,.01,.016)),(621,2,(.27,.61,1.75))):
-        mix=np.exp(-np.abs((diagonal-pos)/width)**8)
-        im+=mix[:,:,None]*(_c(tone)-im)
-    lines=.78+.1*np.cos(diagonal*.18)+.13*np.cos(diagonal*.059)
-    im*=lines[:,:,None]
-    for i in (12,32,93,126,349,425,461,467,514,586):
-        flare=np.exp(-((diagonal-i)/2.3)**2-((y-(i*47)%490)/147)**2)
-        im+=flare[:,:,None]*_c([3.7,.49,.073])
-    # Inverse projection into the watch's own oblique coordinates.
-    u=(x-344)*.73+(y-185)*.684
-    v=((y-185)*.73-(x-344)*.684)*1.18
+    im[:]=(.011,.004,.004)
+    for pos,width,tint in ((-217,158,(2.57,.008,.002)),(-81,62,(2.33,.333,.005)),
+                           (67,107,(2.22,.062,.001)),(165,68,(2.97,.24,.007)),
+                           (208,19,(2.73,.481,.045)),(251,54,(2.09,.009,.002)),
+                           (336,141,(.94,.003,.001))):
+        im+=np.exp(-((sweep-pos)/width)**2)[...,None]*_c(tint)
+    arc=x-.51*y+.00078*y*y
+    mix=np.clip((arc-564)/88,0,1)
+    blue=_c([.006,.022,.12])+np.exp(-((arc-661)/24)**2)[...,None]*_c([.18,.38,.91])
+    im+=mix[...,None]*(blue-im)
+    im+=np.exp(-((arc-597)/9)**2)[...,None]*_c([2.19,1.32,.68])
+    for pos,w in ((-174,8),(-156,2),(-117,3),(-93,1),(65,3),(174,2),(213,7),(228,2),(261,3)):
+        gleam=np.exp(-((sweep-pos)/w)**2-((x-(pos*37)%728)/223)**2)
+        im+=gleam[...,None]*_c([4.1,1.18,.372])
+
+    # Oblique projection. The stacked steel case stands well above the
+    # bracelet, leaving a band of reflected orange under the sapphire lip.
+    dx,dy=x-358,y-163
+    X=.989*dx-.146*dy
+    Y=(.146*dx+.989*dy)*1.38
+    u=.621*X-.784*Y
+    v=.784*X+.621*Y
     r=np.hypot(u,v)
     a=np.arctan2(v,u)
-    def chrome(b):
-        streak=.024+1.65*np.cos(b)**12+.44*np.sin(b+.2)**12
-        return streak[...,None]*_c([.72,1.05,1.52])
-    ax=np.abs(u)
-    link=(v+23*(ax<46))%47
-    band=(ax<105)&(r>178)
-    strap=chrome(u*.012+np.sin(v*.009)+link*.041+.94*(ax>46))
-    strap*=np.where(ax<46,.37,.84)[:,:,None]
-    strap[(ax>44)&(ax<48)]=.009
-    strap[(ax>48)&(ax<51)]+=1.37
-    strap[(link<3)|(ax>101)]=(.004,.007,.018)
-    strap[(link>3)&(link<6)]+=1.31
-    strap*=np.clip(1-(np.abs(v)-214)*.007,.09,1)[:,:,None]
+    ax=np.abs(u+28)
+    link=(v-21+23*(ax<49))%48
+    band=(ax<112)&(np.abs(v)>132)
+    phase=.014*(u+29)+1.38*np.sin(v*.006)+.025*link+.91*(ax>49)
+    phase+=.39*np.exp(-((link-4)/4)**2)-.65*np.exp(-((link-46)/3)**2)
+    strap=_steel(phase)
+    strap[(ax>46)&(ax<50)]=.007
+    strap[(ax>50)&(ax<53)]+=1.013
+    strap[(link<2.4)|(ax>108)]=(.005,.009,.022)
+    strap[(link>3)&(link<5)]+=1.12
+    strap*=np.clip(1-(np.abs(v)-209)*.0028,.12,1)[...,None]
+    strap*=np.clip((r-181)/61,.109,1)[...,None]
     im[band]=strap[band]
-    for level in (-72,0,72):
-        button=(u>142)&(u<(228 if level==0 else 208))&(np.abs(v-level)<(26 if level==0 else 18))
-        im[button]=chrome((v[button]-level)*.083)*(.81+.31*np.sin(v[button]*1.39))[:,None]
-    # Alternating bevels catch the softbox at different angles.
-    for outer,inner,offset in ((208,197,.04),(197,192,1.21),(192,182,.54),(182,178,2.3)):
-        active=(r<=outer)&(r>inner)
-        im[active]=chrome(a[active]-.5+offset+(r[active]-inner)*.077)
-    chapter=(r<=178)&(r>154)
-    im[chapter]=_c([.003,.009,.047])
-    notch=chapter&(r>160)&(np.cos(a*60)>.86)
-    im[notch]=(.51,.83,1.28)
-    dial=r<=154
-    face=cv.remap(_dial(),u*1.25+200,v*1.25+200,cv.INTER_LINEAR)
-    face+=np.exp(-((u+83)/45)**2)[:,:,None]*_c([.009,.041,.2])
-    face+=np.exp(-((v+.29*u+125)/16)**2)[:,:,None]*_c([.24,.51,.88])
+
+    # Contoured lugs, crown and countersunk pushers.
+    lug=(ax>94)&(ax<142-.31*(np.abs(v)-145))&(np.abs(v)>116)&(np.abs(v)<221)
+    im[lug]=_steel(ax[lug]*.066+.009*v[lug])
+    for level in (-82,0,82):
+        button=(u>138)&(u<(232 if level==0 else 214))&(np.abs(v-level)<(28 if level==0 else 18))
+        phase=(v[button]-level)*.062+.34*np.sin(.103*u[button])
+        im[button]=_steel(phase)*(.71+.265*np.sin(v[button]*1.46))[:,None]
+    body=np.hypot(X-3,Y-51)
+    rim=(body<209)&(r>205)
+    angle=np.arctan2(Y[rim]-51,X[rim]-3)
+    im[rim]=_steel(2.01*angle+.31*np.sin(body[rim]*.19))*.42
+    joint=rim&((body>200)&(body<204))
+    im[joint]*=.085
+    # The alternating polished facets reflect the softboxes at different
+    # angles. Millimetre grooves interrupt the outer bright edge.
+    for outer,inner,offset,slope in ((211,204,.43,.216),(204,199,1.53,.11),
+                                      (199,180,.23,.051),(180,175,2.2,.18),
+                                      (175,171,2.63,.39)):
+        area=(r<=outer)&(r>inner)
+        phi=1.37*a[area]+offset+(r[area]-inner)*slope
+        im[area]=_steel(phi)
+    im[(r>204)&(r<210)&(np.cos(133*a)>.57)]*=.18
+    chapter=(r<=171)&(r>153)
+    im[chapter]=(.013,.039,.079)
+    im[chapter&(r>159)&(np.cos(a*60)>.88)]=(.74,.825,1.027)
+    dial=r<=153
+    face=cv.remap(_dial(),u*1.267+200,v*1.267+200,cv.INTER_LINEAR)
+    # A broad, curved reflection on the crystal plus the edge of the softbox.
+    reflection=Y+.634*X+.0029*X*X+52
+    face+=np.exp(-(reflection/58)**2)[...,None]*_c([.068,.111,.307])
+    face+=np.exp(-((reflection+47)/7)**2)[...,None]*_c([.437,.606,1.054])
     im[dial]=face[dial]
-    _glint(im,499,305,58,(3.,4.,7.))
-    _glint(im,192,62,74,(1.5,3.8,6.))
-    im[326:]*=np.interp(np.arange(326,512),[326,371,511],[1,.117,.039])[:,None,None]
-    _word(im,(138,372,593,457),"VOLTERA",(4.,4.3,4.5))
-    _word(im,(249,472,486,492),"P R E C I S I O N   •   0 7",(.92,1.26,1.8),"PRECISION 07")
+    _glint(im,186,98,56,(2.8,3.92,6.))
+    _glint(im,518,238,44,(4.86,3.61,1.71))
+
+    im*=(.046+.954/(1+np.exp((y-347)/12)))[...,None]
+    # Wordmark and its split V in a single, slightly forward-leaning lockup.
+    logo=np.zeros((97,512,3),"f")
+    white=(4.43,4.42,4.21)
+    for path in ([(1,10),(27,10),(53,64),(41,88)],[(47,88),(84,10),(111,10),(68,88)]):
+        cv.fillPoly(logo,[np.asarray(path,"i")],white)
+    _word(logo,(124,10,505,88),"VOLTERA",white,stroke=2)
+    logo=cv.warpAffine(logo,_c([[1,-.162,16],[0,1,0]]),(533,97))
+    area=im[369:466,97:630]
+    area[:]=np.maximum(area,logo)
+    _word(im,(260,470,541,486),"C H R O N O G R A P H    0 7",(1.33,1.52,1.72))
     return im
 
 
 def _tower():
+    """Frosted white face and a red folded H, the colours of Hako Bank."""
     y,x=np.indices((512,512),dtype="f")
-    panel=4.3-.52*((x-239)**2+(y-248)**2)/118000+.039*np.cos(x/16)
-    im=panel[:,:,None]*_c([1,.989,.93])
-    red=(2.7,.022,.003)
-    dark=(.22,.012,.002)
-    # Folded paper emblem, interrupted with an arrow of negative space.
-    for tint,points in ((red,[(57,77),(156,77),(156,334),(57,334)]),
-                        (red,[(183,77),(439,77),(439,178),(331,286),(180,286),(256,206),(334,206),(334,165),(183,165)]),
-                        ((3.,.091,.003),[(183,184),(245,184),(183,249)]),
-                        ((2.1,.006,.003),[(173,317),(354,317),(441,230),(441,334),(173,334)])):
+    panel=3.61-.49*((x-214)**2+(y-185)**2)/105000
+    # Uneven diffusion around long vertical banks of fluorescent tubes.
+    panel+=.095*np.cos(x*.083)+.041*np.cos(x*.176)
+    im=panel[...,None]*_c([1,.977,.893])
+    # The two uprights and the connecting fold are a single box monogram.
+    # Leave enough optical space for the negative shapes to survive bloom.
+    for tint,points in (
+        ((1.65,.007,.002),[(81,80),(167,54),(167,275),(81,303)]),
+        ((.61,.002,.001),[(81,303),(167,275),(167,211)]),
+        ((1.27,.006,.002),[(345,109),(431,63),(431,300),(345,327)]),
+        ((2.39,.034,.002),[(192,141),(431,63),(344,164),(192,214)]),
+        ((.66,.003,.001),[(192,235),(318,194),(318,259),(192,302)])):
         cv.fillPoly(im,[np.asarray(points,dtype="i")],tint)
-    _word(im,(62,361,450,432),"ハコバンク",dark,"HAKOBANK","gothic",5)
-    _word(im,(144,451,368,471),"H A K O   B A N K",(.018,.013,.012))
+    im*=np.interp(y,[0,160,323,470,511],[1.08,1,.86,.97,.84])[...,None]
+    _word(im,(55,352,457,431),"ハコバンク",(.229,.004,.002),"HAKOBANK","gothic",6)
+    _word(im,(142,452,370,473),"H A K O   B A N K",(.097,.013,.006))
     return im
+
+
+def _cover(im, index):
+    """Static dirt on the protective faces. The shader resolves LED cabinets."""
+    rng=np.random.default_rng(876+index)
+    def texture(h,w):
+        return cv.resize(rng.standard_normal((h,w),dtype="f"),(512,512),
+                         interpolation=cv.INTER_CUBIC)
+    y,x=np.indices((512,512),dtype="f")
+    edge=np.minimum(np.minimum(x,511-x),np.minimum(y,511-y))
+    # Traces of run-off accumulate below the upper trim. A faint interior
+    # veil scatters only neighbouring highlights, preserving the dark print.
+    runs=np.maximum(0,texture(4,157)-.44)*np.exp(-y/104)
+    gain=.994+.023*texture(6,8)+.012*texture(512,512)
+    gain-=.067*runs+.339*np.exp(-edge/6.1)
+    im*=gain[...,None]
+    return im*.972+.028*cv.GaussianBlur(im,(15,15),3.3)
 
 
 def _mountain():
@@ -271,10 +350,10 @@ def _whisky():
 def atlas():
     """Four 512-square RGB panels, three contiguous radiance planes per panel."""
     out=np.empty((4,3,512,512),"f")
-    for dst,draw in zip(out,(_watch,_tower,_mountain,_whisky)):
+    for i,draw in enumerate((_watch,_tower,_mountain,_whisky)):
         image=draw()
         tile=cv.resize(image,(512,512),interpolation=cv.INTER_AREA)
-        dst[:]=tile.transpose(2,0,1)
+        out[i]=_cover(tile,i).transpose(2,0,1)
         del image
     np.clip(out,0,8,out=out)
     return out.reshape(12,512,512)

@@ -358,13 +358,11 @@ def build(m):
 
     # Foreground street stays well east of the first two advertising faces.
     building(37.4,-37.,20.,18.,36.,-.128,0,dark)
-    f,r=building(36.6,-12.3,21.2,24.,22.8,-.142,3,stone)
+    # Set the restaurant behind the mouth of a side street. The original
+    # advertising block remains on the far corner, visible past the opening.
+    f,r=building(49.6,-15.7,21.2,24.,22.8,-.216,3,dark)
     restaurant(r,17.74,5.98)
     gallery(r,17.17,16.19,2)
-    # Set the light boxes proud of the spandrel, including the curvature
-    # of the road. The previous recessed mounting clipped their lettering.
-    display(r,7.82,3.,13.5,23,u=-3.6,out=1.263)
-    display(r,4.36,2.82,13.5,24,u=4.315,out=1.142)
     old_front=r
 
     for i,(k,x,y,z,yaw,w,ratio) in enumerate(SCREENS):
@@ -417,16 +415,16 @@ def build(m):
     # the first roof signs, leaving atmospheric negative space at the crest.
     for j,(x,y,w,d,z) in enumerate((
             (20.,178.,14.,14.,17.),(27.,196.,25.,18.,52.),(19.,221.,15.,14.,33.),
-            (54.,14.,18.,21.,24.),(45.,43.,16.,13.,29.),(43.,62.,18.,16.,33.),
+            (66.,14.,12.,14.,20.),(45.,43.,16.,13.,29.),(43.,62.,18.,16.,33.),
             (62.,68.,13.,21.,23.),(45.,92.,16.,15.,43.),(55.,115.,23.,16.,32.),
             (44.,135.,17.,19.,47.),(51.,163.,24.,21.,30.),
             (45.,189.,14.,22.,68.),(54.,219.,20.,17.,46.),
-            (79.,33.,22.,16.,43.),(87.,56.,23.,28.,31.),(84.,89.,28.,25.,56.),
+            (79.,33.,22.,16.,17.6),(87.,56.,23.,28.,31.),(84.,89.,28.,25.,56.),
             (90.,125.,28.,33.,47.),(72.,171.,15.,18.,58.),
             (90.,197.,22.,24.,61.))):
         f,r=building(x,y,w,d,z,rng.uniform(-.117,.04),j%4,
                      (porcelain,dark,stone,fired)[j%4],j<3)
-        if j in (0,3,4,8,10):
+        if j in (0,4,8,10):
             display(f,9.9,3.69,z+2.576,(22,23,25,20,21)[j%5],roof_at=z)
 
     # The corner department store catches the last light between the two
@@ -674,7 +672,8 @@ def build(m):
         m.tube(f.at(u,1.145,-2.),f.at(u,1.145,23.735),radius,mat,6)
         for j in range(6):
             f.box(u,1.139,2.06+j*3.629,radius*2.39,radius*2.24,.083,rim)
-    projecting(f,-9.04,14.067,1.462,6.946,26,.468,1.934,ice)
+    # Flush blind wall to the stair core; light only at the landing slots.
+    f.box(-9.106,.847,11.168,.207,.589,22.8,dark)
 
     # Close the open ends of the gallery and restore the depth of the
     # original masonry returns. Service panels occupy the opposite end.
@@ -690,10 +689,13 @@ def build(m):
             patch(9.702,1.092,z-.819+j*.225,1.505,.106,steel)
     for x in (9.127,10.685):
         f.box(x,1.112,11.392,.092,.091,23.122,nickel)
-    # Mounting frame, continuous maintenance rail, mixed awnings, canopy
-    # undersides and the deeper returns of the original pair of signs.
-    for u,w in ((-3.6,7.92),(4.315,4.463)):
-        f.box(u,.501,13.517,w,.659,2.837,dark)
+    # Mirrored screen in front of the old services floor. Deep piers divide
+    # the dark strip asymmetrically, exposing a single occupied suite.
+    for j in range(12):
+        unit_glass(f,-7.323+j*1.283,.943,13.864,1.283,3.84,
+                   office if j in (1,2,7) else tinted)
+    for x in (-7.999,-4.183,.941,7.46):
+        f.box(x,1.051,13.881,.213,.466,4.207,steel)
     f.box(-.279,1.154,11.482,15.923,1.672,.128,steel)
     f.box(-.279,1.983,11.531,15.927,.083,.083,nickel)
     for u in (-7.381,-4.47,-1.193,2.954,6.085):
@@ -1295,3 +1297,96 @@ def build(m):
     delivery_case(showroom_face,2.169,1.778,1.343,.851,.591)
     delivery_case(showroom_face,1.235,1.778,1.343,.851,.456)
     palm(showroom_face,4.858,1.642,1.349,2.155)
+
+    # A cross street, viewed across the service road. The lift tower is a
+    # full block beyond the near parapet, behind a much lower shop roof.
+    ceramic=m.mat((.482,.516,.518),.42,.223,(.026,.035,.049),16)
+    spine=m.mat((.426,.511,.559),.33,.349,(.259,.347,.424),16)
+    stairlight=m.mat((.294,.36,.396),.38,.086,(.882,1.105,1.243))
+    garnet=m.mat((.184,.013,.019),.272,.183,(.127,.006,.008))
+    onyx=m.mat((.026,.032,.043),.419,.43,kind=16)
+    shaft=Face(m,49.3,19.2,-.526)
+    flank=offset(shaft,-4.45,-5.82,-pi/2)
+    shaft.box(0,-5.82,9.57,8.9,11.64,30.26,onyx)
+    shaft.box(1.249,-6.214,26.163,6.086,9.413,3.471,dark)
+    shaft.box(1.248,-6.214,27.998,6.474,9.691,.226,zinc)
+    # Corner stair seen through a strip of milky wire glass. Broad black
+    # returns and alternate dark bays interrupt the narrow white blade.
+    for face,w,split in ((shaft,8.9,5),(flank,11.64,7)):
+        bay=w/split
+        for i in range(split):
+            u=w*(-.5+(i+.5)/split)
+            unit_glass(face,u,.105,9.531,bay,30.136,tinted)
+            face.box(u-bay*.5,.131,9.584,.099,.258,30.42,steel)
+        for j in range(8):
+            z=23.83-j*3.35
+            face.box(0,.178,z,w+.089,.286,.382,onyx)
+            if face is shaft and j in (1,4,7):
+                face.panel(1.116,.346,z-1.643,4.562,2.779,office)
+                for a in (-1,0,1):
+                    face.box(1.116+a*1.53,.391,z-.479,.789,.085,.091,white)
+                    face.box(1.89+a*1.53,.414,z-1.74,.079,.121,2.955,nickel)
+            if face is flank and j in (2,6):
+                face.panel(-1.26,.348,z-1.652,7.44,2.627,office)
+                face.box(-1.217,.419,z-.417,6.943,.197,.096,cream)
+        face.box(0,.196,24.399,w+.152,.398,.187,rim)
+    for u,start,height,mat in ((-4.231,3.59,22.555,ceramic),(-3.561,1.274,24.833,spine),
+                               (-2.185,6.717,19.391,ceramic),(-1.693,4.927,20.71,steel),
+                               (3.874,.976,23.223,ceramic)):
+        shaft.box(u,.523,start+height*.5,.308,1.356,height,mat)
+        shaft.box(u-.147,1.182,start+height*.5,.051,.092,height,nickel)
+    shaft.box(-3.112,-.432,25.303,2.59,2.52,1.586,onyx)
+    shaft.box(-3.01,.238,26.174,3.149,1.974,.19,rim)
+    for i in range(7):
+        z=23.88-i*3.35
+        shaft.box(-2.887,.503,z,.942,.936,2.994,
+                  stairlight if i in (0,3,4) else glass if i==1 else spine)
+        for j in range(3):
+            shaft.box(-2.888,.99,z-1.236+j*1.004,1.009,.109,.058,zinc)
+        shaft.box(-2.879,.673,z-1.617,1.213,1.002,.198,steel)
+    # The lift overrun, a narrow aerial and a couple of low service lights.
+    shaft.box(3.404,-4.022,29.566,.105,.111,3.197,mill)
+    shaft.box(3.404,-4.022,31.191,.146,.154,.17,ruby)
+    shaft.box(2.369,.467,8.181,1.843,.831,11.531,garnet)
+    for u in (1.577,3.173):
+        shaft.box(u,.892,8.147,.056,.067,11.576,steel)
+    for z in (6.531,8.212,13.416):
+        shaft.box(2.338,.94,z,1.551,.123,.077,scarlet)
+
+    # The unlit return on the opposite bank of the lane is deliberately
+    # lower than the billboards. Its roof has a service duct and a handrail.
+    podium=Face(m,35.59,5.04,-.314)
+    side=offset(podium,-4.505,-3.926,-pi/2)
+    podium.box(0,-3.926,.985,9.01,7.852,13.164,onyx)
+    for face,w in ((podium,9.01),(side,7.852)):
+        face.panel(0,.147,2.987,w,8.609,tinted)
+        face.box(0,.174,7.486,w+.189,.472,.397,mill)
+        face.box(0,.379,7.686,w+.167,.088,.087,steel)
+        for i in range(6):
+            u=w*(i/5-.5)
+            face.box(u,.253,3.163,.105,.317,8.387,dark)
+            angle(face,(u,.188,7.626),(u,.188,8.644),.052,zinc)
+        for z in (8.145,8.665):
+            angle(face,(-w*.5,.193,z),(w*.5,.193,z),.052,zinc)
+        face.box(0,.293,4.753,w,.62,.736,garnet)
+        face.box(0,.612,4.391,w,.127,.063,steel)
+    podium.box(-1.238,-2.732,8.271,3.71,2.121,1.427,dark)
+    podium.box(-1.238,-2.732,9.016,3.857,2.279,.148,zinc)
+    for j in range(5):
+        angle(podium,(-2.858,-1.614,7.827+j*.224),(.419,-1.614,7.827+j*.224),.126,steel)
+    podium.box(2.009,-2.743,7.989,2.879,.889,.721,zinc)
+    podium.box(3.136,-2.742,8.452,.651,.882,1.693,mill)
+    podium.panel(.376,.401,2.383,5.019,3.104,showroom)
+    shade(podium,.467,4.064,7.71,1.513,onyx,5)
+    for x in (-2.09,-.42,1.25,2.92):
+        podium.box(x,.572,2.37,.132,.312,3.23,bronze)
+
+    # Two isolated streetlights viewed down the gap. Their poles start at
+    # the lower street, well off the viaduct, not on the motorway shoulder.
+    for x,y,h in ((26.317,-.47,5.917),(39.41,14.027,5.122)):
+        m.tube((x,y,-5.63),(x,y,h),.083,steel,7)
+        m.tube((x,y,h-.217),(x+1.21,y-.303,h+.341),.061,zinc,6)
+        m.box((x+1.35,y-.329,h+.34),(.723,.332,.138),mill,-.246)
+        m.box((x+1.35,y-.329,h+.259),(.588,.289,.048),white,-.246)
+        m.box((x,y,2.531),(.319,.296,.622),black)
+        m.box((x,y-.158,2.63),(.163,.039,.115),scarlet)
