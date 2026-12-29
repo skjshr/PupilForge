@@ -25,9 +25,9 @@ def build(m):
     plug = m.mat((.123,.124,.116),.69,kind=6)
     white = m.mat((.661,.647,.546),.48,emit=(.16,.158,.133))
     green = m.mat((.019,.126,.082),.57,emit=(.007,.047,.031))
-    amber = m.mat((.62,.185,.021),.258,emit=(.812,.401,.049))
-    clear = m.mat((.588,.588,.511),.248,emit=(.639,.647,.546))
-    warm = m.mat((.69,.561,.32),.271,emit=(2.73,1.84,.977))
+    amber = m.mat((.62,.185,.021),.258,emit=(.102,.052,.009),kind=39)
+    clear = m.mat((.588,.588,.511),.248,emit=(.087,.084,.067),kind=39)
+    warm = m.mat((.69,.561,.32),.271,emit=(4.32,2.71,.932))
 
     # Join section vertices rather than overlapping boxes along the curve.
     # A close surface such as a gutter or rail bead stays on the same chord.

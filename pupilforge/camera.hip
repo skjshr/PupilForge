@@ -245,6 +245,9 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
     }
     return result;
 }
+// The city kernels reuse the math helpers above. Compile the windshield
+// entry only for the separate optics module.
+#if !defined(PF_CLAY_ONLY) && !defined(PF_LIT_ONLY)
 extern "C" __global__ void camera(float *out,const float *a,const float *p,
                                 const float *spans,const float *beads,const float *irradiance){
     int x=blockIdx.x*blockDim.x+threadIdx.x,y=blockIdx.y*blockDim.y+threadIdx.y;
@@ -255,3 +258,4 @@ extern "C" __global__ void camera(float *out,const float *a,const float *p,
     int dst=y*(int)p[0]+x;
     out[dst*3]=result.x;out[dst*3+1]=result.y;out[dst*3+2]=result.z;
 }
+#endif

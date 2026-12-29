@@ -154,8 +154,14 @@ def build(m):
                             glass_type=operations
                         if j in (9,10) and k>=18:
                             glass_type=stacks if k==18 else operations
-                        if j==3 and k%2:
-                            glass_type=mirror
+                        if j==3:
+                            # A night desk spans two suites above the lobby.
+                            # Keep the glazing dark around the corner.
+                            glass_type=(night,mirror,studio,studio,night,mirror)[k-16]
+                        if j==7:
+                            glass_type=(night,night,drafting,drafting,mirror,mirror)[k-16]
+                        if j in (8,9) and k>=20:
+                            glass_type=operations if j==8 else reading
                 else:
                     if j==3 and half:
                         glass_type=smoke if k%4 in (0,1) else drafting
@@ -188,13 +194,13 @@ def build(m):
                 # A dark extrusion, satin leading cap and the shadow line
                 # left between them. A few wide fins mark structural columns.
                 major=(i==0 and not half)
-                size=(.081 if main else .188) if major else (.05 if main else .14)
+                size=(.104 if main else .188) if major else (.064 if main else .14)
                 # At the inside tangent, deep blades on every pane would
                 # obscure all of the glass. Use deep primary fins and thin
                 # secondary snap caps between them, as on a curtain wall.
                 if f.yaw==pi/2:
                     if main:
-                        extent=.088 if major else .048
+                        extent=.147 if major else (.079 if i%2 else .055)
                     else:
                         extent=.241 if major else (.103 if i%3==0 else .052)
                 elif half:
@@ -405,14 +411,22 @@ def build(m):
         side=Face(m,-42,s+depth/2,pi/2)
         h=n*FLOOR
         f.box(0,-depth/2,(h-6)/2,width,depth,h+6,cladding)
-        f.box(1,-depth*.48,h+2.51,width*.63,depth*.55,5.02,zinc)
+        # Each mast stands on the lift overrun instead of the roof centre.
+        shift,drop,rise,breadth,run=((.19,.34,2.8,.33,.48),
+                                    (-.18,.56,5.9,.41,.36),
+                                    (.074,.64,4.31,.76,.54))[i%3]
+        f.box(width*shift,-depth*drop,h+rise/2,width*breadth,depth*run,rise,zinc)
         for face,span in ((f,width),(side,depth)):
             face.panel(0,.048,h/2,span,h,night if i%3 else trades)
             for j in range(3,n,6):
-                face.box(0,.08,j*FLOOR,span+.12,.24,.82,recess)
+                if i%3==1 and j+3<=n:
+                    face.box(-span*.38,.128,j*FLOOR,.19*span,.442,6*FLOOR,slate)
+                else:
+                    face.box(0,.174,j*FLOOR,span+.12,.42,1.68 if i%3 else .52,recess)
         if n>12:
-            f.box(0,-depth*.5,h+7.54,.13,.13,5.63,satin)
-            f.box(0,-depth*.5,h+10.54,.32,.34,.47,beacon)
+            pole=(3.36,6.21,4.29)[i%3]
+            f.box(width*shift,-depth*drop,h+rise+pole/2,.13,.13,pole,satin)
+            f.box(width*shift,-depth*drop,h+rise+pole,.32,.34,.47,beacon)
 
     # Entrance canopy of the near tower. Three separate sections follow
     # the bent street. The knife-edge lip hides the lamps from above.
@@ -656,7 +670,7 @@ def build(m):
     # street. The reveal behind the second fin is a charcoal gasket. Project
     # it less on the long tangent so the wall still reflects across the bend.
     for i,(f,u,depth,size,pitch,top) in enumerate(blades):
-        ridge=(u+size*.06,depth+.038)
+        ridge=(u+size*.06,depth+(.051 if f.yaw==pi/2 else .038))
         fold(f,(u-size*.32,depth+.02),ridge,-4,top,nickel)
         fold(f,ridge,(u+size*.32,depth+.02),-4,top,pewter)
         front=f.yaw<pi/2
@@ -687,7 +701,17 @@ def build(m):
     terrace=Face(m,-11.54,20.36,pi/2)
     deck=5*FLOOR+.291
     terrace.box(0,-1.63,deck+2.96,8.93,5.87,.246,zinc)
-    terrace.box(0,-1.63,deck+2.814,8.81,5.69,.057,linen)
+    # Stagger the luminous slots in the soffit. The zinc deck remains
+    # visible inside each joint as the roof passes above the driver.
+    for v0,v1,mat in ((-4.47,-3.27,curtain),(-3.074,-1.79,plaster),
+                      (-1.74,-.46,plaster),(-.249,1.212,curtain),
+                      (-3.245,-3.107,tungsten),(-.418,-.284,tungsten)):
+        lo,hi=(-4.406,4.406)
+        if mat==tungsten:
+            lo,hi=(-3.81,2.186) if v0<-1 else (-2.425,3.631)
+        z=deck+(2.824 if mat==tungsten else 2.776)
+        m.quad(terrace.at(lo,v0,z),terrace.at(hi,v0,z),
+               terrace.at(hi,v1,z),terrace.at(lo,v1,z),mat)
     terrace.box(0,-4.37,deck+1.46,8.2,.23,2.92,slate)
     terrace.panel(0,-4.24,deck+1.31,7.73,2.39,reading)
     for i in (-4.04,-.45,4.04):

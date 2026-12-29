@@ -1742,3 +1742,59 @@ def build(m):
         f.panel(u,.442,15.249,w,2.564,office)
         for i in range(5):
             f.box(u+w*(i/4-.5),.513,15.284,.161,.318,2.801,dark)
+
+    # In the gap above the hanging pharmacy sign, the communications
+    # building steps from a dark service core into a staffed control room.
+    # Carry the ceiling and its bank of lights around the outside corner.
+    monitor=m.mat((.17,.21,.22),.43,.17,emit=(.091,.176,.219))
+    for face,u,w in ((mast,-.26,12.94),(west,4.74,12.41)):
+        face.box(u,.331,65.938,w,.463,3.463,dark)
+        face.panel(u,.584,65.861,w-.23,2.718,office)
+        face.box(u,.686,64.769,w,.301,.548,mill)
+        face.box(u,.598,67.456,w+.17,.616,.211,zinc)
+        face.panel(u,.925,67.422,w-.23,.072,rim)
+        for j in range(7):
+            x=u+w*(j/7-.5)
+            face.box(x,.672,65.972,.125,.18,3.071,steel)
+            if j in ((0,1,4) if face is mast else (2,5,6)):
+                face.box(x+w/14,.694,67.116,w/7-.18,.136,.103,stairlight)
+            if j in ((2,5) if face is mast else (3,4)):
+                drop=1.91 if j==3 else 1.24
+                face.panel(x+w/14,.602,67.21-drop/2,w/7-.14,drop,mill)
+                face.box(x+w/14,.638,67.21-drop,w/7-.12,.101,.091,zinc)
+        if face is west:
+            # Blue light from two of the consoles. An unlit monitor and
+            # low equipment cabinets separate the pools of light.
+            for j in range(3):
+                face.panel(u+3.216+j*.95,.645,65.42,.767,.446,
+                           monitor if j!=1 else black)
+    # A wall-mounted ladder and landing on the west side of the roof
+    # plant stay above the parapet and clear the twin antenna supports.
+    service_wall=offset(mast,-6.101,-3.09,-pi/2)
+    for x in (-2.31,-1.645):
+        service_wall.box(x,.39,72.472,.092,.094,9.03,zinc)
+        for z in (69.21,72.58,75.38):
+            service_wall.box(x,.18,z,.093,.411,.13,steel)
+    for j in range(21):
+        service_wall.box(-1.978,.39,68.36+.354*j,.681,.101,.077,rim)
+    service_wall.box(-1.978,.44,75.617,1.819,1.036,.159,steel)
+    for x in (-2.827,-1.129):
+        service_wall.box(x,.915,76.133,.094,.095,1.137,zinc)
+    service_wall.box(-1.978,.915,76.737,1.814,.127,.102,zinc)
+    for x in (-2.844,-1.138):
+        service_wall.box(x,.901,76.136,.077,.243,.991,mill)
+    # Glimpses of the restaurant at the top of the adjacent building.
+    # Warm pendants hang behind the parapet, beneath a shaded canopy.
+    hall.box(-6.963,-.281,54.651,8.869,.238,.145,bronze)
+    hall.box(-6.963,-.136,54.513,8.869,.538,.089,cream)
+    for j in (0,1,3,4,5):
+        x=-10.478+1.345*j
+        h=.63 if j<3 else .88
+        hall.box(x,-.073,54.478-h/2,.043,.041,h,steel)
+        hall.box(x,-.073,54.478-h,.361,.284,.238,cream)
+        hall.box(x,-.073,54.337-h,.247,.175,.066,lamp)
+    hall.box(-6.932,-.168,53.066,8.79,.46,.534,bronze)
+    hall.box(-6.932,.023,53.357,8.79,.118,.092,brass)
+    for x in (-10.987,-9.838,-6.29,-5.472):
+        hall.box(x,-.218,53.614,.274,.198,.432,black)
+        hall.box(x,-.218,53.909,.179,.147,.196,mill)

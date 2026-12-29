@@ -1,5 +1,6 @@
 """Bounded render state shared by the CLI and the MCP worker."""
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 import hashlib
 import math
@@ -329,20 +330,46 @@ class Engine:
             raise ValueError('Nonfinite radiance')
         return optics.resolve(b,v)
 
-    def _proof(self,n,v,crop):
-        # Two linear RGB layers and one developed image per pose. Strip off
-        # the rain kernel's auxiliary layers so they cannot pin the entire pool.
+    def _prepare_proofs(self,keep,v):
+        # Stage the next sheet separately. A failed trace or sensor pass
+        # should leave the previous three poses available for another try.
         pose=(self.revision,v['road'],v['lens'])
         if not self.clear_city:
             pose+=(v['film'],v['sparkle'],v['reflection'])
+        old=self._full_proof or {}
+        proofs={n:old[n] for n in keep if n in old and old[n][0]==pose}
+        missing=[n for n in keep if n not in proofs]
+        if self.backend=='hip' and self.world is not None and self.clear_city and len(missing)>1:
+            def finish(n,raw):
+                rgb,lights=sensor.atmos(*raw,wet=False)
+                return self._develop_proof(n,v,pose,rgb,lights)
+
+            # Trace on the HIP thread while one host frame develops. Join
+            # before submitting again to bound the queue and surface errors.
+            with ThreadPoolExecutor(max_workers=1,thread_name_prefix='sensor') as pool:
+                pending=None
+                for n in missing:
+                    raw=self.world.render(n,1920,road=v['road'],lens=v['lens'])
+                    if pending is not None:
+                        proofs[last]=pending.result()
+                    pending=pool.submit(finish,n,raw)
+                    last=n
+                    del raw
+                proofs[last]=pending.result()
+        return pose,proofs
+
+    @staticmethod
+    def _develop_proof(n,v,pose,rgb,lights):
+        return pose,rgb,lights,(v['ev'],v['density']),sensor.develop(rgb,lights,n,v)
+
+    def _proof(self,n,v,crop,pose,proofs):
         grade=(v['ev'],v['density'])
-        proof=self._full_proof.get(n)
-        if proof is None or proof[0]!=pose:
-            self._full_proof.pop(n,None)
-            del proof
+        proof=proofs.get(n)
+        if proof is None:
             if self.clear_city:
                 rgb,_,lights,_=self.inputs_for(n,1920,v['road'],v['lens'])
             else:
+                # Avoid pinning the rain kernel's auxiliary layers.
                 rgb,pool=self.hip_linear(n,1920,v)
                 lights=(None,pool[1].copy(),None)
                 del pool
@@ -356,8 +383,8 @@ class Engine:
             if crop:
                 # Keep the full image available for the previous grade.
                 return sensor.develop_crop(rgb,lights,n,v,crop)
-        image=sensor.develop(rgb,lights,n,v)
-        self._full_proof[n]=(pose,rgb,lights,grade,image)
+        proofs[n]=self._develop_proof(n,v,pose,rgb,lights)
+        image=proofs[n][-1]
         if crop:
             x,y,w,h=crop
             return image[y:y+h,x:x+w].copy()
@@ -389,19 +416,16 @@ class Engine:
             raise ValueError('Hold a preview with matching frames and crop first')
         height=1920 if quality=='full' else 640
         panels=[]
-        keep=set()
+        keep=[]
         if quality=='full' and self.scene.startswith('city-') and not clay:
-            # Keep at most three poses from this sheet. A single frame still
-            # costs 53.4 MiB and switching to a new sheet drops unused poses.
-            keep=set(list(dict.fromkeys(frames))[:3])
-            old=self._full_proof or {}
-            self._full_proof={n:old[n] for n in keep if n in old}
-            del old
+            # Keep at most three poses from this sheet, 53.4 MiB each.
+            keep=list(dict.fromkeys(frames))[:3]
+            pose,proofs=self._prepare_proofs(keep,opt)
         for n in frames:
             if clay:
                 im=self.world.clay_image(n,height,lens=opt['lens'])
             elif n in keep:
-                panels.append(self._proof(n,opt,crop))
+                panels.append(self._proof(n,opt,crop,pose,proofs))
                 continue
             else:
                 im=self.render(n,opt,height)
@@ -417,8 +441,10 @@ class Engine:
                 info['baseline_revision']=self.anchor[4]
                 info['baseline_scene']=self.anchor[5]
             rows.insert(0,self.anchor[1])
+        proof=contact(rows)
+        if keep:
+            self._full_proof=proofs
         if hold:
             self.anchor=(layout,panels,opt.copy(),clay,self.revision,self.scene)
-        proof=contact(rows)
         info['ms']=round((perf_counter()-start)*1000,2)
         return info,proof

@@ -175,9 +175,9 @@ struct Stage {
             float low=noise(a*1.41f,b*1.76f)+.48f*noise(a*3.44f,b*4.6f)+.24f*noise(a*8,b*9);
             float high=noise(a*.74f-3.f,b*.62f+4.f);
             float scatter=sat(.47f+.34f*low+.24f*high);
-            V ceiling=blend(V{.019f,.021f,.023f},V{.049f,.047f,.037f},scatter);
+            V ceiling=blend(V{.013f,.016f,.018f},V{.054f,.052f,.041f},scatter);
             return ceiling+V{.080f,.069f,.058f}*(band+.54f*lamp)*
-                   fmaxf(.12f,.76f+.49f*bank+.57f*scatter+.24f*low);
+                   fmaxf(.18f,.59f+.48f*bank+.71f*scatter+.37f*low);
         }
         return V{.022f,.027f,.036f}+V{.079f,.059f,.039f}*(band+.49f*lamp)*(.96f+.49f*bank);
     }
@@ -616,7 +616,8 @@ struct Stage {
                 V delta=lampDelta(l,p);
                 float d2=dot(delta,delta);
                 bool board=cam[25]<0&&l[7]==3;
-                if(d2>(board?3481.f:1000.f))continue;
+                bool reflector=s.k==39&&l[7]==2;
+                if(d2>(board?3481.f:reflector?4225.f:1000.f))continue;
                 V dir=delta*rsqrtf(.00001f+d2);
                 float angle=sat(dot(dir,s.n));
                 if(angle<=0)continue;
@@ -641,7 +642,7 @@ struct Stage {
                     }
                 }
                 if(beam<=0.f)continue;
-                if((l[7]==2||l[7]>3)&&d2<181.f&&beam>.04f){
+                if((l[7]==2||l[7]>3)&&(d2<181.f||reflector)&&beam>.04f){
                     Hit caster=intersect(p+s.n*.0012f,dir,sqrtf(d2)-.15f,true);
                     if(caster.tri>=0)beam*=.03f;
                 }
@@ -653,6 +654,14 @@ struct Stage {
                 // projector footprint limits irradiance at bumper distance.
                 float footprint=l[7]==2?5.5f:0.f;
                 V power=load(l+3)*(beam/(d2+l[6]*l[6]+footprint));
+                if(reflector){
+                    // A microprism sends a narrow cone back toward the
+                    // projector. Eye and lamps are separated so a nearby
+                    // delineator rolls off rapidly when passing the car.
+                    float offset2=dot(dir+ray,dir+ray);
+                    float gain=240.f*angle*sat((4225.f-d2)/1850.f)/sq(1.f+offset2*294.f);
+                    spec=spec+s.c*power*gain;
+                }
                 if(l[7]==2&&s.k==6){
                     power=power*(cam[25]<0?V{.73f,.72f,.62f}:V{2.55f,4.71f,5.21f});
                 }
@@ -748,9 +757,24 @@ struct Stage {
         }
         V pos=p+dir*b.t;
         Surface other=surface(b,pos,dir);
-        // A tail lamp has a dedicated extended specular term on the road.
-        // Retain a small sharp component on the film without counting it twice.
-        float direct=(p.z<.0015f&&(other.k==7||other.k==8))?.105f:1.f;
+        // Continue reflected rays through the sedan's lamp cover and
+        // rear window. The geometry behind the lens resolves the individual
+        // emitters, including the amber turn signal and high stop light.
+        bool deck=p.z<.0015f;
+        if(cam[25]<0&&b.inst==3&&other.k==4&&pos.z<1.55f){
+            V start=pos-other.n*.0025f;
+            Hit inner=intersect(start,dir,1.15f);
+            if(inner.tri>=0&&inner.inst==b.inst){
+                Surface lamp=surface(inner,start+dir*inner.t,dir);
+                if(lamp.k==7||lamp.k==8||lamp.k==19){
+                    other.e=lamp.e*V{.42f,.52f,.49f}*(.47f+.53f*sat(-dot(other.n,dir)));
+                    other.k=lamp.k;
+                }
+            }
+        }
+        // The finite emitter below integrates the unresolved part of the lobe.
+        float direct=(deck&&(other.k==7||other.k==8||(cam[25]<0&&other.k==19)))?
+                     (cam[25]<0?.56f:.105f):1.f;
         V distant=other.e*direct+other.c*V{.12f,.13f,.145f};
         if(cam[25]<0&&p.z<.0015f&&other.k>=34&&other.k<=37){
             // Resolve emissive LED modules only within the water film's
@@ -809,7 +833,11 @@ struct Stage {
             poolDepth=sat(.51f+1.65f*broad+.38f*lip+.16f*tar+.09f*gravel);
             float runoff=noise(x*1.74f+.23f*weave,y*.15f);
             float refill=sat(.49f+.30f*coarse+.71f*runoff+.12f*noise(x*7.3f,y*.18f));
-            tracks*=(.87f-.55f*refill)*(1.f-.91f*poolDepth);
+            // Old wheel paths from different axles overlap and refill.
+            // Keep their edges ragged. Only the car in front cuts a fresh
+            // continuous channel, using the timed axle history below.
+            float intact=sat(.64f+.35f*noise(7.f*x,y*1.89f)+.24f*tar+.21f*rut);
+            tracks*=(.83f-.46f*refill)*(.39f+.61f*intact)*(1.f-.91f*poolDepth);
         }
         float resurfaced=sat(20.f*(.58f-fabsf(x-1.04f-.011f*coarse)))*sat(4*(.38f+noise(1,.088f*y)));
         float apron=noise(2.93f*x,.31f*y);
@@ -875,11 +903,12 @@ struct Stage {
         }
         white*=sat(.844f+.22f*gravel+.28f*tar+.24f*coarse-.32f*tracks);
         if(cam[25]<0){
-            // Recessed transverse studs in the raised lane edge.
-            float line=fabsf(lane-1.613f);
-            float gap=fabsf(wrap((y-1.58f)/5.f)-.5f);
-            float carbide=sat((.054f-line)*135.f)*sat((.018f-gap)*215.f);
-            if(fabsf(x)<4.8f)white=fmaxf(white,.88f*carbide);
+            // One narrow reflector centred in the unpainted gap. Paired
+            // patches either side of the stripe read as a continuous fork.
+            float gap=fabsf(wrap((y+.175f)/10.f)-.5f);
+            float stud=sat((lane-1.673f)*140.f)*sat((.007f-gap)*530.f);
+            float wear=sat(.78f+.27f*channel-.27f*gravel+.37f*noise(8.f*x,2.1f*y));
+            if(fabsf(x)<4.8f)white=fmaxf(white*wear,stud);
         }
         float seam=sat(1-fabsf(x-1.51f-.04f*coarse)*72);
         float crack=sat(1-fabsf(x+1.23f+.11f*noise(y*4,x*.3f)+.17f*coarse)*103);
@@ -899,6 +928,16 @@ struct Stage {
             rough*=.64f-.48f*sheet;
             rough+=.027f*ridge+.023f*wake+nearFilm*(.0012f+.009f*gravelTop);
             rough+=.0035f*gravelTop*sat(1.16f-wet);
+        }
+        // The exposed stones form a connected, jagged shoreline. A single
+        // smoothness value smears bright lamps across both sides of this edge.
+        float water=0,coat=0;
+        if(cam[25]<0){
+            float bed=.51f*tar+.26f*gravel+.28f*rut+.23f*apron;
+            float depth=.42f*sheet+.28f*poolDepth+.62f*wet-.52f*wake-.16f*tracks;
+            water=sat(3.6f*(depth-.54f-.42f*bed));
+            coat=water*sat(.43f+.76f*sheet-.21f*trough-.71f*ridge);
+            rough=rough*(1.f-.56f*coat)+.012f*(1.f-water)*cam[24];
         }
         float a=noise(x*21,y*6)+gravel*.48f,b=noise(x*30,y*14)+.47f*gravel;
         float ripple=noise(x*5.5f,y*8.4f)*.0021f;
@@ -926,11 +965,20 @@ struct Stage {
                      n.y*(1-.43f*pool)*(.59f+.41f*taper)+(.0016f+.0031f*sat(-ray.z*3.f))*pool*wave*
                      (.52f+.78f*drop)+micro*(.0051f*ry+.0039f*wavelet),1}+ring);
         }
+        if(cam[25]<0){
+            // Low waves run across the wheel tracks. The film breaks up the
+            // sides of a reflected light without smearing its full width.
+            float drift=x+.008f*tar+.025f*apron;
+            float crest=noise(8.2f*drift,43.f*y+1.7f*coarse-4.6f*(cam[2]+time));
+            float chop=(.27f+.75f*sat(.51f+.70f*trough+.4f*coarse));
+            float scale=1.f-.49f*coat;
+            n=unit(V{n.x*scale+.0027f*channel,n.y*scale+.023f*crest*chop,1.f});
+        }
         V reflected=refl(ray,n);
         reflected.z=fabsf(reflected.z);
         V mirror=secondary(p+V{0,0,.001f},reflected,.00071f,rx,ry);
         // Bound rare isolated lamp hits. Direct highlights below integrate their footprint.
-        mirror=V{fminf(3.3f,mirror.x),fminf(3.2f,mirror.y),fminf(3.1f,mirror.z)};
+        mirror=V{fminf(3.3f+4.f*coat,mirror.x),fminf(3.2f+4.f*coat,mirror.y),fminf(3.1f+4.f*coat,mirror.z)};
         float fall=sat(-ray.z),fres=fresnel(sat(-dot(ray,n)),1.333f);
         float occlusion=1,backwash=0;
         for(int j=3;j+2<(int)cam[18];j++){
@@ -1018,6 +1066,22 @@ struct Stage {
             float extent=radius*rsqrtf(dot(L-ray,L-ray)+.001f);
             float across=.012f+extent*width+rough*.61f;
             float along=.028f+radius*.34f+rough*1.3f;
+            if(cam[25]<0&&l[7]==0){
+                // Rotate to the view azimuth, then integrate across the
+                // projected LED strip. A point lobe with the same energy
+                // makes a false vertical hot spot midway along the strip.
+                V h=halfVector-n;
+                float u=h.x*ray.y-h.y*ray.x;
+                float v=h.x*ray.x+h.y*ray.y;
+                float blur=.007f+.56f*rough+.026f*radius;
+                float height=.0135f+.126f*radius+1.32f*rough;
+                float range=extent*.97f;
+                float a=u-range, b=u+range;
+                float cover=.5f*(b*rsqrtf(b*b+blur*blur)-a*rsqrtf(a*a+blur*blur));
+                float lobe=cover/sq(1.f+sq(v/height));
+                glitter=glitter+flux*(fres*lobe*(.012f-.0071f*coat)/(.00008f+range*height));
+                continue;
+            }
             float dx=(halfVector.x-n.x)/across;
             float dy=(halfVector.y-n.y)/along;
             float lobe=1/sq(1+dx*dx+dy*dy);
@@ -1064,10 +1128,10 @@ struct Stage {
             // smoothing contrast where the lamps disappear in the ripples.
             float soft=sat(.56f+.27f*sheet+.23f*trough-.25f*tracks);
             glitter=glitter*(1.f+.82f*skim*soft);
-            float wash=(.043f+.4f*skim)*soft*sat(.23f+wet);
+            float wash=(.043f+.36f*skim)*soft*sat(.23f+wet);
             V broad=lambert*V{.42f,.45f,.40f};
             broad=V{broad.x/(1+broad.x),broad.y/(1+broad.y),broad.z/(1+broad.z)};
-            mirror=blend(mirror,broad,wash);
+            mirror=blend(mirror,broad,wash*(1.f-.9f*coat));
             // Shallow, disconnected films between the aggregate ridges
             // collect light from a wider cone than the resolved image.
             // Blend that return into the fraction of the footprint left
@@ -1077,6 +1141,9 @@ struct Stage {
             diffuse=diffuse*(1.f+.51f*scatter);
             mirror=mirror+broad*(scatter*(.38f+.50f*grazing));
             fill+=scatter*sat(1.f-fill)*.62f;
+            fill*=.67f+.50f*water;
+            glitter=glitter*(.68f+.43f*water);
+            diffuse=diffuse*(1.f-.28f*water);
             mirror=mirror*V{1.013f,1.055f,.935f}*(1.f-.10f*farFilm*film)*(.76f+.38f*sat((distance-5.f)*.12f));
         }
         V value=diffuse*lambert*(1-.65f*fres)+mirror*(fill*fres)+glitter*((.18f+.79f*wet)*(1-.51f*white)*texture*drainage);

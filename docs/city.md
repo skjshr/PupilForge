@@ -2,11 +2,11 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
-## Commercial district · City16
+## Commercial district · City17
 
 On a left bend of radius 248 m the driver checks the right mirror. A sedan approaches on the right, indicates left and cuts in. The traffic ahead brakes. The sedan starts braking at 4.80 s and the driver responds at 6.05 s. At frame 192 the modeled hood is about half a metre from the sedan. When the belt takes the load, the view dips and rebounds. The driver checks the adjacent taxi and turns back toward the stop lamps. The shot ends before contact.
 
-Use the checkout commands below on the supported HIP device. These are the settings for the [0.15 release](https://github.com/skjshr/PupilForge/releases/tag/v0.15.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
+Use the checkout commands below on the supported HIP device. These are the settings for the [0.16 release](https://github.com/skjshr/PupilForge/releases/tag/v0.16.0) in a POSIX shell. For CPU previews and exports of `boulevard`, [build the library](native.md) and replace `--backend hip` with `--backend native`. Only HIP renders droplets. Use Pillow and a Japanese system font for the Japanese sign designs. The English layouts need only OpenCV and NumPy.
 
 ```sh
 settings='{"lens":1.098,"density":1.205,"ev":0.395,"road":0.88}'
@@ -46,13 +46,19 @@ The first row shows the mesh and road in neutral lighting. The second shows the 
 
 ### Motion through the windscreen
 
-In City16, each row records 7.5 ms of light. The bottom row starts about 3.9 ms after the top. The renderer samples the turning head and moving eye within that interval, including the turn of the car along the bend. Check the near A-pillar against the car park at frames 14 and 39. A hand on the wheel briefly enters the lower edge. The glass scatters light from distant objects along the paths of the two blades even when droplets are disabled. These are residual wipe marks.
+In City17, each row records 7.5 ms of light. The bottom row starts about 3.9 ms after the top. The renderer samples the turning head and moving eye within that interval, including the turn of the car along the bend. Check the near A-pillar against the car park at frames 14 and 39. A hand on the wheel briefly enters the lower edge. The glass scatters light from distant objects along the paths of the two blades even when droplets are disabled. These are residual wipe marks.
 
 At frame 98 the rear wheel, rim and tread rotate about the axle. The tyre stays on the ground as the body pitches. Look for spray in the headlights behind the wheel. The thickness of the spray depends on wheel speed and the road surface. At frame 185 the undertray is visible in the gap below the bumper. Near the end the bumper and our own hood hide most of the tyres. A softer reflection of the instrument hood crosses the vehicle shadow through the windscreen.
 
+### Lamp covers and reflected light
+
+Inspect frames 98, 164 and 176 with clear glass. A reflected ray can now continue through the sedan's clear lamp shell or rear glazing to the emitters behind it. The hood picks up the same light guides. On the road an extra term approximates unresolved emitters by integrating across a thin strip in the local viewing direction. The weights of this term and the traced reflection are tuned for the shot.
+
+The layer of water is interrupted where stone protrudes. Deeper patches retain a sharper image of the lamps. Shallow cross waves, the angle of the pavement and the distribution of exposed stone control how that image breaks up. Look for the red image under the number plate as the driver closes the gap. The prism markers on the barrier respond to the angle between the driver and the two dipped beams.
+
 ### Where the water moves
 
-[City15](https://github.com/skjshr/PupilForge/releases/tag/v0.14.0) and City16 share the same traffic clock. Check the left wall and the restaurant under the lanterns near frame 63. Under braking, the rear suspension extends but spray still starts at the road, just behind the tyre. At frames 168 and 185 look at the two contact patches and the light in the spray. The near edge of the wake falls outside the dipped beams as the following car closes in.
+[City16](https://github.com/skjshr/PupilForge/releases/tag/v0.15.0) and City17 share the same traffic clock. Check the left wall and the restaurant under the lanterns near frame 63. Under braking, the rear suspension extends but spray still starts at the road, just behind the tyre. At frames 168 and 185 look at the two contact patches and the light in the spray. The near edge of the wake falls outside the dipped beams as the following car closes in.
 
 Surface slopes, crossfall and wheel paths vary along the road. Shallow depressions interrupt the dark tracks and return sharper reflections. From frames 96 to 129, follow the two strips behind the rear wheels as they cross the lane marker. Every two metres, `boulevard.rear_track` records the path and elapsed time of the rear axle along the curved road. Each ray hitting the road interpolates between these stations. Tyres push water aside, form rougher edges and leave a track that fades over the next 24 m. A separate volume integrates spray up to the first visible surface and picks up light from the brake lamps. Both effects follow the merging car. Two scales of expanding ripples disturb the reflection on standing water even with clear glass. They use the time of each shutter sample and a deterministic drop pattern. Other traffic uses a simpler wake. This is a local approximation of water displacement without a fluid cache.
 

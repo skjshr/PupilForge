@@ -83,7 +83,8 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     mirror = m.mat((.48, .50, .52), .049, .95)
     machined = m.mat((.255, .254, .24), .216, .69)
     ruby = m.mat((.082, .0012, .0015), .14, .16, (.21, .0013, .0006))
-    prism = m.mat((.55, .013, .01), .16, .14, (2.85, .024, .004), kind=7)
+    prism = m.mat((.55, .013, .01), .16, .14,
+                  (5.35,.043,.007) if merging else (2.85,.024,.004),kind=7)
     sooted = m.mat((.054, .052, .049), .355, .71)
     axles = (.85, 3.70)
     if merging:
@@ -94,15 +95,19 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         clear = m.mat((.025,.031,.032),.067,.016,kind=4)
         inactive = m.mat((.21,.074,.011),.22,.16)
         privacy = m.mat((.004,.008,.011),.095,.074,kind=4)
-        backlight = m.mat((.004,.010,.012),.093,.074,kind=4)
+        # Admit a little more of the street through the rear pane. The darker
+        # rear quarter lights retain their privacy tint.
+        backlight = m.mat((.004,.010,.012),.093,.061,kind=4)
         belt_trim = m.mat((.143,.154,.165),.244,.65)
         # Recessed red clusters use separate optics for the running light,
         # the brake emitters and their dimmer, internally reflected image.
         red_wall = m.mat((.078,.002,.001),.184,.22,(.077,.0007,.0002))
-        red_return = m.mat((.151,.007,.004),.17,.24,(.282,.0026,.0009),kind=7)
-        red_core = m.mat((.381,.014,.005),.21,.16,(2.44,.017,.007),kind=7)
-        red_cell = m.mat((.529,.018,.009),.22,.09,(8.96,.135,.039),kind=7)
-        stop_die = m.mat((.28,.009,.004),.204,.12,(21.1,.304,.067),kind=8)
+        # Red source intensities before the moulded cover. Its transmission
+        # falls off around the corner, keeping the individual wells distinct.
+        red_return = m.mat((.151,.007,.004),.17,.24,(.56,.0046,.0016),kind=7)
+        red_core = m.mat((.381,.014,.005),.21,.16,(4.77,.030,.013),kind=7)
+        red_cell = m.mat((.529,.018,.009),.22,.09,(18.7,.246,.073),kind=7)
+        stop_die = m.mat((.28,.009,.004),.204,.12,(45.4,.566,.127),kind=8)
         nickel = m.mat((.207,.209,.218),.183,.78)
         diffuser = m.mat((.031,.033,.036),.508,.096)
         carbon = m.mat((.011,.012,.013),.625)
@@ -908,7 +913,6 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         if merging:
             # Both clusters have the same optics. Only the left one signals.
             # Separate amber chamber between the two continuous red guides.
-            # The lens stands proud of the emitter by 8 mm along the car axis.
             def chamber(u,h,d):
                 z=.801+.006*(u-.66)/.236+.014*max((u-.795)/.103,0)**2
                 taper=1-.54*max(0,(u-.825)/.075)**2
@@ -920,14 +924,31 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             for u in np.linspace(.671,.889,11):
                 band((u-.0088,u,u+.0088),.012,.035,amber if s<0 else inactive)
             arc_u=np.linspace(.657,.902,19)
-            band(arc_u,.017,.043,clear)
             for sign in (-1,1):
                 ribbon([(chamber(u,sign*.017,.043),chamber(u,sign*.022,.029))
                         for u in arc_u],machined)
             for u in (arc_u[0],arc_u[-1]):
                 ribbon([(chamber(u,-h,d),chamber(u,h,d))
                         for h,d in ((.017,.043),(.021,.029))],steel)
-            strip([(.640,.744,.868),(.649,.744,.868)],seam,.047)
+            # Each half of the cluster has a single clear cover. The brake,
+            # turn and running lamps all sit behind it, so a passing reflection
+            # travels across the guide and the dark gaps between the dies.
+            def cover(u,t,d):
+                lo,hi=sill(u)
+                # Follow the rolled ridge of the deck, then taper into the
+                # fender. Keep the tip clear of the outboard marker.
+                taper=max(0.,(u-.922)/.064)**2
+                z=lo+(hi-lo)*t
+                return end(s*u,z,False,d-.007*taper)
+            for low,high in ((.201,.640),(.649,.986)):
+                samples=[low]+[u for u,_,_ in stations if low<u<high]+[high]
+                profile=((0,.014),(.024,.038),(.057,.045),(.22,.048),
+                         (.54,.050),(.80,.048),(.94,.046),(.986,.039),(1,.016))
+                grid([[cover(u,t,d) for u in samples] for t,d in profile],
+                     lambda i,j: smoked if i in (0,7) else clear)
+                for u in (low,high):
+                    ribbon([(cover(u,t,.009),cover(u,t,d)) for t,d in profile],rubber)
+            strip([(.640,.744,.868),(.649,.744,.868)],seam,.045)
         else:
             strip([(.640,.750,.865),(.649,.750,.865)],seam,.036)
             strip([(u,.787,.794) for u in (.470,.505,.54,.59,.62)],alloy,.031)
