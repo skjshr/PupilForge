@@ -2,9 +2,11 @@
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 from time import perf_counter
 import uuid
 
@@ -37,14 +39,15 @@ def available(writable,max_frame=24):
     ]
     if writable:
         tools.append(schema("export", "Write a unique silent MP4 under the host output directory. Pass revision and values from review.",
-                            ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame),
+                            ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame, default=max_frame),
                             height=dict(type="integer", enum=[640,1280,1920])))
     return tools
 
 
-def encode(engine, directory, values, frames=24, height=640):
-    import cv2 as cv
+def encode(engine, directory, values, frames=None, height=640):
     from .engine import controls
+    if frames is None:
+        frames=engine.max_frame
     if type(frames)!=int or not 1<=frames<=engine.max_frame or type(height)!=int or height not in (640,1280,1920):
         raise ValueError("Invalid duration or resolution")
     values=controls(values)
@@ -61,19 +64,44 @@ def encode(engine, directory, values, frames=24, height=640):
          "-vf","scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p",
          "-c:v","libx264","-threads","4","-preset","veryfast","-crf","15",
          "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709",
-         "-movflags","+faststart"]
+         # Reserve space for the small index up front. No second pass over the payload.
+         "-moov_size","16384"]
     if engine.scene=="ljubljana":
         cmd+=["-metadata","comment=Adapted with rain from On the Road: Foggy Ljubljana by Renato Lozinšek. CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ https://commons.wikimedia.org/wiki/File:On_the_Road-_Foggy_Ljubljana.webm"]
-    cmd+=["-f","mp4",str(dest)]
-    with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL) as process:
-        for n in range(1,frames+1):
-            process.stdin.write(engine.render(n,values,height).tobytes())
-        process.stdin.close()
-        if process.wait():
-            raise RuntimeError("Encoding failed. Check libx264 support.")
-    reader=cv.VideoCapture(str(dest))
+    with tempfile.TemporaryDirectory(dir=directory,prefix=".pupilforge-") as workspace:
+        pending=Path(workspace)/"render.partial.mp4"
+        cmd+=["-f","mp4",str(pending)]
+        with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL) as process:
+            for n in range(1,frames+1):
+                image=engine.render(n,values,height)
+                process.stdin.write(memoryview(image) if image.flags.c_contiguous else image.tobytes())
+            process.stdin.close()
+            if process.wait():
+                raise RuntimeError("Encoding failed. Check libx264 support.")
+        _verify_video(pending,width,height,frames)
+        digest=hashlib.sha256()
+        with pending.open("rb") as stream:
+            while block:=stream.read(1024*1024):
+                digest.update(block)
+        report=dict(**engine.info(),file=dest.name,values=values,width=width,height=height,
+                    frames=frames,fps=24,sha256=digest.hexdigest())
+        # Publish only verified takes. Both operations refuse an existing name
+        # and leave the encoded bytes in place on the destination volume.
+        if os.name=="nt":
+            pending.rename(dest)
+        else:
+            os.link(pending,dest)
+    report["ms"]=round(1000*(perf_counter()-start),2)
+    return report
+
+
+def _verify_video(path,width,height,frames):
+    import cv2 as cv
+    reader=cv.VideoCapture(str(path))
     decoded=0
     try:
+        if not reader.isOpened() or not 23.99<=reader.get(cv.CAP_PROP_FPS)<=24.01:
+            raise RuntimeError("Invalid video or frame rate")
         while True:
             ok,frame=reader.read()
             if not ok:
@@ -85,9 +113,6 @@ def encode(engine, directory, values, frames=24, height=640):
         reader.release()
     if decoded!=frames:
         raise RuntimeError("Incomplete video")
-    return dict(**engine.info(),file=dest.name,values=values,width=width,height=height,
-                frames=decoded,fps=24,sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),
-                ms=round(1000*(perf_counter()-start),2))
 
 
 def action(engine, name, args, directory=None):

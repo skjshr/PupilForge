@@ -69,8 +69,16 @@ def build(m, paint=(.032, .044, .059)):
     guide = m.mat((.32, .012, .01), .19, .12, (5.8, .044, .012),kind=7)
     led = m.mat((.68, .024, .017), .23, .09, (16., .38, .18),kind=7)
     stop = m.mat((.09, .002, .002), .2, .14, (10.,.13,.032),kind=8)
-    pearl = m.mat((.46, .51, .46), .46, .03, (.088, .1, .088))
+    pearl = m.mat((.318, .352, .31), .73, .015, (.042, .052, .042))
     white = m.mat((.59, .65, .75), .15, .36, (.37, .40, .51))
+    smoked = m.mat((.025, .031, .033), .283, .52)
+    seating = m.mat((.062, .055, .047), .79)
+    shoulder = m.mat((.018, .023, .032), .87)
+    heater = m.mat((.176, .071, .025), .54, .21)
+    mirror = m.mat((.48, .50, .52), .049, .95)
+    machined = m.mat((.255, .254, .24), .216, .69)
+    ruby = m.mat((.082, .0012, .0015), .14, .16, (.21, .0013, .0006))
+    prism = m.mat((.55, .013, .01), .16, .14, (2.85, .024, .004), kind=7)
     axles = (.85, 3.70)
 
     def section(z):
@@ -86,7 +94,10 @@ def build(m, paint=(.032, .044, .059)):
         # Pressing under the boot handle. It fades smoothly into the corners.
         recess = min(1., max(0., (z-.525)/.052), max(0., (.732-z)/.034))
         recess *= min(1., max(0., (.47-abs(u))/.19))
-        return (u*w, back+tail_wrap*bend+.046*recess-lift, z)
+        # The shoulder pressing turns the street highlights around the tail.
+        haunch = max(0.,1-((abs(u)-.756)/.241)**2)**2
+        haunch *= max(0.,1-((z-.684)/.348)**2)**2
+        return (u*w, back+tail_wrap*bend+.046*recess-.022*haunch-lift, z)
 
     def grid(vertices, mat):
         v = np.asarray(vertices, float)
@@ -186,7 +197,58 @@ def build(m, paint=(.032, .044, .059)):
             m.tube(side_point(y-.063,.858,.032),side_point(y+.065,.858,.032),.005,alloy,6)
         m.tube((s*.850,3.04,1.003),(s*1.003,2.965,1.066),.029,black,8)
         m.ball((s*1.012,2.973,1.091),(.121,.084,.064),coat,14,7)
-        m.ball((s*1.012,2.913,1.087),(.105,.034,.048),glass,12,6)
+        m.ball((s*1.012,2.913,1.087),(.105,.034,.048),mirror,12,6)
+
+    # Rear ceramic frit, embedded electrical leads and a flush perimeter seal.
+    # The width samples follow the breakpoints of the loft, including the bend
+    # at its lower corners.  Straight chords would float off the curved pane.
+    glass_widths = [u for u in widths if abs(u)<=.817]
+    for s in (-1, 1):
+        line([end(s*.844,z,False,.002) for z in levels if .986<=z<=1.397],.005,smoked,5)
+        line([end(s*.805,z,False,.002) for z in levels if 1.018<=z<=1.364],.0026,heater,4)
+        line([end(s*u,z,False,.003) for u,z in
+              ((.75,1.018),(.784,1.024),(.803,1.039),(.817,1.063))],.004,black,5)
+    for z in np.linspace(1.045,1.336,12):
+        ribbon([(end(u,z-.00035,False,.0013),end(u,z+.00035,False,.0013))
+                for u in glass_widths],heater)
+
+    # A parcel shelf and seat backs provide real occlusion for the rays that
+    # pass through the tinted rear pane. Leave the centre aisle and upper
+    # windshield unobstructed so passing light is visible from behind.
+    m.box((0,.979,.957),(1.342,.612,.059),seating)
+    m.box((0,.913,.986),(.462,.153,.039),rubber)
+    def cushion(x,y,z,width,depth,height):
+        # Rounded rectangular head restraints with a softly tapered upper edge.
+        loop=np.linspace(0,2*pi,17)
+        def point(t,s,a):
+            u,v=cos(a),sin(a)
+            return (x+width*s*np.sign(u)*sqrt(abs(u)),
+                    y+depth*s*np.sign(v)*sqrt(abs(v))+.017*t,z+height*t)
+        stations=((-1,.04),(-.995,.72),(-.86,.93),(-.58,1),(.45,.95),
+                  (.78,.89),(.96,.71),(1,.42),(1,.04))
+        grid([[point(t,s,a) for a in loop] for t,s in stations],seating)
+    for s in (-1,1):
+        x = s*.413
+        m.ball((x,.979,.987),(.121,.078,.006),rubber,14,4)
+        for y,height,rest in ((1.348,1.019,1.115),(2.079,1.044,1.169)):
+            m.ball((x,y,.816),(.271,.099,height-.816),seating,16,10)
+            m.ball((x,y,height-.061),(.221,.078,.076),seating,16,8)
+            cushion(x,y-.008,rest,.127,.076,.083)
+            for dx in (-.063,.063):
+                m.tube((x+dx,y,height-.02),(x+dx,y,rest-.055),.006,machined,6)
+        m.box((s*.712,1.99,.984),(.04,.095,.492),black)
+        m.tube((s*.647,1.406,1.185),(s*.581,1.351,.929),.012,shoulder,6)
+    m.ball((0,1.342,.857),(.29,.081,.128),seating,12,6)
+    cushion(0,1.34,1.041,.105,.051,.060)
+    # Compact right-hand drive silhouette. Only the upper contour is seen.
+    m.ball((.389,2.241,.948),(.236,.119,.189),shoulder,14,8)
+    m.ball((.386,2.262,1.144),(.072,.071,.097),shoulder,12,6)
+    m.ball((.382,2.263,1.222),(.098,.112,.128),rubber,16,10)
+    m.ball((.38,2.244,1.268),(.104,.109,.084),seam,14,8)
+    m.box((0,2.907,.893),(1.40,.548,.167),rubber)
+    m.box((0,2.643,1.249),(.232,.039,.057),black)
+    m.tube((0,2.632,1.274),(0,2.596,1.396),.011,black,6)
+    m.box((0,2.646,1.013),(.204,.04,.129),black)
 
     m.box((0, 2.354, .177), (1.300, 4.046, .095), seam)
     # An undertray closes the shell for the grazing reflection from the asphalt.
@@ -221,24 +283,44 @@ def build(m, paint=(.032, .044, .059)):
 
     # Recessed registration plate with stamped strokes and two overhead lamps.
     m.box((0,.106,.629),(.37,.020,.179),black)
-    m.box((0,.091,.629),(.337,.018,.169),chrome)
+    m.box((0,.091,.629),(.337,.018,.169),machined)
     m.box((0,.081,.629),(.33,.004,.165),pearl)
+    for x in (-.161,.161):
+        m.box((x,.078,.629),(.002,.002,.157),machined)
+    for z in (.551,.707):
+        m.box((0,.078,z),(.324,.002,.002),machined)
     for x in (-.117,.117):
-        m.tube((x,.075,.687),(x,.081,.687),.006,steel,8)
+        # Rear registration seal on the left-hand fastener.
+        if x<0:
+            m.tube((x,.069,.687),(x,.079,.687),.0136,machined,12)
+            m.tube((x,.068,.687),(x,.070,.687),.010,alloy,12)
+        m.tube((x,.067,.687),(x,.081,.687),.0057,steel,6)
         m.box((x,.060,.716),(.055,.023,.010),black)
         m.box((x,.061,.710),(.041,.015,.004),white)
-    ink=m.mat((.005,.028,.022),.41)
-    def stamp(x,z,glyph,k):
-        bars=[(0,1,1,.2),(.5,.5,.2,1),(.5,-.5,.2,1),(0,-1,1,.2),
-              (-.5,-.5,.2,1),(-.5,.5,.2,1),(0,0,1,.2)]
-        for idx in glyph:
-            dx,dz,w,h=bars[int(idx)]
-            m.box((x+dx*k,.077,z+dz*k),(w*k,.003,h*k),ink)
-    for x,glyph in zip((-.081,-.028,.067,.120),('01256','0123456','012','02356')):
-        stamp(x,.604,glyph,.036)
-    stamp(.0195,.604,'6',.021)
-    for x,glyph in zip((.012,.035,.058),('01236','012345','012345')):
-        stamp(x,.681,glyph,.013)
+    ink=m.mat((.002,.013,.009),.83)
+    # Rounded embossed strokes use their own outlines. Straight seven-segment
+    # numerals look like a lit dashboard display on a reflective plate.
+    glyphs={
+        '9':[(.40,.09),(.21,-.06),(-.21,-.06),(-.42,.14),(-.42,.72),(-.22,.92),
+             (.21,.92),(.42,.72),(.42,-.66),(.22,-.91),(-.22,-.91),(-.41,-.72)],
+        '8':[(.22,0),(.42,.21),(.42,.72),(.21,.92),(-.21,.92),(-.42,.72),
+             (-.42,.21),(-.22,0),(.22,0),(.44,-.2),(.44,-.70),(.21,-.92),
+             (-.21,-.92),(-.44,-.70),(-.44,-.20),(-.22,0)],
+        '7':[(-.42,.61),(-.42,.92),(.44,.92),(.44,.62),(-.17,-.43),(-.17,-1)],
+        '5':[(.49,.92),(-.39,.92),(-.41,.08),(-.16,.19),(.23,.19),(.44,-.02),
+             (.44,-.67),(.22,-.92),(-.22,-.92),(-.42,-.72)],
+        '0':[(-.21,.92),(-.43,.69),(-.43,-.69),(-.21,-.92),(.21,-.92),
+             (.43,-.69),(.43,.69),(.21,.92),(-.21,.92)],
+        '3':[(-.42,.73),(-.21,.92),(.21,.92),(.42,.72),(.42,.22),(.17,.02),
+             (-.14,.02),(.17,.02),(.42,-.2),(.42,-.72),(.21,-.92),(-.21,-.92),(-.42,-.73)]
+    }
+    def stamp(x,z,digit,k):
+        line([(x+a*k,.077,z+b*k) for a,b in glyphs[digit]],.122*k,ink,5)
+    for x,digit in zip((-.081,-.028,.067,.120),'9875'):
+        stamp(x,.604,digit,.036)
+    m.box((.0195,.077,.604),(.021,.003,.006),ink)
+    for x,digit in zip((.019,.042,.065),'300'):
+        stamp(x,.681,digit,.013)
 
     # Embossed regional marks and a smaller class character.
     def glyph_line(coords):
@@ -260,6 +342,19 @@ def build(m, paint=(.032, .044, .059)):
                     for u,lo,hi in stations],mat)
         strip([(u,.519,.524) for u in half],seam,.003)
         strip([(u,.909,.913) for u in half if u<.93],fascia,.003)
+        # Body-coloured lip with tapered tips and an undercut. The crease is
+        # defined by its surfaces so glints can run across the boot in motion.
+        edge=[u for u in half if u<=.817]
+        def flange(u,dz,lift):
+            taper=max(.06,1-(u/.817)**4)
+            x,y,_=end(u,.91)
+            return (s*x,y-lift*taper,.91+dz*taper)
+        grid([[flange(u,dz,depth) for u in edge] for dz,depth in
+              ((.001,.000),(.006,.017),(.019,.023),(.027,.018),
+               (.029,.006),(.028,-.016),(.022,-.065),(.012,-.102))],coat)
+        line([flange(u,.003,.008) for u in edge],.0019,rubber,4)
+        # Small catches of satin finish on the underside of the boot latch.
+        strip([(u,.727,.733) for u in half if .115<=u<=.54],machined,.007)
         line([end(s*u,z,False,.004) for u,z in
               ((0,.556),(.40,.556),(.50,.559),(.57,.578),(.601,.617),
                (.621,.704),(.634,.752),(.664,.882),(.68,.916),(.69,.937),(.71,.965))],
@@ -272,12 +367,21 @@ def build(m, paint=(.032, .044, .059)):
         strip([(u,a-.009,b+.008) for u,a,b in stations],black,.015)
         strip(stations,lens,.021)
         strip([(u,a+(b-a)*.35,b-.008) for u,a,b in stations[1:-2]],signal,.024)
-        strip([(u,b-.029,b-.006) for u,a,b in stations[1:-2]],guide,.028)
-        strip([(u,b-.017,b-.009) for u,a,b in stations[1:-2]],led,.030)
-        strip([(u,a+.005,a+.017) for u,a,b in stations[2:-2]],guide,.028)
+        strip([(u,b-.024,b-.009) for u,a,b in stations[1:-2]],guide,.028)
+        strip([(u,b-.019,b-.012) for u,a,b in stations[1:-2]],prism,.030)
+        strip([(u,a+.005,a+.012) for u,a,b in stations[2:-2]],guide,.028)
+        strip([(u,a-.005,a+.002) for u,a,b in stations[1:-2]],ruby,.028)
+        for z,width,mat in ((.802,.005,steel),(.809,.005,black),(.818,.004,alloy)):
+            strip([(u,z,z+width) for u in (.375,.425,.470,.498,.513)],mat,.035)
         for u in np.linspace(.552,.842,12):
             if abs(u-.648)>.015:
-                strip([(t,.794,.816) for t in (u-.007,u+.007)],led,.032)
+                z=.802+.018*(u-.55)
+                strip([(t,z-.017,z+.017) for t in (u-.010,u+.010)],ruby,.032)
+                strip([(t,z-.011,z+.011) for t in (u-.007,u+.007)],led,.034)
+        # The side return has separate little retroreflector facets.
+        for u in np.linspace(.848,.904,7):
+            z=.804+.32*(u-.848)
+            strip([(t,z-.009,z+.011) for t in (u-.0028,u+.0028)],prism,.030)
         strip([(.640,.750,.865),(.649,.750,.865)],seam,.036)
         strip([(u,.787,.794) for u in (.470,.505,.54,.59,.62)],alloy,.031)
         # Flush proximity sensors interrupt the clearcoat at the bumper corners.
@@ -291,11 +395,13 @@ def build(m, paint=(.032, .044, .059)):
         # Chrome-trimmed trapezoidal exhausts in the valance.
         outline=[(.496,.264),(.701,.259),(.722,.245),(.696,.197),(.518,.194),(.496,.210)]
         edge=[(s*x,.092+.20*(x-.49),z) for x,z in outline]
-        line(edge+[edge[0]],.008,chrome)
+        line(edge+[edge[0]],.0056,machined)
+        line([(x,y-.002,z+.003) for x,y,z in edge[:3]],.0025,chrome)
         for a,b in zip(edge,edge[1:]+edge[:1]):
-            m.tri(a,b,(s*.60,.126,.228),seam)
-        for x in (.08,.22,.36):
-            m.box((s*x,.205,.185),(.013,.220,.080),fascia)
+            m.tri(a,b,(s*.60,.124,.226),seam)
+        for x in (.18,.37):
+            m.box((s*x,.190,.188),(.012,.185,.05),rubber)
+        strip([(u,.286,.294) for u in half if u<.54],smoked,.003)
         # Headlight cluster and grille slats.
         strip([(u,.65,.767) for u in half if u<.5],black,.012,True)
         for z in (.434,.479,.524,.569,.614,.659,.704):
@@ -303,11 +409,26 @@ def build(m, paint=(.032, .044, .059)):
         strip([(u,.652,.758) for u in half if .47<=u<=.934],black,.024,True)
         strip([(u,.695,.752) for u in half if .54<=u<=.898],white,.029,True)
     strip([(u,1.032,1.046) for u in widths if abs(u)<=.206],stop,.006)
-    # Silver wing and recessed camera under its lower lip.
+    # Small dimensional marque, model and trim castings.
     m.ball((0,.030,.796),(.057,.012,.034),black,16,7)
+    mark=[(.053*cos(a),.016,.797+.031*sin(a)) for a in np.linspace(0,2*pi,21)]
+    line(mark,.0035,machined,5)
     for s in (-1,1):
-        line([(0,.015,.767),(s*.046,.017,.801),(s*.049,.017,.816),
-              (s*.027,.015,.817),(0,.015,.797)],.0047,chrome,7)
+        line([(0,.010,.775),(s*.034,.014,.810),(s*.019,.013,.810),
+              (0,.010,.791)],.0041,chrome,6)
+    casts={
+        'N':[(0,0),(0,1),(1,0),(1,1)],
+        'A':[(0,0),(.55,1),(1,0),(.78,.45),(.24,.45)],
+        'V':[(0,1),(.45,0),(1,1)],
+        'I':[(.5,0),(.5,1)],
+        'X':[(0,1),(1,0),(.49,.5),(1,1),(0,0)],
+        'S':[(1,1),(.1,1),(0,.9),(0,.57),(.1,.49),(.89,.49),(1,.42),(1,.1),(.89,0),(0,0)],
+        'E':[(1,1),(0,1),(0,.5),(.88,.5),(0,.5),(0,0),(1,0)]
+    }
+    for start,name in ((-.516,'NAVIX'),(.439,'SE')):
+        for i,letter in enumerate(name):
+            line([end((start+.029*i+.020*a)/.94,.658+.021*b,False,.005)
+                  for a,b in casts[letter]],.0026,machined,5)
     m.ball((0,.041,.725),(.018,.012,.011),seam,10,5)
 
     # Lift the trailing lip towards the wheel arches, maintaining the same

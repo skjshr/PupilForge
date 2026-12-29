@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from pupilforge import cabin, city, highway, sedan, truck
+from pupilforge import cabin, city, highway, sedan, taxi, truck
 from pupilforge.engine import Engine
 from pupilforge.geometry import Mesh
 from pupilforge.tasks import available
@@ -13,7 +13,7 @@ from pupilforge.tasks import available
 
 class CityTests(unittest.TestCase):
     def test_model_acceleration(self):
-        for model in (cabin,city,highway,sedan,truck):
+        for model in (cabin,city,highway,sedan,taxi,truck):
             with self.subTest(model=model.__name__):
                 m=Mesh()
                 model.build(m)
@@ -46,5 +46,4 @@ class CityTests(unittest.TestCase):
                 self.assertGreater(a.std(),10)
                 with self.assertRaises(ValueError):
                     e.render(73,{})
-                e.kernel.close()
-                e.world.kernel.close()
+                e.close()

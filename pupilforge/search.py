@@ -103,7 +103,8 @@ def cpu_scores(basis,opts,step):
     return result
 
 def controls(vec,road):
-    return dict(road=road,**dict(zip(KEYS,np.round(vec,5).tolist())))
+    # Keep user-supplied controls identical in proposals, validation and replay.
+    return dict(road=road,**dict(zip(KEYS,vec.tolist())))
 
 def candidates(count,seed=8331):
     rng=np.random.default_rng(seed)

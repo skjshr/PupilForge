@@ -16,10 +16,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install .
+      - name: Build and install a wheel
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m pip install "$RUNNER_TEMP"/wheels/pupilforge-*.whl
       - name: Run from outside the checkout
         working-directory: ${{ runner.temp }}
         run: |
+          python - <<'PY'
+          from importlib.metadata import version
+          from importlib.resources import files
+          import pupilforge
+          from pupilforge.signs import atlas
+          assert version("pupilforge") == pupilforge.__version__
+          root = files("pupilforge")
+          for asset in ("camera.hip", "search.hip", "metropolis.hip", "CREDITS.txt", "ljubljana.mp4"):
+              assert root.joinpath(asset).is_file(), asset
+          assert atlas().shape == (14, 512, 512)
+          PY
           pupilforge --backend cpu doctor
           pupilforge --backend cpu preview --frames 10 --out sample.jpg
+          python -m pupilforge.native build --out "$RUNNER_TEMP/scene.so"
+          PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --frames 10 --out city.jpg
           python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v

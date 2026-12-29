@@ -67,6 +67,25 @@ def build(m):
         for i in range(33):
             m.box((sign*(.154+i*.0095), .968, .807), (.0027, .025, .002), graphite)
 
+    # Vented scuttle and an off-centre bonnet, looking from the right-hand seat.
+    coat=m.mat((.015,.022,.028),.115,.51,kind=3)
+    def shell(u,v):
+        x=-.39+u*.921
+        y=1.14+v*.973-.132*v*(abs(u)**3)
+        z=.74+.019*sin(v*pi)-.112*v-.134*v**5
+        z+=.051*abs(u)**3+.009*max(0,1-abs(abs(u)-.644)*23)
+        ridge=abs(u)-.644
+        crease=.207*(1 if ridge<0 else -1) if abs(ridge)<.043 else 0
+        normal=(-.16*u*abs(u)-(crease if u>0 else -crease),-.061*cos(v*pi)+.114+.688*v**4,1.)
+        return (x,y,z),normal
+    for i in range(64):
+        for j in range(12):
+            pts,ns=zip(*(shell((i+di)/32-1,(j+dj)/12) for di,dj in [(0,0),(1,0),(1,1),(0,1)]))
+            m.quad(*pts,coat,ns)
+    m.box((-.33,1.114,.736),(1.53,.088,.029),blackout)
+    for y in (1.09,1.103,1.124):
+        m.tube((-1.08,y,.755),(.50,y,.755),.004,rim,6)
+
     offset = .014
 
     def hood(x, depth):

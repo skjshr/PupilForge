@@ -25,6 +25,8 @@ def worker(conn,backend,plate,directory,city):
             try:
                 request=conn.recv_bytes()
             except EOFError:
+                if engine is not None:
+                    engine.close()
                 return
             try:
                 if engine is None:
@@ -36,6 +38,8 @@ def worker(conn,backend,plate,directory,city):
             except Exception:
                 print("Render failed. Check doctor, input and encoder.",file=sys.stderr)
                 data=json.dumps(failure("Render failed. Check local CLI diagnostics.")).encode()
+                if engine is not None:
+                    engine.close()
                 engine=None
             conn.send_bytes(data)
 

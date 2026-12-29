@@ -43,7 +43,8 @@ extern "C" __global__ void clay(float *out,const float *nodes,const float *faces
         shade+= (.88f-shade)*(1-expf(-hit.t*.005f));
     }
     float *pix=out+4*(y*w+x);
-    pix[0]=shade*.91f;pix[1]=shade*.964f;pix[2]=shade;pix[3]=hit.t;
+    if(!j){pix[0]=shade*.91f;pix[1]=shade*.964f;pix[2]=shade;pix[3]=hit.t;}
+    else{pix[0]+=shade*.91f;pix[1]+=shade*.964f;pix[2]+=shade;pix[3]+=hit.t;}
 }
 """
 

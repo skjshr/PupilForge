@@ -1,5 +1,6 @@
 """Minimal HIPRTC driver. Reuse installed Windows ROCm SDK from system Python."""
 import ctypes as ct
+from functools import lru_cache
 import os
 from pathlib import Path
 import numpy as np
@@ -32,6 +33,29 @@ def check(code):
     if code:
         raise RuntimeError(f"HIP status {code}")
 
+
+@lru_cache(maxsize=3)
+def _compile(source):
+    """Share the three common programs between engines inside one worker only."""
+    pr = Ptr()
+    check(rtc.hiprtcCreateProgram(ct.byref(pr),source,b"camera.hip",0,None,None))
+    try:
+        args = (ct.c_char_p*2)(b"--offload-arch=gfx1201",b"-O3")
+        rc = rtc.hiprtcCompileProgram(pr,len(args),args)
+        size = ct.c_size_t()
+        if rc:
+            check(rtc.hiprtcGetProgramLogSize(pr,ct.byref(size)))
+            buf = ct.create_string_buffer(size.value)
+            check(rtc.hiprtcGetProgramLog(pr,buf))
+            raise RuntimeError(buf.value.decode("utf-8","replace"))
+        check(rtc.hiprtcGetCodeSize(pr,ct.byref(size)))
+        code = ct.create_string_buffer(size.value)
+        check(rtc.hiprtcGetCode(pr,code))
+        return code
+    finally:
+        rtc.hiprtcDestroyProgram(ct.byref(pr))
+
+
 class Resident:
     """Own a read-only float32 buffer for as long as its cached frame is live."""
     def __init__(self, data):
@@ -54,24 +78,14 @@ class Kernel:
         self.device = label.value.decode("utf-8", "replace")
         if b"RX 9070 XT" not in label.value:
             raise RuntimeError("Expected RX 9070 XT at device 0, use --backend cpu")
-        pr = Ptr()
-        check(rtc.hiprtcCreateProgram(ct.byref(pr),source,b"camera.hip",0,None,None))
-        args = (ct.c_char_p*2)(b"--offload-arch=gfx1201",b"-O3")
-        rc = rtc.hiprtcCompileProgram(pr,len(args),args)
-        size = ct.c_size_t()
-        if rc:
-            rtc.hiprtcGetProgramLogSize(pr,ct.byref(size))
-            buf = ct.create_string_buffer(size.value)
-            rtc.hiprtcGetProgramLog(pr,buf)
-            rtc.hiprtcDestroyProgram(ct.byref(pr))
-            raise RuntimeError(buf.value.decode())
-        check(rtc.hiprtcGetCodeSize(pr,ct.byref(size)))
-        code = ct.create_string_buffer(size.value)
-        check(rtc.hiprtcGetCode(pr,code))
-        check(rtc.hiprtcDestroyProgram(ct.byref(pr)))
+        code = _compile(bytes(source))
         self.module, self.fn = Ptr(), Ptr()
         check(hip.hipModuleLoadData(ct.byref(self.module),code))
-        check(hip.hipModuleGetFunction(ct.byref(self.fn),self.module,name))
+        try:
+            check(hip.hipModuleGetFunction(ct.byref(self.fn),self.module,name))
+        except Exception:
+            self.close()
+            raise
 
     def close(self):
         if self.module:
@@ -79,6 +93,26 @@ class Kernel:
             self.module = Ptr()
 
     def run(self, image, *inputs, entry=None, groups=None):
+        return self._launch(image,inputs,entry,groups)
+
+    def accumulate(self, image, *inputs, samples):
+        """Return a float4 sum with one download. The kernel must assign the
+        first sample, then add each subsequent sample in the same output buffer.
+        The final argument is a camera vector with the sample index at slot 21.
+        """
+        if type(samples) is not int or samples < 1:
+            raise ValueError("Expected a positive sample count")
+        cam = np.asarray(inputs[-1],dtype=np.float32)
+        if cam.ndim != 1 or cam.size < 22 or image.shape != (cam[1],cam[0],4):
+            raise ValueError("Camera dimensions must match a float4 target")
+        # Upload all camera rows once. A different device pointer per dispatch
+        # avoids tiny host writes and stream barriers between shutter samples.
+        rows = np.zeros((samples,(cam.size+7)//8*8),dtype=np.float32)
+        rows[:,:cam.size] = cam
+        rows[:,21] = np.arange(samples,dtype=np.float32)
+        return self._launch(image,(*inputs[:-1],rows),None,None,rows)
+
+    def _launch(self, image, inputs, entry, groups, rows=None):
         h,w = image.shape[:2]
         arrays = [x if isinstance(x,Resident) else np.ascontiguousarray(x,np.float32) for x in (image,*inputs)]
         mem = []
@@ -94,15 +128,22 @@ class Kernel:
                 mem.append(p)
                 if i:
                     check(hip.hipMemcpy(p,Ptr(x.ctypes.data),ct.c_size_t(x.nbytes),1))
+            if rows is not None:
+                # Keep the allocation's base pointer unchanged for hipFree.
+                base = mem[-1].value
+                mem[-1] = Ptr(base)
             args = (Ptr*len(mem))(*(ct.addressof(x) for x in mem))
             fn=self.fn
             if entry:
                 fn=Ptr()
                 check(hip.hipModuleGetFunction(ct.byref(fn),self.module,entry))
             gx,gy=groups or ((w+15)//16,(h+7)//8)
-            check(hip.hipModuleLaunchKernel(fn,gx,gy,1,16,8,1,0,None,args,None))
+            for sample in range(1 if rows is None else len(rows)):
+                if rows is not None:
+                    mem[-1].value = base + sample*rows.strides[0]
+                check(hip.hipModuleLaunchKernel(fn,gx,gy,1,16,8,1,0,None,args,None))
             check(hip.hipDeviceSynchronize())
-            check(hip.hipMemcpy(Ptr(arrays[0].ctypes.data),mem[0],ct.c_size_t(image.nbytes),2))
+            check(hip.hipMemcpy(Ptr(arrays[0].ctypes.data),mem[0],ct.c_size_t(arrays[0].nbytes),2))
             return arrays[0]
         finally:
             for x in allocated:

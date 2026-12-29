@@ -1,5 +1,15 @@
 # What was measured
 
+## 3D expressway in 0.2
+
+Run `pupilforge --backend hip --city clear benchmark --count 512`. On an RX 9070 XT under Windows, the first three frames in a resident renderer took 237 ms. Repeating the same preview took a median 95 ms. Ranking 512 candidates from a prepared lighting basis took 11.7 ms. The complete operation including preparation, validation on other frames, full-size review and producing the comparison took 3.13 s. Geometry construction, shader compilation and host latency are excluded.
+
+A separate test on frame 58 at 1080 × 1920 with 16 shutter samples compared returning every sample to the CPU against accumulating on the GPU. Each path was warmed once and measured three times in alternating order. Median trace and readback time fell from 433 ms to 281 ms. The two outputs matched bit for bit in RGB and depth in this run. The GPU returned 31.64 MiB in one transfer instead of 506.25 MiB in sixteen. These figures measure host transfer, not disk wear.
+
+Streaming all 72 frames to a single H.264 MP4, including sensor processing, encoding, decode verification and hashing, took 65.9 s. No intermediate frames were saved. These timings compare two paths in PupilForge on the same hardware. There is no matched Blender or Unreal benchmark.
+
+## Earlier dashcam study
+
 Run `pupilforge --backend cpu benchmark --count 512` and repeat with `--backend hip` on a supported GPU. The bundled dashcam footage is the input. Engine startup, plate decode, HIP compilation, model latency, JPEG transport and MP4 export are excluded. Cold here means a new engine with no frame data cached. Warm timings show medians of three repeats. Optimization follows those previews in the same worker.
 
 | Stage | Ryzen 9 5900X | Radeon RX 9070 XT |

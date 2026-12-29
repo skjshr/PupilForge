@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import shutil
 import subprocess
@@ -6,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
@@ -44,17 +46,50 @@ class RenderTests(unittest.TestCase):
             action(self.e,"export",dict(values={},revision=self.e.revision,path="../x"),"out")
         self.assertEqual(len(available(False)),2)
 
+    def test_control_precision(self):
+        from pupilforge.search import KEYS, controls
+        seed=np.ones(len(KEYS))
+        seed[KEYS.index("ev")]=-.12345678
+        self.assertEqual(controls(seed,1.)["ev"],-.12345678)
+
     def test_search(self):
-        result,_=action(self.e,"optimize",dict(count=64,scout=True))
-        self.assertEqual(result["status"],"unverified")
-        self.assertNotIn("options",result)
-        result,_=action(self.e,"optimize",dict(count=64))
-        self.assertFalse(set(result["fit_frames"]) & set(result["validation_frames"]))
-        if result["chosen"]:
-            self.assertTrue(result["full"]["passed"])
-            self.assertEqual(result["full"]["frame"],6)
-        else:
-            self.assertEqual(result["options"],result["initial"])
+        def cli(*args,success=True):
+            p=subprocess.run([sys.executable,"-m","pupilforge","--backend","cpu",*args],
+                             capture_output=True,timeout=90)
+            self.assertEqual(p.returncode,0 if success else 1,p.stderr)
+            return json.loads(p.stdout if success else p.stderr)
+
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            scout=root/"scout.json"
+            result=cli("optimize","--count","64","--scout","--report",scout)
+            self.assertEqual(result["status"],"unverified")
+            self.assertNotIn("options",result)
+            self.assertIn("validated",cli("export","--from-report",scout,
+                          "--output-dir",root,success=False)["error"])
+
+            report=root/"settings"/"checked.json"
+            proof=root/"comparison.jpg"
+            result=cli("optimize","--count","64","--report",report,"--out",proof)
+            payload=report.read_bytes()
+            self.assertEqual(json.loads(payload),result)
+            self.assertTrue(proof.is_file())
+            self.assertFalse(set(result["fit_frames"]) & set(result["validation_frames"]))
+            if result["chosen"]:
+                self.assertTrue(result["full"]["passed"])
+                self.assertEqual(result["full"]["frame"],6)
+            else:
+                self.assertEqual(result["options"],result["initial"])
+
+            other=root/"unused.jpg"
+            self.assertIn("exists",cli("optimize","--report",report,"--out",other,success=False)["error"])
+            self.assertEqual(report.read_bytes(),payload)
+            self.assertFalse(other.exists())
+            if shutil.which("ffmpeg"):
+                take=cli("export","--from-report",report,"--output-dir",root,"--frames","1")
+                self.assertEqual(take["values"],result["options"])
+                self.assertEqual(take["revision"],result["revision"])
+                self.assertTrue((root/take["file"]).is_file())
 
     def test_procedural(self):
         engine=Engine("cpu","procedural")
@@ -95,3 +130,31 @@ class RenderTests(unittest.TestCase):
             out,_=action(self.e,"export",args,folder)
             self.assertEqual(out["frames"],3)
             self.assertTrue((Path(folder)/out["file"]).is_file())
+
+    @unittest.skipUnless(shutil.which("ffmpeg"),"Optional FFmpeg missing")
+    def test_full_take_and_no_clobber(self):
+        args=dict(revision=self.e.revision,values={})
+        # Exercise the full 72-frame mux path without a GPU in CI.
+        image=self.e.render(1,{})
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.e,"max_frame",72), \
+                patch.object(self.e,"render",return_value=image), patch("pupilforge.tasks.uuid.uuid4") as uid:
+            uid.return_value.hex="same"
+            report,_=action(self.e,"export",args,folder)
+            self.assertEqual(report["frames"],72)
+            dest=Path(folder)/report["file"]
+            content=dest.read_bytes()
+            self.assertEqual(hashlib.sha256(content).hexdigest(),report["sha256"])
+            self.assertLess(content.index(b"moov"),content.index(b"mdat"))
+            with self.assertRaises(FileExistsError):
+                action(self.e,"export",dict(args,frames=1),folder)
+            self.assertEqual(dest.read_bytes(),content)
+            self.assertEqual(list(Path(folder).iterdir()),[dest])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"),"Optional FFmpeg missing")
+    def test_validation_failure_leaves_no_take(self):
+        args=dict(revision=self.e.revision,values={},frames=1)
+        with tempfile.TemporaryDirectory() as folder, patch("cv2.VideoCapture") as capture:
+            capture.return_value.isOpened.return_value=False
+            with self.assertRaises(RuntimeError):
+                action(self.e,"export",args,folder)
+            self.assertEqual(list(Path(folder).iterdir()),[])

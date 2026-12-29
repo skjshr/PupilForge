@@ -1,15 +1,19 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pupilforge"
-version = "0.1.0"
-description = "A programmable rain optics renderer with local agent-in-the-loop search"
+dynamic = ["version"]
+description = "Local 3D driving and wet windshield rendering with a CLI and stdio MCP server"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {file = "LICENSE"}
+license = "Apache-2.0 AND CC-BY-3.0"
+license-files = ["LICENSE", "NOTICE", "pupilforge/CREDITS.txt"]
 dependencies = ["numpy>=1.26,<3", "opencv-python-headless>=4.9,<5"]
+
+[project.optional-dependencies]
+signs = ["Pillow>=10"]
 
 [project.scripts]
 pupilforge = "pupilforge.__main__:main"
@@ -19,6 +23,9 @@ Repository = "https://github.com/skjshr/PupilForge"
 
 [tool.setuptools]
 packages = ["pupilforge"]
+
+[tool.setuptools.dynamic]
+version = {attr = "pupilforge.__version__"}
 
 [tool.setuptools.package-data]
 pupilforge = ["*.hip", "ljubljana.mp4", "CREDITS.txt"]

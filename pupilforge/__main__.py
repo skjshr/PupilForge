@@ -8,8 +8,10 @@ from time import perf_counter
 
 
 def parser():
+    from . import __version__
     cli=argparse.ArgumentParser(prog="pupilforge")
-    cli.add_argument("--backend",choices=["cpu","auto","hip"],default="auto")
+    cli.add_argument("--version",action="version",version=f"%(prog)s {__version__}")
+    cli.add_argument("--backend",choices=["cpu","auto","hip","native"],default="auto")
     modes=cli.add_mutually_exclusive_group()
     modes.add_argument("--city",choices=["clear","wet"],help="Trace a full 3D expressway on HIP")
     modes.add_argument("--plate",help="Trusted local JPEG, PNG or 24 fps MP4")
@@ -27,12 +29,13 @@ def parser():
     opt.add_argument("--count",type=int)
     opt.add_argument("--focus",choices=["balanced","glass","road"])
     opt.add_argument("--scout",action="store_true")
+    opt.add_argument("--report",type=Path,help="Create a new JSON report. Only validated reports can be exported.")
     for cmd in [preview,opt]:
         cmd.add_argument("--out",type=Path,help="Create a new JPEG or PNG")
     video=cmds.add_parser("export")
     video.add_argument("--output-dir",type=Path,default=Path("out"))
     video.add_argument("--height",type=int,default=640)
-    video.add_argument("--frames",type=int,default=24)
+    video.add_argument("--frames",type=int,help="Frame count, default is the entire scene")
     video.add_argument("--from-report",type=Path,help="Use a checked optimize JSON report")
     for cmd in [preview,opt,video]:
         cmd.add_argument("--values",type=json.loads,help="JSON object of optical controls")
@@ -83,30 +86,38 @@ def run(args):
         return
     import cv2 as cv
     from .engine import Engine
-    engine=Engine(backend,plate,city)
     out=args.pop("out",None)
+    report=args.pop("report",None)
+    if out and out.suffix.lower() not in (".jpg",".jpeg",".png"):
+        raise ValueError("Choose a JPEG or PNG path")
+    if report and report.suffix.lower()!=".json":
+        raise ValueError("Choose a JSON report path")
+    # Avoid an expensive render on a known collision. Exclusive opens below
+    # also protect existing files if another process wins the race.
+    for path in (out,report):
+        if path and (path.exists() or path.is_symlink()):
+            raise FileExistsError(f"Output already exists: {path}")
     args={key:value for key,value in args.items() if value is not None}
     image=None
-    if name=="doctor":
-        meta=dict(**engine.info(),ffmpeg=bool(shutil.which("ffmpeg")),opencv=cv.__version__)
-    elif name=="benchmark":
-        meta=benchmark(engine,**args)
-    else:
-        if name=="export":
-            report=args.pop("from_report",None)
-            if report:
-                if "values" in args or "revision" in args:
-                    raise ValueError("Use a report or manual settings")
-                data=json.loads(report.read_bytes())
-                if not isinstance(data,dict) or data.get("status") not in ("checked","baseline retained"):
-                    raise ValueError("Expected a validated report")
-                args.update(values=data.get("options"),revision=data.get("revision"))
-            args.setdefault("values",{})
-            args.setdefault("revision",engine.revision)
-        meta,image=action(engine,name,args,directory)
+    with Engine(backend,plate,city) as engine:
+        if name=="doctor":
+            meta=dict(**engine.info(),ffmpeg=bool(shutil.which("ffmpeg")),opencv=cv.__version__)
+        elif name=="benchmark":
+            meta=benchmark(engine,**args)
+        else:
+            if name=="export":
+                source=args.pop("from_report",None)
+                if source:
+                    if "values" in args or "revision" in args:
+                        raise ValueError("Use a report or manual settings")
+                    data=json.loads(source.read_bytes())
+                    if not isinstance(data,dict) or data.get("status") not in ("checked","baseline retained"):
+                        raise ValueError("Expected a validated report")
+                    args.update(values=data.get("options"),revision=data.get("revision"))
+                args.setdefault("values",{})
+                args.setdefault("revision",engine.revision)
+            meta,image=action(engine,name,args,directory)
     if out and image is not None:
-        if out.suffix.lower() not in (".jpg",".jpeg",".png"):
-            raise ValueError("Choose a JPEG or PNG path")
         ok,buf=cv.imencode(out.suffix.lower(),image[:,:,::-1])
         if not ok:
             raise RuntimeError("Proof encoding failed")
@@ -114,7 +125,12 @@ def run(args):
         with out.open("xb") as file:
             file.write(buf)
         meta["proof"]=str(out)
-    print(json.dumps(meta,allow_nan=False))
+    payload=json.dumps(meta,allow_nan=False)
+    if report:
+        report.parent.mkdir(exist_ok=True,parents=True)
+        with report.open("x",encoding="utf-8") as file:
+            file.write(payload+"\n")
+    print(payload)
 
 
 def main():

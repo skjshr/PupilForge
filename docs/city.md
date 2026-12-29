@@ -4,7 +4,7 @@ This mode builds and shades the entire scene locally. It does not open the dashc
 
 ## Render a take
 
-Use a Windows RX 9070 XT with ROCm 7 and HIPRTC at device 0. Start in the repository root with the same Python environment as the CLI. Optional Pillow and local Japanese system fonts produce Japanese signage. The English fallback uses OpenCV. No fonts are bundled.
+For the clear view on CPU, follow the [native build instructions](native.md). The commands below use a Windows RX 9070 XT with ROCm 7 and HIPRTC at device 0. Start in the repository root with the same Python environment as the CLI. Optional Pillow and local Japanese system fonts produce Japanese signage. The English fallback uses OpenCV. No fonts are bundled.
 
 ```sh
 python run.py --backend hip --city clear preview --frames 9 32 58 --out geometry.jpg
@@ -25,8 +25,8 @@ The two modes share the same camera path, traffic, headlamps, tire spray and wet
 - `sensor.py` applies depth-dependent haze, optical spread, lens distortion, highlight compression and fine grain. `camera.hip` handles windshield optics. `rain.py` updates water on the sloping pane.
 - The verification in `tests/test_city.py` can run with `PUPILFORGE_TEST_HIP=1` on a supported GPU. It rejects any call to either the footage decoder or the original test track during a city render.
 
-To reproduce the example, use exposure −0.1 EV, density 1.13, sparkle 0.88 and film 1.14. In the CLI these controls go in the JSON object supplied to `--values`. The before/after stills use frame 10. The standalone clay pass keeps the same camera and samples a fixed shutter instant. It omits lens defocus, colored light, markings and lettering.
+To reproduce the example, use exposure −0.18 EV and density 1.2, leaving other controls at their default of 1. In the CLI these controls go in the JSON object supplied to `--values`. The before/after stills use frame 10. The standalone clay pass keeps the same camera and samples a fixed shutter instant. It omits lens defocus, colored light, markings and lettering.
 
 In city mode, optimization explores frames 9, 29 and 55. It verifies consecutive triplets 45–47 and 63–65, then checks a proposed change at 1080 × 1920 on frame 46. The faster candidate ranking approximates the sensor response. Final selection is based on the actual renderer. Wet glass controls have no visible effect in clear mode.
 
-The road layout and signs are fictional. There is no route reconstruction, tire or fluid dynamics solver, driver body simulation, or general-purpose scene editor. Other GPUs and CPU do not support this mode. Choosing it on an unsupported device returns an error instead of substituting footage.
+The road layout and signs are fictional. There is no route reconstruction, tire or fluid dynamics solver, driver body simulation, or general-purpose scene editor. Other GPU architectures are untested. A native CPU build supports the clear view. Choosing it on an unsupported device returns an error instead of substituting footage.

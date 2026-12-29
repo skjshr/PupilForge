@@ -1,6 +1,6 @@
 # PupilForge
 
-PupilForge is an offline optical renderer with a Python CLI and a standard-input/output MCP server. Preview a shot, search lighting settings, inspect the result and stream a take to MP4.
+PupilForge is a local renderer for short POV shots. Use Python, the CLI or a stdio MCP client to trace a frame, compare lighting across a moving camera path and stream the selected take to MP4. Preview and search data stay in memory.
 
 ## Night expressway · geometry to glass
 
@@ -8,7 +8,9 @@ PupilForge is an offline optical renderer with a Python CLI and a standard-input
 
 All three views use the same original 3D scene. The left pass shades the bare triangles and road surface, the centre adds materials and lights, and the right adds the wipers and windshield optics. No camera footage is used in this scene.
 
-On a supported Windows RX 9070 XT with ROCm 7, run these commands from the checkout after setup.
+[Watch the 3-second clear view (1080 × 1920, silent)](https://github.com/skjshr/PupilForge/releases/download/v0.2.0/City03-clear.mp4) · [Try the CPU build](docs/native.md) · [Render settings](docs/city.md)
+
+On Windows with an RX 9070 XT and ROCm 7, run these commands from the checkout after setup.
 
 ```sh
 python run.py --city clear preview --frames 10 46 58 --out street.jpg
@@ -16,7 +18,14 @@ python run.py --city wet export --height 1920 --frames 72 --output-dir out
 python show_geometry.py --frame 10 --out clay.png
 ```
 
-[Scene, requirements and controls](docs/city.md) · The 3D mode is currently HIP-only. It fails explicitly if the renderer cannot start. Use optional Pillow and local Japanese fonts for Japanese lettering.
+The **clear** shot runs on HIP or an optional, locally built C++ CPU backend. **Wet** and the clay diagnostic require HIP. Use optional Pillow and a local Japanese font for Japanese lettering. The city renderer fails explicitly if its backend is unavailable.
+
+| Goal | Options before the command | Requirements |
+| --- | --- | --- |
+| Inspect the 3D street | `--backend native --city clear` | [One-time g++ build](docs/native.md) |
+| Render the street through glass | `--backend hip --city wet` | Supported ROCm device |
+| Test optics on footage | `--backend cpu` | NumPy and OpenCV |
+| Test optics without footage | `--backend cpu --procedural` | NumPy and OpenCV |
 
 ## Earlier demo · dashcam compositing (CPU or HIP)
 
@@ -34,7 +43,7 @@ In a fresh Python 3.10–3.12 virtual environment, run the following from a trus
 python -m pip install .
 pupilforge --backend cpu doctor
 pupilforge preview --frames 5 13 21 --out proof.jpg
-pupilforge optimize --count 512 --out comparison.jpg > checked.json
+pupilforge optimize --count 512 --out comparison.jpg --report checked.json
 pupilforge export --from-report checked.json --output-dir out --height 1920
 ```
 
@@ -58,4 +67,4 @@ Search is deterministic within a fixed setup. It follows a lighting brief using 
 
 Run `python -m unittest discover -s tests -v`. Contributions should include a reproducible input, before/after proof and timings for the affected path. Avoid committing private footage, agent logs and local configuration.
 
-Code and procedural track are [Apache-2.0](LICENSE). The demo clip, comparison image and rendered example carry [separate footage attribution](pupilforge/CREDITS.txt). Keep that attribution with redistributed demo derivatives. No FFmpeg or ROCm binaries are included.
+Code, the 3D city and procedural track are [Apache-2.0](LICENSE). The demo clip, comparison image and rendered example carry [separate footage attribution](pupilforge/CREDITS.txt). Keep that attribution with redistributed demo derivatives. No FFmpeg or ROCm binaries are included.

@@ -45,10 +45,13 @@ def contact(rows):
 class Engine:
     def __init__(self,backend='auto',plate=None,city=None):
         self.kernel=None
+        self._closed=False
         self.reason=''
-        if backend not in ('auto','cpu','hip'):
+        if backend not in ('auto','cpu','hip','native'):
             raise ValueError('Unknown backend')
-        if backend!='cpu':
+        if backend=='native' and city!='clear':
+            raise ValueError('Use --backend native with --city clear')
+        if backend not in ('cpu','native'):
             try:
                 from .gpu import Kernel
                 code=b'\n'.join((HERE/name).read_bytes() for name in ('camera.hip','search.hip'))
@@ -57,14 +60,14 @@ class Engine:
                 if backend=='hip':
                     raise RuntimeError(f'HIP unavailable: {exc}') from exc
                 self.reason='HIP unavailable. Using CPU. Use --backend hip for diagnostics.'
-        self.backend='hip' if self.kernel else 'cpu'
+        self.backend='hip' if self.kernel else backend if backend=='native' else 'cpu'
         self.scene="night-drive" if plate=="procedural" else "plate" if plate else "ljubljana"
         self.world=None
         if city is not None:
-            if plate or city not in ('wet','clear') or not self.kernel:
-                raise ValueError('3D city requires a supported HIP device and no plate. Use --backend hip for diagnostics.')
+            if plate or city not in ('wet','clear') or (not self.kernel and backend!='native'):
+                raise ValueError('Use --backend hip with a supported HIP device, or --backend native --city clear with the optional CPU build. No plate is allowed.')
             from .metropolis import Motorway
-            self.world=Motorway()
+            self.world=Motorway(native=backend=='native')
             self.world.wet=city=='wet'
             self.scene='city-'+city
         self.source=None if self.world or plate=="procedural" else scene.plate(plate or HERE/"ljubljana.mp4")
@@ -93,18 +96,41 @@ class Engine:
             digest.update(self.world.art_hash)
         self.revision=digest.hexdigest()[:16]
 
+    def close(self):
+        """Release large cached arrays and device programs between scenes."""
+        self.anchor=None
+        self.inputs.clear()
+        self.bases.clear()
+        self.device_bases.clear()
+        self.source=None
+        if self.world is not None:
+            self.world.kernel.close()
+            self.world=None
+        if self.kernel is not None:
+            self.kernel.close()
+            self.kernel=None
+        self._closed=True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self,*exc):
+        self.close()
+
     def info(self):
-        return dict(backend=self.backend,device=self.kernel.device if self.kernel else 'CPU',
+        return dict(backend=self.backend,device=self.world.kernel.device if self.world else self.kernel.device if self.kernel else 'CPU',
                     note=self.reason,scene=self.scene,
                     revision=self.revision,max_frame=self.max_frame)
 
     def inputs_for(self,n,h=640,road=1.):
+        if self._closed:
+            raise RuntimeError('Engine is closed')
         if type(n) is not int or n<1 or n>self.max_frame or h not in (640,1280,1920):
             raise ValueError('Invalid frame or height for this scene.')
         def build():
             if self.world:
                 rgb,z,cam=self.world.render(n,h,road=road)
-                rgb,lights=sensor.atmos(rgb,z,cam)
+                rgb,lights=sensor.atmos(rgb,z,cam,wet=self.world.wet)
                 return rgb,z,lights,cam
             rgb,z=scene.environment(n,h,self.source)
             cam=scene.lens(n,h)
