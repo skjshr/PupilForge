@@ -217,6 +217,10 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         # Pressing under the boot handle. It fades smoothly into the corners.
         recess = min(1., max(0., (z-.525)/.052), max(0., (.732-z)/.034))
         recess *= min(1., max(0., (.47-abs(u))/.19))
+        if merging:
+            # The centre is stamped separately. Leave just the shallow draw
+            # outside the opening as it rolls towards the lamp clusters.
+            recess *= .21
         # The shoulder pressing turns the street highlights around the tail.
         haunch = max(0.,1-((abs(u)-.756)/.241)**2)**2
         haunch *= max(0.,1-((z-.684)/.348)**2)**2
@@ -236,7 +240,7 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                 waist=1-(a/.62)**2
                 y+=waist**2*(.015*exp(-((z-.354-.045*a*a)/.043)**2)
                              -.009*exp(-((z-.452+.063*a*a)/.041)**2))
-            y+=.019*exp(-((a-.266)/.093)**2-((z-.628)/.083)**4)
+            y+=.004*exp(-((a-.266)/.093)**2-((z-.628)/.083)**4)
         return u*w,y,z
 
     def grid(vertices, mat):
@@ -273,6 +277,8 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             level, u = rows[i], abs((widths[j]+widths[j+1])*.5)
             if merging and not front and level<.300 and u<.934:
                 return None   # sculpted lower valance takes the place of this patch
+            if merging and not front and .526<=level<.732 and u<.282:
+                return None   # boot pressing, with a physical return below the plate
             if .986 <= level < 1.397 and u < .855:
                 if level < 1.018 or level >= 1.364 or u > .817:
                     return black
@@ -879,9 +885,39 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     def plate(x,y,z):
         if merging:
             # Tip the entire assembly, including the embossing, into the recess.
-            y+=.094*(z-.629)-.002
+            y+=.082*(z-.629)+.010
         return x,y,z
     if merging:
+        # Join the die-formed opening directly to the perimeter of the loft.
+        # The folded lower sill catches the headlamps and stops the plate
+        # being mirrored into a broad flat surface beneath its own edge.
+        sides=[u for u in widths if abs(u)<=.282]
+        bands=[z for z in heights if .526<=z<=.732]
+        border=([(u,.526) for u in sides]+[(.282,z) for z in bands[1:]]+
+                [(u,.732) for u in sides[-2::-1]]+[(-.282,z) for z in bands[-2::-1]])
+        def pressing(u,z,width,bottom,top,depth):
+            t,v=u/.282,(z-.629)/.103
+            corner=abs(t*v)**5
+            x=width*t*(1-.062*corner+.039*v)
+            h=.5*(bottom+top+(top-bottom)*v*(1-.076*corner))
+            surface=end(u,z)[1]
+            # The lower reveal is deeper than the overhanging brow. The
+            # back wall has the same rake as the carrier on its rubber feet.
+            back=.132+.082*(h-.629)
+            return x,surface+depth*(back-surface),h
+        mouth=[[end(u,z) for u,z in border]]
+        for station in ((.248,.527,.730,.038),(.237,.529,.728,.125),
+                        (.226,.531,.726,.367),(.214,.532,.724,.658),
+                        (.204,.534,.722,.883),(.198,.535,.721,.982),
+                        (.193,.536,.720,1.)):
+            mouth.append([pressing(u,z,*station) for u,z in border])
+        grid(mouth,lambda i,j: (coat,coat,coat,coat,fascia,graphite,recess_black)[i])
+        for a,b in zip(mouth[-1],mouth[-1][1:]):
+            m.tri(a,b,(0,.132,.629),recess_black)
+        # Two mounted bosses and the lower bump stops stand on the pressing.
+        for x in (-.110,.110):
+            for z,r in ((.687,.020),(.563,.014)):
+                m.tube(plate(x,.125,z),plate(x,.088,z),r,graphite,10)
         # The carrier has a dark rubber seat and a rolled stainless outer edge.
         # Each profile follows the four rounded corners of the 330 x 165 mm plate.
         def outline(w,h,r,y):
@@ -891,11 +927,11 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                     a=(j+k/5)*pi*.5
                     ring.append(plate((w-r)*sx+r*cos(a),y,.629+(h-r)*sz+r*sin(a)))
             return ring+[ring[0]]
-        edge=outline(.195,.094,.024,.116)
+        edge=outline(.183,.089,.018,.116)
         for w,h,r,y,mat in (
-                (.195,.092,.023,.098,rubber),(.185,.090,.020,.090,fascia),
-                (.177,.089,.015,.085,black),(.176,.089,.013,.078,belt_trim),
-                (.174,.087,.012,.075,chrome),(.170,.084,.011,.074,machined),
+                (.182,.089,.017,.100,graphite),(.179,.088,.016,.092,rubber),
+                (.176,.087,.014,.087,black),(.173,.086,.012,.079,belt_trim),
+                (.171,.085,.011,.076,chrome),(.169,.084,.010,.075,machined),
                 (.166,.082,.009,.075,alloy),(.165,.081,.008,.080,rubber),
                 (.163,.080,.007,.079,pearl),(.160,.077,.006,.076,pearl),
                 (.158,.075,.005,.076,pearl),(.156,.073,.004,.079,pearl)):
@@ -920,19 +956,24 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         # Moulded boot pull above the recessed plate. The centre arches
         # forward of the lamps, then folds back to meet the bevelled edge.
         def pull(x,y,z):
-            a=abs(x)/.236
-            return x,y+.013*a*a+.006*a**6,z+.002*a**3
-        grid([[pull(x,y,z) for x in (-.236,-.221,-.195,-.159,-.081,0,.081,.159,.195,.221,.236)]
-              for y,z in ((.096,.716),(.052,.716),(.039,.719),(.035,.723),
-                          (.034,.729),(.037,.733),(.046,.736),(.056,.736))],
-             lambda i,j:(black,rubber,fascia,smoked,nickel,machined,coat)[i])
+            a=abs(x)/.249
+            taper=1-.90*a**7
+            return x,.055+.013*a*a+(y-.055)*taper,.730+(z-.730)*taper+.003*a*a
+        pull_x=(-.249,-.241,-.227,-.204,-.168,-.098,0,.098,.168,.204,.227,.241,.249)
+        grid([[pull(x,y,z) for x in pull_x]
+              for y,z in ((.119,.718),(.071,.717),(.047,.716),(.036,.719),
+                          (.033,.724),(.033,.728),(.035,.730),(.039,.733),
+                          (.047,.736),(.063,.737))],
+             lambda i,j:(recess_black,rubber,fascia,smoked,belt_trim,nickel,
+                         machined,coat,coat)[i])
         for x in (-.117,.117):
             # Each lens points down and back into the recess. The lip shields
             # it from direct view, leaving a narrow return at the lower edge.
-            m.box((x,.067,.717),(.055,.035,.010),fascia)
-            grid([[(x+dx,y+.0009*(dx/.022)**2,z) for dx in (-.022,-.017,0,.017,.022)]
-                  for y,z in ((.053,.715),(.055,.709),(.062,.708),(.076,.712),(.079,.715))],
-                 lambda i,j:white if i in (1,2) else smoked)
+            grid([[(x+dx,y+.0016*(dx/.024)**2,z+.002*(dx/.024)**4)
+                   for dx in (-.024,-.021,-.016,0,.016,.021,.024)]
+                  for y,z in ((.049,.719),(.053,.713),(.059,.712),
+                              (.074,.713),(.079,.717),(.079,.720))],
+                 lambda i,j:white if i in (1,2) and 0<j<5 else smoked)
     else:
         m.box((0,.106,.629),(.37,.020,.179),black)
         m.box((0,.091,.629),(.337,.018,.169),machined)
@@ -1009,6 +1050,22 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                   for t,lift in profile],
                  lambda i,j:(coat,coat,fascia,seam,black,coat,coat)[i])
 
+        # One flush tow-eye access panel. Its rounded, slightly raked
+        # shut line follows the stamped bumper through the shoulder crease.
+        def hatch(size,lift):
+            points=[]
+            for j,(sx,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                for k in range(5):
+                    a=(j+k/4)*pi*.5
+                    v=size*(.023*sz+.011*sin(a))
+                    u=size*(.035*sx+.012*cos(a))+.22*v
+                    points.append(on_panel(.607+u,.451+v,lift))
+            return points+[points[0]]
+        grid([hatch(size,lift) for size,lift in
+              ((1.1,-.0003),(1.04,.0018),(1.,.0014),(.941,.0007),
+               (.907,.0024),(.853,.0027),(.793,-.0004))],
+             lambda i,j:(coat,graphite,seam,black,coat,coat)[i])
+
     # Rear boot seam, diffuser, LED guide and individually baffled diodes.
     for s in (-1,1):
         def strip(stations, mat, projection, front=False):
@@ -1031,7 +1088,8 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         strip([(u,.727,.733) for u in half if (.205 if merging else .115)<=u<=.54],machined,.007)
         # Sample every change in deck slope so the seam does not vanish
         # behind the lip. The two ends meet the parting line in the lens.
-        lower=((0,.556),(.205,.556),(.282,.556),(.365,.556),(.47,.557),
+        lower=((0,.556),(.282 if merging else .205,.556),
+               (.322 if merging else .282,.556),(.365,.556),(.47,.557),
                (.518,.562),(.557,.573),(.586,.596),(.601,.624),(.61,.646),
                (.624,.701),(.631,.717),(.638,.732),(.644,.755))
         upper=((.644,.857),(.65,.870),(.658,.890),(.665,.909),(.67,.922),
@@ -1447,16 +1505,19 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
         # different parts of the street as the car changes pitch.
         silver=m.mat((.524,.531,.542),.208,.62)
         def oval(x,z,y):
-            return [(x*cos(a),y,.796+z*sin(a)) for a in np.linspace(0,2*pi,41)]
-        last=oval(.064,.039,.052)
-        for dx,dz,y,mat in ((.064,.039,.033,black),(.062,.037,.027,belt_trim),
-                            (.059,.034,.025,silver),(.056,.031,.024,chrome),
-                            (.052,.028,.026,silver),(.051,.027,.031,steel)):
-            ring=oval(dx,dz,y)
-            ribbon(list(zip(last,ring)),mat)
-            last=ring
-        for a,b in zip(last,last[1:]):
-            m.tri(a,b,(0,.029,.796),black)
+            # Rake the socket with the boot lid and let the polished ridge
+            # run into the dark enamel with a convex return on both axes.
+            return [(x*cos(a),y+.0025*sin(a)+.0016*cos(a)**2,.796+z*sin(a))
+                    for a in np.linspace(0,2*pi,41)]
+        hoops=[oval(x,z,y) for x,z,y in (
+            (.071,.045,.052),(.070,.044,.042),(.067,.041,.039),
+            (.065,.040,.037),(.064,.039,.032),(.062,.037,.028),
+            (.060,.035,.026),(.057,.032,.026),(.054,.029,.029),
+            (.053,.028,.033),(.038,.020,.031),(.018,.009,.029))]
+        grid(hoops,lambda i,j:(coat,coat,seam,black,belt_trim,nickel,
+                               silver,chrome,steel,black,black)[i])
+        for a,b in zip(hoops[-1],hoops[-1][1:]):
+            m.tri(a,b,(0,.028,.796),black)
         # Split, swept fins. Each half has a satin face and a polished chamfer.
         for s in (-1,1):
             tail=(s*.003,.025,.775)
@@ -1470,10 +1531,16 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
             m.tri(wing,cap,tip,chrome)
             m.tri(tail,top,ridge,chrome)
             line([tail,wing,cap,top],.0014,chrome,5)
-        # Reversing camera in the dark underside of the boot pull.
-        m.box((0,.047,.726),(.037,.02,.021),black)
-        m.tube((0,.033,.724),(0,.040,.726),.0085,machined,12)
-        m.tube((0,.032,.724),(0,.034,.724),.0063,black,12)
+        # Offset camera pod below the chrome. The lens looks down towards
+        # the rear edge of the bumper, leaving the pull clear of the latch.
+        cx=.037
+        grid([[(cx+u*w,y+.005*u*u,z+.003*u*u) for u in (-1,-.78,-.43,0,.43,.78,1)]
+              for w,y,z in ((.024,.045,.720),(.021,.036,.716),(.017,.039,.703),
+                            (.016,.046,.700),(.021,.072,.717))],
+             lambda i,j:(fascia,black,graphite,rubber)[i])
+        m.tube((cx,.036,.709),(cx,.046,.714),.009,belt_trim,12)
+        m.tube((cx,.034,.708),(cx,.037,.710),.007,black,12)
+        m.tube((cx,.033,.707),(cx,.035,.709),.004,smoked,10)
     else:
         m.ball((0,.030,.796),(.057,.012,.034),black,16,7)
         mark=[(.053*cos(a),.016,.797+.031*sin(a)) for a in np.linspace(0,2*pi,21)]

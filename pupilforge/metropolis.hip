@@ -268,7 +268,8 @@ struct Stage {
                 float pepper=noise(u*714.f,v*651.f);
                 float grime=spray*sat(.45f+grain*.38f+washout*.17f+.24f*pepper);
                 c=blend(c,V{.041f,.034f,.027f},grime);
-                float peel=.0041f+.0047f*spray;
+                // Orange peel is subdued on a water-covered top coat.
+                float peel=.0028f+.0034f*spray;
                 n=unit(n+turn(V{noise(u*243.f,88.f*v),pepper,
                     noise(114.f*u,136.f*v)}*peel,obj[6],obj[7]));
                 rough+=.13f*grime;
@@ -309,8 +310,42 @@ struct Stage {
                 float swirl=noise(61.f*u+17.f*v,437.f*v+26.f*washout);
                 float etch=splash*sat((swirl+.32f*pepper-.44f)*2.44f);
                 c=c*(1-.39f*side-.29f*aft)+V{.012f,.010f,.008f}*etch;
+                // Dark basecoat under the transparent film. The convex
+                // shoulder and rolled upper edge remain bright in reflection.
+                if(hit.inst==3){
+                    float crown=sat((height-.744f)*8.f);
+                    float rim=sat((fabsf(local.x)-.62f)*4.4f);
+                    float centre=sat((.70f-local.y)*2.f)*(1.f-.72f*rim);
+                    float rear=sat((height-.22f)*4.f)*centre;
+                    c=c*V{.63f,.70f,.77f}*(.74f-.29f*rear+.14f*crown);
+                    float fillet=expf(-sq((height-.904f)*34.f));
+                    float crease=expf(-sq((height-.432f)*21.f));
+                    V bend={.028f*local.x*rear,0,centre*(.054f*fillet-.072f*crease)};
+                    n=unit(n+turn(rollX(bend,obj[8]),obj[6],obj[7]));
+                }
                 rough=fmaxf(.068f,rough-.027f+.061f*etch);
             }
+        }
+        if(k==3&&hit.inst==0&&obj[11]<0.f&&cam[25]<0&&p.z>.43f){
+            // The windshield wiper does not sweep the painted bonnet.
+            // Sample spherical cap slopes in metres on the moving panel.
+            // Pinned drops elongate along the direction of travel.
+            V q=p-origin(obj);
+            float across=(q.x+.021f*q.y)*94.f;
+            float along=q.y*76.f;
+            float cellX=floorf(across),cellY=floorf(along);
+            float size=fract2(cellX+223.f,cellY-61.f);
+            float x=wrap(across)-.22f-.56f*fract2(cellX,cellY+3.f);
+            float y=wrap(along)-.24f-.47f*fract2(cellX+88.f,cellY);
+            float w=.066f+.132f*size;
+            float dx=x/w,dy=y/(w*(.91f+.33f*size));
+            float radial=dx*dx+dy*dy;
+            float cap=sat((1.f-radial)*6.1f)*sat(6.3f*(size-.24f));
+            float ripple=noise(q.x*73.f,q.y*13.f);
+            V slope={dx*.63f,dy*.67f-.059f,0};
+            n=unit(n+slope*cap+V{.005f*ripple,.009f*ripple,0});
+            rough=fmaxf(.043f,rough*(1.f-.43f*cap));
+            c=c*(1.f-.29f*cap);
         }
         if((k==3||k==4)&&obj[11]>=0&&hit.t<17.f){
             // Body-locked runoff and isolated beads. Use a gentler slope on
@@ -444,7 +479,18 @@ struct Stage {
                 float hot=sat(.6f*e.x);
                 // The high stop strip and the LED cores outshine the
                 // light guides. Retain separate diodes in oblique views.
-                e=e*(1.f+1.36f*hot*brake*sat(-dot(n,r)));
+                float direct=sat(-dot(n,r));
+                float gain=hit.inst==3?.54f:1.36f;
+                e=e*(1.f+gain*hot*brake*direct);
+                if(hit.inst==3){
+                    // Prism arrays concentrate the hot core. Keep the
+                    // intervening ribs visible through the moulded lens.
+                    V q=turn(p-origin(obj),obj[6],-obj[7]);
+                    float rib=sat(.55f+.56f*cosf((q.x+.35f*q.z)*811.f));
+                    float close=sat((13.f-hit.t)*.14f);
+                    float optic=1.f-close*(1.f-rib)*.49f;
+                    e=e*V{1.f,1.17f,.86f}*(optic*(.51f+.24f*direct));
+                }
             }
         }
         if(k==2&&cam[25]<0){
@@ -841,7 +887,7 @@ struct Stage {
                 float diffuse=1.f;
                 if(cam[25]<0&&l[7]==2){
                     float close=1.f-sat((d2-9.f)/39.f);
-                    if(s.k==3)diffuse-=close*(.81f+.087f*sat(1-2*p.z));
+                    if(s.k==3)diffuse-=close*(.83f+.087f*sat(1-2*p.z));
                     if(s.k==9)diffuse-=close*.44f;
                     if(s.k==0||s.k==1){
                         // The lower edge of the projector beam has a soft
@@ -862,7 +908,7 @@ struct Stage {
                 if(cam[25]<0&&l[7]==2&&s.k==3){
                     // The broad projector is resolved at bumper distance.
                     // Limit the hot core to preserve the shape of the panel.
-                    sheen*=.021f+.82f*sat((d2-2.f)*.064f);
+                    sheen*=.021f+.43f*sat((d2-2.f)*.059f);
                 }
                 spec=spec+power*(ndf*sheen*angle);
             }
@@ -1808,6 +1854,22 @@ struct Stage {
                     float feather=sat((.65f-p.z)*2.7f)*soil;
                     mirror=blend(mirror,undercoat,.41f*feather);
                     weight=weight*(cam[66]*(1.f-.32f*feather));
+                    if(h.inst==0&&objects[11]<0.f){
+                        // A thin film over the bonnet broadens the reflected
+                        // brake lights without changing the direct view.
+                        weight=weight*V{.82f,.90f,.93f};
+                        mirror=blend(mirror,undercoat,.17f);
+                    }
+                    if(h.inst==3){
+                        float edge=sat((1.f-ndv)*1.6f);
+                        // Reduce diffuse fill on the boot lid, preserving
+                        // the side panels at grazing incidence.
+                        result=result*(.55f+.33f*edge);
+                        // The horizon runs over the curved shoulder as a
+                        // thin ribbon, leaving dark paint between highlights.
+                        float roll=sat((fabsf(s.n.z)-.23f)*2.4f);
+                        weight=weight*(.64f+.69f*edge+.18f*roll);
+                    }
                 }
             }
             if(cam[25]<0&&window){
@@ -1829,7 +1891,16 @@ struct Stage {
                         // A second windscreen behind the tinted rear pane.
                         // Lights and occupants inside the sedan bypass this loss.
                         if(cam[25]<0)through*=1.f-.952f*sat((s.metal-.025f)*21.f);
-                        transmission=secondary(behind+ray*.008f,ray,.001f,rx,ry)*through;
+                        if(cam[25]<0&&p.z>1.f&&inner.inst==h.inst){
+                            // The inner face and opposite pane sit beyond
+                            // the heater wires. Tint, obliquity and airborne
+                            // moisture cut the contrast of remote lamps.
+                            float cosine=sat(-dot(m.n,ray));
+                            through*=.72f*(1.f-fifth(1.f-cosine));
+                            V external=secondary(behind+ray*.008f,ray,.007f,rx,ry);
+                            float bright=fmaxf(external.x,fmaxf(external.y,external.z));
+                            transmission=external*(through/(1.f+.42f*bright));
+                        }else transmission=secondary(behind+ray*.008f,ray,.001f,rx,ry)*through;
                     }
                     else if(cam[25]<0&&inner.inst==h.inst&&behind.z>1.00f&&m.k!=7&&m.k!=8){
                         // A closed cabin is lit mostly from its sides. Separate
@@ -1844,11 +1915,55 @@ struct Stage {
                         float back=sat(-face.y+.21f*face.z)*sat(1.94f-eye.y);
                         V fill=V{.107f,.104f,.104f}+V{.24f,.264f,.32f}*(open*band)
                              +V{.048f,.093f,.121f}*dash+V{.114f,.116f,.127f}*back;
+                        // Light moves across the seat back under each
+                        // street lamp. Project the incoming direction to
+                        // the side aperture before integrating its flux.
+                        for(int i=0;i<(int)cam[19];++i){
+                            const float* l=lights+10*i;
+                            if(l[7]!=1&&l[7]!=3)continue;
+                            V delta=lampDelta(l,behind);
+                            float d2=dot(delta,delta);
+                            if(d2>1600.f)continue;
+                            V d=turn(delta,car[6],-car[7])*rsqrtf(.01f+d2);
+                            float t=fmaxf(0.f,.735f-copysignf(1.f,d.x)*eye.x)/(.01f+fabsf(d.x));
+                            float apertureY=eye.y+t*d.y;
+                            float top=h.inst==3?1.37f:1.61f;
+                            float alpha=sat(.69f+(top-eye.z-t*d.z)*4.1f);
+                            float forward=sat((fabsf(apertureY-1.92f)-.16f)*3.f);
+                            alpha*=sat((3.02f-apertureY)*4.f)*sat((apertureY-.74f)*4.f);
+                            float rim=sat(dot(d,face)*.84f+.16f);
+                            float f=alpha*rim*(.25f+.75f*forward);
+                            float spill=f*sat((1600.f-d2)*.002f)/(6.f+d2+sq(l[6]));
+                            fill=fill+load(l+3)*((h.inst==3?1.66f:.31f)*spill);
+                        }
+                        if(h.inst==3){
+                            // A small amount of light from the high stop
+                            // lamp spills under its shroud onto the shelf.
+                            float brake=2.f*(car[11]-(int)car[11]);
+                            float trap=sat((1.27f-eye.z)*7.f)*sat(2.27f-eye.y);
+                            float spill=trap*brake*sat(.53f-.64f*face.y);
+                            fill=fill+V{.32f,.009f,.003f}*(spill/(.56f+sq(eye.x*5.f)));
+                        }
                         transmission=m.c*fill+m.e;
                     }
                     else transmission=m.c*V{.31f,.34f,.37f}+m.e;
                 }
                 result=result*.19f+transmission*V{.42f,.52f,.49f}*(.47f+ndv*.53f);
+                if(cam[25]<0&&p.z>1.f&&h.t<23.f){
+                    // Weak internal return from the far face of the pane.
+                    // A compound curve changes its offset across the view.
+                    const float* body=objects+12*h.inst;
+                    V local=rollX(turn(p-origin(body),body[6],-body[7]),-body[8]);
+                    float edge=1.f-ndv;
+                    float r0=fresnel(ndv,1.515f);
+                    float close=sat((23.f-h.t)*.17f)*sat((p.z-1.f)*25.f);
+                    V ghost=unit(r+s.n*(.004f+.012f*edge)+V{0,0,.007f*local.z});
+                    V innerReturn=secondary(org,ghost,.0095f,ry,-rx,carMirror);
+                    mirror=blend(mirror,innerReturn*V{.78f,.86f,.85f},.31f*close);
+                    float pane=fminf(.97f,.015f+1.23f*r0);
+                    float runoff=noise(local.x*27.f+local.y*18.f,local.z*5.f);
+                    weight=blend(weight,splat(pane*(.98f+.068f*runoff)),close);
+                }
                 if(cam[25]<0&&h.inst==3){
                     const float* car=objects+12*h.inst;
                     V v=rollX(turn(p-origin(car),car[6],-car[7]),-car[8]);

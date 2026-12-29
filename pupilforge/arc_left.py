@@ -498,6 +498,73 @@ def build(m):
     screen=m.mat((.092,.126,.15),.17,.17,(.12,.246,.31))
     opal=m.mat((.287,.349,.377),.32,emit=(.186,.263,.284))
 
+    def lathe(f,x,d,z,levels,finish,count=10):
+        # Each ring is measured in the plane of the local shop frontage.
+        # Shift the axis between rings for leaning bodies and lamp shades.
+        prev=None
+        for dz,dx,w,depth in levels:
+            ring=[f.at(x+dx+w*cos(i*2*pi/count),d+depth*sin(i*2*pi/count),z+dz)
+                  for i in range(count)]
+            if prev is not None:
+                for k in range(count):
+                    m.quad(prev[k-1],ring[k-1],ring[k],prev[k],finish)
+            else:
+                for k in range(2,count):
+                    m.tri(ring[0],ring[k-1],ring[k],finish)
+            prev=ring
+        for k in range(2,count):
+            m.tri(prev[0],prev[k],prev[k-1],finish)
+
+    def pendant(f,x,d,ceiling,drop,r,light):
+        # A metal lip catches the lamplight along the flared edge.
+        z=ceiling-drop
+        m.tube(f.at(x,d,z+.083),f.at(x,d,ceiling+.021),.017,slate,5)
+        lathe(f,x,d,z,((-.14,0,r,r),(-.09,0,r*.97,r*.97),
+                       (.086,0,r*.32,r*.32),(.152,0,.051,.051)),bronze)
+        m.ball(f.at(x,d,z-.149),(r*.81,r*.81,r*.257),light,9,5)
+
+    def reader(f,x,d,z,s,coat):
+        # Feet on the floor, leaning over an open book. Both forearms
+        # rest on the tabletop, with the near elbow slightly further out.
+        for a in (-1,1):
+            knee=f.at(x+s*.391,d+a*.118,z+.411)
+            m.tube(f.at(x,d+a*.091,z+.487),knee,.091,slate,7)
+            m.tube(knee,f.at(x+s*.308,d+a*.115,z+.109),.064,slate,6)
+            f.box(x+s*.368,d+a*.129,z+.067,.236,.135,.113,shadow)
+            elbow=f.at(x+s*(.265+a*.046),d+.21*a,z+.816)
+            m.tube(f.at(x+.129*s,d+.159*a,z+.979),elbow,.073,coat,6)
+            m.tube(elbow,f.at(x+.489*s,d+.103*a,z+.802),.053,coat,6)
+        lathe(f,x,d,z,((.438,0,.169,.182),(.643,.012*s,.149,.177),
+                       (.921,.098*s,.152,.206),(.999,.159*s,.139,.199),
+                       (1.088,.201*s,.068,.081)),coat)
+        m.ball(f.at(x+.266*s,d,z+1.146),(.121,.112,.147),bronze,9,5)
+        m.ball(f.at(x+.242*s,d,z+1.208),(.13,.126,.124),shadow,9,5)
+        f.box(x-.146*s,d,z+.695,.078,.414,.517,oak)
+        f.box(x,d,z+.412,.407,.459,.065,oak)
+        for a in (-1,1):
+            f.box(x+a*.157,d,z+.206,.068,.412,.397,pewter)
+
+    def pot(f,x,d,z,scale):
+        # Leaves wrap and then trail over the rim. Their creased blades
+        # separate from the vanishingly thin petioles in silhouette.
+        def p(a,b,c):
+            return f.at(x+a*scale,d+b*scale,z+c*scale)
+        lathe(f,x,d,z,((0,0,.131*scale,.131*scale),
+                       (.274*scale,0,.186*scale,.186*scale),
+                       (.308*scale,0,.181*scale,.181*scale)),oak)
+        for i in range(11):
+            a=2.4*i
+            r=.235+.108*sin(i*4.03)
+            h=.792+.206*sin(i*1.373)
+            u,v=cos(a),sin(a)
+            node=p(r*u*.64,r*v*.64,h*.77)
+            m.tube(p(0,0,.293),node,.013*scale,foliage,4)
+            tip=p((r+.144)*u,(r+.144)*v,h-.085)
+            mid=p(r*u,r*v,h)
+            for side in (-1,1):
+                edge=p(r*u-.076*v*side,r*v+.076*u*side,h-.06)
+                m.quad(node,edge,tip,mid,foliage if i%4 else fin_back)
+
     def guest(f,x,d,base,side,standing=False):
         # Bend the spine towards the table, with one arm reaching over
         # the counter. 'base' is the finished floor in this room.
@@ -571,6 +638,37 @@ def build(m):
                 u=w*(.243 if k==11 else -.354)+i*.216
                 h=.231-.061*i
                 f.box(u,.626,z+1.22+h*.5,.184,.232,h,linen)
+            if k==10:
+                # Near the end wall, the counter is seen almost end-on.
+                # Put a patron on the high stool in front of the pass.
+                seat=-1.137
+                guest(f,seat,1.196,z+.455,1)
+                m.tube(f.at(seat,1.193,z+.25),f.at(seat,1.193,z+.919),.082,pewter,7)
+                m.tube(f.at(seat,1.193,z+.877),f.at(seat,1.193,z+.963),.239,lacquer,10)
+                m.tube(f.at(seat,1.174,z+.99),f.at(seat+.358,1.226,z+.855),.106,shadow,7)
+                m.tube(f.at(seat+.358,1.226,z+.855),f.at(seat+.267,1.193,z+.369),.075,shadow,7)
+                m.tube(f.at(seat+.123,1.154,z+1.364),f.at(seat+.263,.928,z+1.243),.065,slate,6)
+                lathe(f,seat+.482,.819,z+1.224,((0,0,.061,.061),(.126,0,.086,.086)),opal,8)
+                # A bowed paper lamp beside the return. The two ferrules
+                # and a handful of bamboo ribs show through its shade.
+                x,d=-w/2-.268,1.097
+                m.tube(f.at(x,d,z+2.318),f.at(x,d,z+2.829),.018,recess,5)
+                f.box(x+.194,d,z+2.854,.539,.118,.096,bronze)
+                lathe(f,x,d,z+1.567,((0,0,.117,.117),(.147,0,.197,.197),
+                                     (.343,0,.213,.213),(.625,0,.189,.189),
+                                     (.748,0,.118,.118)),lantern,12)
+                for h,r in ((1.567,.126),(2.309,.128)):
+                    m.tube(f.at(x,d,z+h-.032),f.at(x,d,z+h+.031),r,shadow,10)
+                for i in range(5):
+                    h=1.758+.097*i
+                    r=.216-.004*(i-2)**2
+                    m.tube(f.at(x,d,z+h),f.at(x,d,z+h+.014),r,bronze,12)
+                for i in range(5):
+                    f.box(x+.178,.021+.113*i,z+1.678,.092,.053,2.45,oak)
+                for i in range(2):
+                    a=1.164+i*.31
+                    lathe(f,a,.714,z+1.222,((0,0,.084,.084),(.192,0,.085,.085),
+                                             (.304,0,.053,.053),(.382,0,.053,.053)),bronze,7)
             if k==11:
                 guest(f,.63,1.169,z+.247,-1)
                 f.box(.735,1.198,z+.526,.185,.166,.529,bronze)
@@ -665,8 +763,61 @@ def build(m):
                 u=left+(col+.5)*pitch
                 f.box(u,-.061,z+1.65,.071,.091,FLOOR,bronze)
                 f.box(u,-.064,z+.71,pitch,.115,.19,zinc)
-                if j==1:
-                    f.panel(u,-.139,z+1.76,pitch-.13,2.49,mirror if col!=2 else night)
+                if j==1 and col!=2:
+                    f.panel(u,-.139,z+1.76,pitch-.13,2.49,mirror)
+                if j==1 and col==2:
+                    # The last reading table above the closed shop. The
+                    # adjacent bays retain the street reflections.
+                    floor=z+.295
+                    f.box(u-1.58,-1.26,z+1.653,.123,2.37,2.732,oak)
+                    f.box(u+1.586,-1.263,z+1.655,.119,2.36,2.73,cladding)
+                    f.box(u,-2.327,z+1.615,3.108,.176,2.654,plaster)
+                    f.box(u-.64,-2.177,z+1.552,1.66,.124,2.411,linen)
+                    for dx in (.309,.873,1.435):
+                        f.box(u+dx,-2.04,z+1.614,.049,.313,2.536,oak)
+                    for i in range(5):
+                        h=z+.565+.396*i
+                        f.box(u+.874,-2.038,h,1.16,.363,.061,oak)
+                        for t in range(8):
+                            if (i+t*3)%7<2:
+                                continue
+                            height=.241+.071*sin(t*3.73+i)
+                            f.box(u+.398+t*.132,-2.058,h+.032+height*.5,
+                                  .122,.256,height,(bronze,grey,lacquer,oak)[(i+t)%4])
+                    f.box(u-.061,-1.047,floor+.713,.911,.821,.075,oak)
+                    f.box(u-.061,-1.047,floor+.341,.121,.519,.678,slate)
+                    reader(f,u-.724,-1.083,floor,1,shadow)
+                    pendant(f,u-.183,-1.163,z+2.951,.794,.274,tungsten)
+                    for side in (-1,1):
+                        spine=u-.14
+                        a=spine+.178*side
+                        m.quad(f.at(spine,-1.199,floor+.754),f.at(a,-1.199,floor+.795),
+                               f.at(a,-.941,floor+.795),f.at(spine,-.941,floor+.754),linen)
+                    m.tube(f.at(u+.173,-.96,floor+.752),f.at(u+.173,-.96,floor+.899),.072,plaster,7)
+                    pot(f,u+1.13,-.629,floor,1.144)
+                    # Stack the folded screen against the right-hand reveal.
+                    for i in range(5):
+                        f.box(u+1.067+i*.096,-.311+.057*(i%2),z+1.699,
+                              .107,.136,2.432,oak if i%2 else curtain)
+                    f.box(u,-.239,z+2.842,pitch-.158,.183,.163,bronze)
+                    f.box(u,-.115,z+.464,pitch-.099,.176,.234,slate)
+                    # The entrance canopy below the window is folded zinc,
+                    # with stays running back into the stone piers.
+                    for i in range(3):
+                        a=u-2.74+1.46*i
+                        b=a+1.446
+                        m.quad(f.at(a,.154,3.171),f.at(a,1.542,2.733),
+                               f.at(b,1.542,2.733),f.at(b,.154,3.171),pewter)
+                        f.box(a+.726,1.528,2.679,1.459,.125,.153,bronze)
+                        if i==1:
+                            f.box(a+.537,1.386,2.667,1.032,.226,.056,lantern)
+                    for x in (u-1.609,u+1.554):
+                        m.tube(f.at(x,.375,3.67),f.at(x,1.512,2.723),.036,zinc,5)
+                    f.box(u-.938,.229,1.704,.129,.227,2.294,bronze)
+                    f.box(u-.868,.338,1.709,.031,.071,2.288,pewter)
+                    f.box(u+.761,.242,1.698,.119,.227,2.31,bronze)
+                    f.box(u-.167,.138,2.412,1.491,.269,.513,oak)
+                    f.box(u-.167,.281,2.424,1.417,.037,.359,plaster)
                 if j==2:
                     # The bookshop workroom: wall-mounted shelving, stacks
                     # of different heights, warm pendant over the till.
@@ -697,6 +848,23 @@ def build(m):
                         f.box(u-.48,-1.35,z+1.37,.135,.14,.48,shadow)
                         f.box(u-.48,-1.35,z+1.67,.72,.11,.46,recess)
                         f.panel(u-.48,-1.28,z+1.67,.656,.395,screen)
+                        # One articulated lamp reaches in from the dark end
+                        # of the desk. Shelves recede behind the occupied seat.
+                        m.tube(f.at(u-.979,-1.124,z+1.132),f.at(u-1.215,-1.178,z+1.592),.039,bronze,6)
+                        m.tube(f.at(u-1.215,-1.178,z+1.592),f.at(u-.883,-1.166,z+1.942),.04,pewter,6)
+                        lathe(f,u-.881,-1.162,z+1.827,((0,.031,.142,.137),
+                              (.113,0,.064,.059),(.142,-.023,.047,.048)),shadow,8)
+                        m.ball(f.at(u-.836,-1.162,z+1.821),(.105,.098,.037),cool,8,4)
+                        f.box(u+.929,-.766,z+1.14,.119,.146,.708,slate)
+                        m.ball(f.at(u+.903,-.771,z+1.25),(.112,.158,.287),slate,7,5)
+                        m.ball(f.at(u+.573,-.915,z+1.725),(.134,.158,.122),shadow,9,4)
+                        m.ball(f.at(u+.689,-.92,z+1.765),(.074,.094,.085),shadow,7,4)
+                        for h in (1.466,2.137):
+                            f.box(u+.862,-2.263,z+h,1.289,.31,.069,bronze)
+                        for i in range(6):
+                            h=.21+.121*cos(i*2.34)
+                            f.box(u+.352+i*.153,-2.271,z+1.505+h*.5,
+                                  .132,.224,h,slate if i%3 else curtain)
                         f.box(u+.43,-1.55,z+2.89,.86,.24,.096,service)
                     else:
                         f.box(u,-1.9,z+1.16,2.37,.64,1.62,cladding)
@@ -707,11 +875,8 @@ def build(m):
                     f.box(u,-1.92,z+.77,2.82,.65,.83,lacquer)
                     f.box(u,-1.62,z+.68,2.76,.48,.221,curtain)
                     if col==2:
-                        f.box(u+.69,-.59,z+.68,.56,.53,.64,recess)
-                        for k in range(8):
-                            b=.86+.441*sin(5.91*k+1.36)
-                            f.box(u+.69+.259*sin(k*3.63),-.59+.18*cos(k),
-                                  z+.92+b/2,.142,.15,b,foliage)
+                        f.box(u+.491,-.908,z+.559,.819,.621,.539,oak)
+                        pot(f,u+.511,-.872,z+.828,1.362)
                 # The roller shades are operated separately, with visible
                 # slats in just the partly open front row.
                 drop={2:(1.37,0,.27),3:(2.18,1.77,.58),4:(.46,.83,0)}.get(j)
@@ -1046,9 +1211,32 @@ def build(m):
         f.box(0,.84,z+1.31,w+.012,.084,.079,nickel)
         for t in (-.43,-.12,.24,.48):
             f.box(w*t,.81,z+.71,.069,.093,1.18,pewter)
+        if j==2 and k==12:
+            # Two people at the lobby doors, backlit by the corridor.
+            # The rail cuts across their waists as the car goes past.
+            f.box(-.667,.204,z+1.712,2.147,.096,2.334,oak)
+            f.box(-.803,.287,z+1.921,1.742,.083,1.937,linen)
+            f.box(-.973,.367,z+1.887,.076,.087,2.061,pewter)
+            f.box(-.736,.413,z+2.736,1.642,.185,.081,plaster)
+            for x,s,h in ((-1.234,1,1.735),(-.423,-1,1.589)):
+                lathe(f,x,.59,z+.201,((.728,0,.186,.154),
+                      (h-.603,-s*.039,.16,.145),(h-.371,0,.222,.144),
+                      (h-.274,s*.044,.071,.079)),shadow,8)
+                m.ball(f.at(x+.046*s,.597,z+h+.054),(.121,.121,.148),bronze,8,5)
+                m.ball(f.at(x+.034*s,.591,z+h+.111),(.123,.127,.119),shadow,8,5)
+                m.tube(f.at(x+s*.133,.683,z+h-.224),
+                       f.at(x+s*.262,.691,z+1.402),.073,slate,6)
+            m.tube(f.at(-.976,.693,z+1.397),f.at(-.712,.701,z+1.55),.069,shadow,6)
+        elif j==2 and k==13:
+            f.box(-.573,.391,z+1.009,2.038,.489,.711,bronze)
+            for n,h in enumerate((.721,.409,.892)):
+                pot(f,-1.187+n*.612,.41,z+1.368,h)
         if (j+k)%3!=2:
             x=w*(.21 if k%2 else -.29)
-            f.box(x,.58,z+2.846,1.29,.168,.105,lantern if j==2 else service)
+            if j==2 and k in (11,13):
+                pendant(f,x,.587,z+2.941,.423,.244,lantern)
+            else:
+                f.box(x,.58,z+2.846,1.29,.168,.105,lantern if j==2 else service)
         if j==5 and k in (10,11):
             f.box(0,.31,z+.996,w-.31,.45,.69,bronze)
             for i in range(9):

@@ -1,5 +1,5 @@
 """Fleet livery, occupied cabin and optical trim for the compact taxi."""
-from math import cos, hypot, pi, sin, sqrt, tau
+from math import cos, exp, hypot, pi, sin, sqrt, tau
 
 import numpy as np
 
@@ -36,6 +36,132 @@ def _loft(m, sections, material, sides=12):
                 mat=material(j) if callable(material) else material
                 m.quad(previous[j-1],previous[j],ring[j],ring[j-1],mat)
         previous=ring
+
+
+def _surface(m,rows,material):
+    """A smooth open-ended sweep with no split at the meridian."""
+    p=np.asarray(rows)
+    n=np.cross(np.roll(p,-1,axis=1)-np.roll(p,1,axis=1),np.gradient(p,axis=0))
+    n/=np.maximum(np.linalg.norm(n,axis=2,keepdims=True),1.e-12)
+    for i in range(len(p)-1):
+        for j in range(len(p[i])):
+            mat=material(i,j) if callable(material) else material
+            m.quad(p[i,j-1],p[i,j],p[i+1,j],p[i+1,j-1],mat,
+                   (n[i,j-1],n[i,j],n[i+1,j],n[i+1,j-1]))
+
+
+def _driver_face(m,x,y,z,hair,shade):
+    """Profile in millimetres relative to eye height. +Y faces the road."""
+    # Half-width, forward plane and occiput vary independently, especially
+    # at the jaw. The near cheek catches more side spill than the eye socket.
+    profile=np.array([(-108,19,77,43),(-103,37,88,9),(-91,53,93,-18),
+                      (-79,61,88,-38),(-71,65,92,-45),(-65,67,94,-49),
+                      (-59,69,93,-54),(-49,72,91,-61),(-40,74,92,-69),
+                      (-35,76,93,-72),(-31,77,93,-74),(-27,78,93,-76),
+                      (-22,79,94,-79),(-17,81,94,-81),(-9,82,95,-84),
+                      (0,83,95,-89),(8,84,94,-91),(18,85,97,-94),
+                      (30,85,97,-96),(51,83,92,-95),(74,76,79,-89),
+                      (95,58,65,-76),(112,31,37,-52)])
+    def point(h,a,push=0):
+        w,front,rear=[np.interp(h,profile[:,0],col) for col in profile.T[1:]]
+        u=w*sin(a)
+        v=.5*(front+rear+(front-rear)*cos(a))
+        if cos(a)>0:
+            def bump(cx,cy,rx,ry):
+                return exp(-((abs(u)-cx)/rx)**2-((h-cy)/ry)**2)
+            v+=(-10*bump(32,2,19,11)+5*bump(31,17,26,8)
+                +7*bump(45,-16,22,17)+8.5*bump(0,-6,12,24)
+                +13.4*bump(0,-26,14,12)+6*bump(13,-32,11,8)
+                +2.5*bump(0,-60,19,6)-6*bump(49,-66,20,18))
+        # The driver holds the chin back and sights just left of straight.
+        return (x+.001*(u-.07*v),y+.001*(v+.07*u+.041*h+push),z+.001*(h-.026*u))
+
+    skin=[m.mat((.146*k,.073*k,.048*k),.79) for k in (.27,.43,.58,.77,.96,1.12)]
+    eyes=m.mat((.112,.087,.066),.63)
+    lip=m.mat((.078,.027,.023),.73)
+    angles=np.radians((-180,-133,-105,-86,-68,-55,-43,-33,-25,-17,-11,-5,0,
+                       5,11,17,25,33,43,55,68,79,89,101,119,143))
+    def tone(i,j):
+        h=.5*(profile[i,0]+profile[i+1,0])
+        a=abs(.5*(angles[j-1]+angles[j]))
+        if j==0 or h<-95 or a>1.56:
+            return skin[0]
+        if (-9<h<8 and .13<a<.79) or (-40<h<-30 and a<.31):
+            return skin[1]
+        if h<-66 or a>1.17:
+            return skin[2]
+        if a<.12 or (-27<h<-9 and .29<a<.76):
+            return skin[5]
+        return skin[3 if a>.85 or h<-46 else 4]
+    _surface(m,[[point(h,a) for a in angles] for h in profile[:,0]],tone)
+    for s in (-1,1):
+        def detail(path,material,lift):
+            _strip(m,[(point(h-r,s*a,lift),point(h+r,s*a,lift)) for a,h,r in path],material)
+        detail(((.13,16,.8),(.27,19,3.4),(.49,21,3.8),(.73,16,1.2)),hair,2)
+        detail(((.19,2,.4),(.33,3,3.3),(.45,3,3),(.6,1,.4)),eyes,2)
+        detail(((.295,3,1),(.35,3,3.7),(.42,3,3),(.45,3,.6)),hair,3.2)
+        detail(((.18,3,.4),(.35,6,1.6),(.49,5,1.5),(.63,1,.7)),hair,4.1)
+        detail(((.054,-34,.6),(.145,-33,2.2),(.21,-32,.4)),hair,2.6)
+        detail(((0,-63,3.2),(.11,-64,4.3),(.24,-63,2.7),(.35,-60,.3)),lip,1.6)
+        detail(((0,-63,.8),(.155,-63.5,1.3),(.31,-61,.6)),hair,2.8)
+    m.ball((x+.083,y-.009,z-.016),(.016,.019,.034),skin[3],10,6)
+    m.ball((x+.096,y-.011,z-.014),(.005,.012,.022),shade,8,4)
+    m.ball((x+.099,y+.001,z-.019),(.005,.006,.009),skin[4],7,4)
+    # A short sideburn, swept temples and a shallow part above the brow.
+    rows=[]
+    for height,w,r in ((-.08,.068,.071),(-.027,.092,.097),(.023,.096,.114),
+                       (.081,.096,.117),(.111,.078,.098),(.134,.047,.062),(.14,.002,.003)):
+        row=[]
+        for i in range(22):
+            a=tau*i/22
+            rise=max(0,.063-height)*max(0,cos(a))**.74
+            wave=min(1.,w/.069)*(.007*sin(3*a)-.005*sin(a))
+            row.append((x+w*sin(a),y-.014+r*cos(a)+height*.043,z+height+rise+wave))
+        rows.append(row)
+    _surface(m,rows,hair)
+
+
+def _driver_arms(m,cloth,linen,skin,shade):
+    """Gathered suit sleeves and fingers curled around the inclined wheel."""
+    lapel=m.mat((.042,.049,.059),.79)
+    shadow=m.mat((.015,.018,.026),.85)
+    for s in (-1,1):
+        rows=[]
+        for width,forward,height,radius in (
+                (.141,2.31,1.227,.033),(.166,2.33,1.211,.078),
+                (.18,2.369,1.171,.082),(.21,2.438,1.071,.064),
+                (.217,2.467,1.029,.072),(.216,2.492,1.015,.066),
+                (.205,2.521,1.026,.06),(.193,2.542,1.044,.069),
+                (.173,2.572,1.067,.058),(.161,2.645,1.104,.05),
+                (.16,2.664,1.111,.056),(.158,2.677,1.117,.048),
+                (.157,2.691,1.125,.044)):
+            rows.append((.416+s*width,forward,height-(.023 if s<0 else 0),radius))
+        path=np.asarray(rows)
+        frame=np.gradient(path[:,:3],axis=0)
+        frame/=np.linalg.norm(frame,axis=1,keepdims=True)
+        up=np.cross(frame,(1.,0.,0.))
+        up/=np.linalg.norm(up,axis=1,keepdims=True)
+        out=np.cross(up,frame)
+        a=np.arange(10)*tau/10
+        rings=path[:,None,:3]+path[:,None,3:]*(
+            np.cos(a)[None,:,None]*out[:,None,:]+np.sin(a)[None,:,None]*up[:,None,:])
+        def material(i,j):
+            if i==11:
+                return linen
+            return shadow if i in (4,7,9) else lapel if i in (1,6,10) else cloth
+        _surface(m,rings,material)
+        # The thumb is on the inner face, with the four tips curling over
+        # the front. Stagger the hands a little around the inclined rim.
+        angle=1.11 if s>0 else 1.26
+        def grip(a,r,d):
+            return (.416+s*r*sin(a),2.735+.049*cos(a)+d,1.079+.166*cos(a)+.29*d)
+        m.tube(tuple(path[-1,:3]),grip(angle,.181,-.014),.032,skin,8)
+        m.ball(grip(angle,.18,-.009),(.038,.033,.045),skin,10,6)
+        m.tube(grip(angle,.16,-.015),grip(angle-.24,.152,-.008),.014,skin,7)
+        for j in range(4):
+            b=angle+(j-1.5)*.108
+            m.tube(grip(b,.197,-.014),grip(b,.19,.018),.01,skin,6)
+            m.tube(grip(b,.19,.018),grip(b,.164,.021),.009,shade,6)
 
 
 def _cabin(m,black,steel):
@@ -110,6 +236,9 @@ def _cabin(m,black,steel):
         m.tube((x,y-.022,z-.126),(x-.013,y,z-.045),.059,shade,10)
         x-=.011 if driver else .045
         y+=.015 if driver else .044
+        if driver:
+            _driver_face(m,x,y,z,hair,shade)
+            continue
         def complexion(j):
             return cheek if j in (1,2,3,4) else skin if j in (5,14,15,0) else shade
         _loft(m,[(x,y+.054,z-.106,.03,.038),(x,y+.028,z-.085,.056,.065),
@@ -127,20 +256,10 @@ def _cabin(m,black,steel):
                          for a in np.linspace(0,tau,17)])
         for low,high in zip(rows,rows[1:]):
             _strip(m,list(zip(low,high)),hair)
-        if driver:
-            _rail(m,[(x+.094,y-.023,z+.011),(x+.081,y+.071,z+.015),
-                     (x+.054,y+.102,z+.014),(x+.011,y+.107,z+.015)],.003,black)
-            m.ball((x+.047,y+.089,z+.012),(.012,.008,.005),hair,7,4)
-        else:
-            m.ball((x-.034,y-.116,z+.038),(.072,.055,.063),hair,10,6)
+        m.ball((x-.034,y-.116,z+.038),(.072,.055,.063),hair,10,6)
 
     # Steering wheel, angled driver arms and the shoulder belt.
-    for s in (-1,1):
-        elbow=(.413+s*.216,2.493,1.008)
-        hand=(.416+s*.153,2.761,1.155)
-        m.tube((.417+s*.169,2.351,1.185),elbow,.067,cloth,9)
-        m.tube(elbow,hand,.047,cloth,8)
-        m.ball(hand,(.042,.053,.048),skin,8,5)
+    _driver_arms(m,cloth,linen,skin,shade)
     _rail(m,[(.416+.173*sin(a),2.735+.049*cos(a),1.079+.166*cos(a))
              for a in np.linspace(0,tau,21)],.018,black,7)
     m.quad((.682,2.079,1.425),(.682,2.124,1.425),
