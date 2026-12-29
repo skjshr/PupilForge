@@ -2,11 +2,23 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City26 · the taxi
+
+![Three points of view in the same CG street. An exterior camera follows the taxi at frame 124. The lower panels show the taxi reflecting brake lights at 186 and the view from behind at 157.](city26.jpg)
+
+The current scene has 579,295 packed triangles and a procedural wet road. The exterior camera and both driver views above use the same street, traffic and lights.
+
+- **Frame 63**. Watch the reflection of the bank sign cross the long puddles. Narrow ridges break up the image. The camera still picks up the smaller light sources between the wheel paths.
+- **Frames 124–157**. The taxi's tyres and wheel covers spin inside fixed wheel wells. The taxi has a driver, a rear passenger, fitted seat covers and a fare display. The high red running lights end above the separate lower reflectors. Pass the hotel dining room, then a quieter bar with a cooler service opening.
+- **Frames 178–192**. Look at the red highlights on the left as the sedan brakes. Each door changes the reflected view around its own crease. The occupants are static. The camera, suspension, wheel travel and surface normals change the reflections.
+
+Render with [the boulevard settings](#city24--wet-pavement-and-car-reflections). Rebuild the [native library](native.md) after upgrading. To compare bodywork in one session, try [replacing a vehicle](agents.md#replace-a-traffic-model-in-python). The [City25 source](https://github.com/skjshr/PupilForge/tree/61d25e0f7938b62ece4ebf0647c59e1ab5c5a800) remains available for comparison.
+
 ## City25 · motion on the boulevard
 
 ![Bare geometry and lit render of the exit sign over the left lane, the wet roadway and a car entering on the right.](city25.jpg)
 
-The city uses 563,325 triangles and an analytic road. Both views above use the same wider inspection camera at frame 63. The two portrait movies use the driver's view. Street names and route numbers are part of a fictional road layout.
+City25 used 563,325 triangles and an analytic road. Both views above use the same wider inspection camera at frame 63. The two portrait movies use the driver's view. Street names and route numbers are part of a fictional road layout.
 
 - **Frame 22**. Look through the side glass at the nearest crash barrier. The zinc, exposed edges and water below the bolts follow the steel around the bend.
 - **Frames 49–69**. A cantilevered exit sign clears the skyline. Its reflection passes from the pavement to the hood. The panel lighting approximates two floodlights and the angular response of reflective lettering.

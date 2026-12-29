@@ -60,6 +60,26 @@ class VariantTests(unittest.TestCase):
         self.addCleanup(kernel.close)
         return kernel
 
+    def test_resident_splice_moves_only_changed_rows_from_host(self):
+        source=self.gpu.Resident(np.zeros((6,3),"f"))
+        data=np.ones((3,3),"f")
+        addresses=iter((8192,12288))
+        self.hip.hipMalloc.side_effect=lambda p,_: setattr(p._obj,"value",next(addresses))
+        self.hip.hipMemcpy.reset_mock()
+        for start,stop,rows in ((1,1,data),(-1,3,data),(0,7,data),(1,3,data[:,::-1])):
+            with self.assertRaises(ValueError):
+                source.with_rows(start,stop,rows)
+        updated=source.with_rows(1,3,data)
+        self.assertEqual((updated.shape,updated.nbytes),((7,3),84))
+        copies=[(dst.value,src.value,size.value,kind)
+                for (dst,src,size,kind),_ in self.hip.hipMemcpy.call_args_list]
+        self.assertEqual(copies,[(8192,4096,12,3),(8204,data.ctypes.data,36,1),(8240,4132,36,3)])
+        self.hip.hipMemcpy.side_effect=[0,0,7]
+        with self.assertRaisesRegex(RuntimeError,"HIP status 7"):
+            source.with_rows(1,5,data)
+        self.assertEqual([c.args[0].value for c in self.hip.hipFree.call_args_list],[12288])
+        self.assertEqual((source.ptr.value,source.shape,source.nbytes),(4096,(6,3),72))
+
     def test_lit_first_and_clay_once_per_revision(self):
         source=bytearray(self.source)
         first=self.kernel(source)

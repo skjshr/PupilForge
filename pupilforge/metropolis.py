@@ -1,4 +1,5 @@
 """A self-contained, plate-free driving shot. Retain the geometry across takes."""
+import hashlib
 from math import atan, atan2, cos, radians, sin
 from pathlib import Path
 import cv2 as cv
@@ -250,6 +251,33 @@ def blade(m):
     m.tube((0,0,.002),(0,0,.041),.028,steel,9)
 
 
+def _fingerprint(parts):
+    digest=hashlib.sha256()
+    for model in parts:
+        for rows in model:
+            digest.update(len(rows).to_bytes(8,'little'))
+            digest.update(memoryview(np.ascontiguousarray(rows)))
+    return digest.digest()
+
+
+def _pack_vehicle(mesh,axles):
+    if list(mesh.rotors)!=axles:
+        raise ValueError('Keep the existing two axle positions, radii and order')
+    # Stage.intersect bounds the moving assembly before tracing any part.
+    # Leave room for 10 cm of pitch and 6 cm of suspension travel.
+    centre=np.array([0.,3.,1.42])
+    if not len(mesh.points) or np.linalg.norm(mesh.points-centre,axis=-1).max()>=4.3:
+        raise ValueError('Missing body or geometry outside traffic bounds')
+    for (axle,height),rotor in mesh.rotors.items():
+        limit=min(1.25,4.34-np.linalg.norm(centre-[0.,axle,height]))
+        if not len(rotor.points) or np.linalg.norm(rotor.points,axis=-1).max()>=limit:
+            raise ValueError('Missing wheels or geometry outside axle bounds')
+    parts=[part.pack() for part in (mesh,*mesh.rotors.values())]
+    if any(mat.ndim!=2 or mat.shape[1]!=9 or not len(faces) for _,faces,mat in parts):
+        raise ValueError('Invalid vehicle materials or faces')
+    return parts
+
+
 class Motorway:
     def __init__(self,native=False,boulevard=False):
         self.boulevard=boulevard
@@ -286,6 +314,8 @@ class Motorway:
         models=[]
         self.offsets={}
         self.rotors={}
+        self.stock_vehicles={}
+        self.vehicle_edits={}
         if boulevard:
             from . import arc_deck, arc_right, shuttle
             static=[('track',arc_deck.build),('steering',cabin.steering),
@@ -336,11 +366,14 @@ class Motorway:
             else:
                 models.append(mesh.pack(spatial=boulevard and name in ('blocks','track')))
             self.rotors[name]=list(mesh.rotors)
-            if name in ('saloon','taxi','van','truck','estate') and len(mesh.rotors)!=2:
+            vehicle=name in ('saloon','taxi','van','truck','estate')
+            if vehicle and len(mesh.rotors)!=2:
                 raise ValueError('The traffic accelerator requires two axles per vehicle')
             for axle,wheel in mesh.rotors.items():
                 self.offsets[name,axle]=tuple(sum(len(part[i]) for part in models) for i in range(3))
                 models.append(wheel.pack())
+            if vehicle:
+                self.stock_vehicles[name]=_fingerprint(models[-3:])
         # Build only the pointer and LCD variants used by the shot.
         for speed in sorted({kmh(shot_time(i+1)) for i in range(CITY_FRAMES)}):
             mesh=Mesh()
@@ -349,13 +382,58 @@ class Motorway:
             models.append(mesh.pack())
         self.triangles=sum(len(arr[1]) for arr in models)
         arrays=[np.concatenate(parts) for parts in zip(*models)]
-        import hashlib
         atlas=signs.atlas()
         if boulevard:
             from .marquees import atlas as color_atlas
             atlas=np.concatenate([atlas,color_atlas()])
         self.art_hash=hashlib.sha256(atlas).digest()
         return arrays,atlas
+
+    def _replace_vehicle(self,name,builder):
+        if not isinstance(name,str) or name not in self.stock_vehicles or not callable(builder):
+            raise ValueError('Expected an existing traffic model and a mesh builder')
+        mesh=Mesh()
+        builder(mesh)
+        axles=self.rotors[name]
+        parts=_pack_vehicle(mesh,axles)
+        stamp=_fingerprint(parts)
+        stock=self.stock_vehicles[name]
+        if self.vehicle_edits.get(name,stock)==stamp:
+            return False
+
+        # BVH indices are local. Move the following models intact and update
+        # their three base pointers, including any animated faces and gauges.
+        first=self.offsets[name]
+        tail=self.offsets[name,axles[-1]]
+        end=min(p for p in self.offsets.values() if p[0]>tail[0])
+        offsets=self.offsets.copy()
+        cursor=first
+        keys=[name]+[(name,axle) for axle in axles]
+        for key,part in zip(keys,parts):
+            offsets[key]=cursor
+            cursor=tuple(i+len(rows) for i,rows in zip(cursor,part))
+        delta=tuple(i-j for i,j in zip(cursor,end))
+        for key,pos in self.offsets.items():
+            if pos[0]>=end[0]:
+                offsets[key]=tuple(i+d for i,d in zip(pos,delta))
+        # Instance offsets travel through the float32 camera interface.
+        if any(src.shape[0]+d>2**24 for src,d in zip(self.arrays,delta)):
+            raise ValueError("Scene exceeds exact float32 addressing")
+        edits=self.vehicle_edits.copy()
+        if stamp==stock:
+            edits.pop(name)
+        else:
+            edits[name]=stamp
+        # Commit only after every allocation and transfer succeeds.
+        arrays=[]
+        for src,i,j,group in zip(self.arrays,first,end,zip(*parts)):
+            if isinstance(src,np.ndarray):
+                arrays.append(np.concatenate((src[:i],*group,src[j:])))
+            else:
+                arrays.append(src.with_rows(i,j,np.concatenate(group)))
+        self.arrays,self.offsets,self.vehicle_edits=arrays,offsets,edits
+        self.triangles+=delta[1]
+        return True
 
     def setup(self,frame,*,exterior=False):
         t=shot_time(frame,self.boulevard)

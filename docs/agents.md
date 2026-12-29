@@ -188,6 +188,35 @@ If you switched glass during review, repeat that `glass` setting on export. An e
 
 For a CLI review, use `optimize --out comparison.jpg --report checked.json`, then `export --from-report checked.json --output-dir out` with the same global flags. Choose unused filenames for both the image and JSON. Repeating the command with shell redirection can erase an earlier report before the renderer starts.
 
+### Replace a traffic model in Python
+
+Call `replace_vehicle` between draws on the rendering thread. The following example adds a roof box to the taxi, compares the two images and restores the original builder. The comparison sheet stays in RAM. Use `Engine("native", city="boulevard")` with a matching native library to do this on CPU.
+
+```python
+from pupilforge import taxi
+from pupilforge.engine import Engine
+
+def roof_box(mesh):
+    taxi.build(mesh)
+    silver = mesh.mat((0.42, 0.44, 0.47), rough=0.27, metal=0.6)
+    mesh.box((0, 1.2, 1.87), (1.1, 1.2, 0.25), silver)
+
+with Engine("hip", city="boulevard") as engine:
+    frames = [157, 186]
+    original, _ = engine.preview(frames, hold=True)
+    engine.replace_vehicle("taxi", roof_box)
+    report, comparison = engine.preview(frames, compare=True)
+    print(report["baseline_revision"], report["revision"])
+    engine.replace_vehicle("taxi", taxi.build)
+    assert engine.revision == original["revision"]
+```
+
+- The builder runs trusted local Python on a fresh `Mesh`. It has no CLI or MCP entry point. Keep a copy of your builder to reproduce the edit after closing the session.
+- Available models are `taxi`, `saloon`, `van`, `estate` and, on the expressway, `truck`. All instances of the chosen model change together. The boulevard saloon uses `lambda mesh: sedan.build(mesh, merging=True)` from `pupilforge.sedan`.
+- Keep the two original axle positions, order, radii and light locations. The motion and external lamps follow the shot. The renderer validates the axle layout and culling bounds. It does not check the lamp locations.
+- Identical packed results return `False`. A changed model returns `True`, updates both HIP glass revisions and clears cached views while preserving the held comparison. Preview again before exporting. A failed build or buffer copy leaves the previous model active.
+- Budget a second set of scene geometry buffers during the swap. The unchanged ranges are copied on device for HIP. Only the replacement body and wheels cross from host memory. The program, sign atlas and other models' acceleration structures are reused.
+
 ### Edit a city shader in Python
 
 In a trusted checkout on HIP, keep one Python session open. Save a change to the body of `pupilforge/metropolis.hip` between calls. Keep the kernel signature, memory layout, sample indexing and units compatible. An incompatible GPU program can still crash the process. This developer API runs local code and is intentionally absent from the MCP tools.

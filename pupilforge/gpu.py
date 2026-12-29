@@ -93,6 +93,39 @@ class Resident:
         dest=Ptr(self.ptr.value+start*self.shape[1]*4)
         check(hip.hipMemcpy(dest,Ptr(data.ctypes.data),ct.c_size_t(data.nbytes),1))
 
+    def with_rows(self, start, stop, data):
+        """Return a new buffer replacing [start, stop), uploading only data."""
+        if (len(self.shape)!=2 or not self.shape[1] or not self.ptr
+                or type(start) is not int or type(stop) is not int
+                or not 0<=start<stop<=self.shape[0]
+                or not isinstance(data,np.ndarray) or data.dtype!=np.float32
+                or not data.flags.c_contiguous or data.shape[1:]!=self.shape[1:]):
+            raise ValueError("Invalid resident row replacement")
+        stride=self.shape[1]*data.itemsize
+        prefix=start*stride
+        suffix=(self.shape[0]-stop)*stride
+        result=Resident.__new__(Resident)
+        result.nbytes=prefix+data.nbytes+suffix
+        if not result.nbytes:
+            raise ValueError("Resident row replacement would leave an empty buffer")
+        result.shape=(result.nbytes//stride,self.shape[1])
+        dest=Ptr()
+        check(hip.hipMalloc(ct.byref(dest),ct.c_size_t(result.nbytes)))
+        try:
+            if prefix:
+                check(hip.hipMemcpy(dest,self.ptr,ct.c_size_t(prefix),3))
+            if data.nbytes:
+                check(hip.hipMemcpy(Ptr(dest.value+prefix),Ptr(data.ctypes.data),ct.c_size_t(data.nbytes),1))
+            if suffix:
+                check(hip.hipMemcpy(Ptr(dest.value+prefix+data.nbytes),
+                                    Ptr(self.ptr.value+stop*stride),ct.c_size_t(suffix),3))
+        except BaseException:
+            hip.hipFree(dest)
+            raise
+        # Transfer ownership only after all three regions are complete.
+        result.ptr=dest
+        return result
+
     def __del__(self):
         if getattr(self,'ptr',None):
             hip.hipFree(self.ptr)

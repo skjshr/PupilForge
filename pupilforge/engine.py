@@ -150,6 +150,7 @@ class Engine:
                               if self.intro_frames else {'clear':'city-clear','wet':'city-wet'})
         self.default_glass='clear' if self.clear_city else 'wet'
         self._revisions,self._fixed_sources,_=self._read_revision()
+        self._source_revisions=self._revisions
         self.revision=self._revisions[self.scene]
 
     def _read_revision(self):
@@ -213,6 +214,31 @@ class Engine:
         self.revision=self._revisions[target]
         return True
 
+    def _with_vehicles(self,revisions):
+        edits=getattr(self.world,'vehicle_edits',None)
+        if not edits:
+            return revisions
+        signature=b''.join(name.encode()+edits[name] for name in sorted(edits))
+        return {mode:hashlib.sha256(rev.encode()+signature).hexdigest()[:16]
+                for mode,rev in revisions.items()}
+
+    def replace_vehicle(self,name,builder):
+        """Rebuild one traffic model in a resident city, between draws.
+
+        Pass trusted Python code accepting a fresh Mesh. Preserve the axles
+        and lamp locations. Return False for an identical packed model.
+        """
+        if self._closed or self.world is None:
+            raise RuntimeError('Vehicle replacement requires an open city engine')
+        if not self.world._replace_vehicle(name,builder):
+            return False
+        self._revisions=self._with_vehicles(self._source_revisions)
+        self.revision=self._revisions[self.scene]
+        self._clear_render_cache()
+        if self._use_road_cache:
+            self.world.kernel.clear_road_previews()
+        return True
+
     def reload_shader(self):
         """Apply a trusted, ABI-compatible metropolis.hip edit between draws.
 
@@ -222,7 +248,8 @@ class Engine:
         if self._closed or self.backend!='hip' or self.world is None:
             raise RuntimeError('Shader reload requires an open HIP city engine')
         revisions,fixed,shaders=self._read_revision()
-        revision=revisions[self.scene]
+        revised=self._with_vehicles(revisions)
+        revision=revised[self.scene]
         if fixed!=self._fixed_sources:
             raise RuntimeError('Only the body of metropolis.hip may change. Restart Python for other code or ABI changes.')
         if revision==self.revision:
@@ -246,7 +273,8 @@ class Engine:
             raise
         self.world.kernel=probe.kernel
         self._use_road_cache=False
-        self._revisions=revisions
+        self._source_revisions=revisions
+        self._revisions=revised
         self.revision=revision
         self._clear_render_cache()
         return True

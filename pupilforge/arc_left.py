@@ -80,6 +80,8 @@ def build(m):
     # Fit out the offices after the main curtain wall and its anchors.
     pockets=[]
     suites=[]
+    night_shift=[]
+    dining_rooms=[]
     # Stainless caps on the long elevation see the overcast sky and
     # the illuminated street at slightly different grazing angles.
     burnished=m.mat((.384,.358,.312),.083,.8)
@@ -176,7 +178,9 @@ def build(m):
                 pocket=main and ((7<=k<=11 and j in (0,2))
                                  or (k,j) in ((4,1),(5,1),(12,4),(13,4),
                                                (16,4),(17,0),(19,5),(20,4)))
-                if main and (k,j) in ((17,3),(18,3),(21,3),(20,0)):
+                if not main and ((j==1 and k in (11,12,13)) or (j==3 and k in (12,13))):
+                    night_shift.append((f,width,k,j))
+                elif main and (k,j) in ((17,3),(18,3),(21,3),(20,0)):
                     # A continuous meeting room, a night office and a
                     # recessed door below the entrance canopy.
                     suites.append((f,width,k,z))
@@ -221,10 +225,24 @@ def build(m):
                     extent=.078 if main else .178
                 else:
                     extent=.381 if major else .237
+                # A replacement glass unit spanning two lights has only a
+                # flush pressure strip at the old joint. The exposed mullion
+                # sits between the projecting end caps of the new panel.
+                cap=fin_cap if main else bronze
+                if f.yaw==pi/2 and not major:
+                    unit=(k,i)
+                    if unit in ((17,2),(19,4),(20,1),(21,3),(11,3),(12,2),(13,5)):
+                        f.box(u,.016,(top-6.6)/2,.047,.048,top+6.77,fin_back)
+                        f.box(u,.043,(top-6.6)/2,.021,.013,top+6.77,anodised)
+                        continue
+                    if unit in ((17,3),(19,3),(20,2),(21,4),(11,4),(12,3),(13,4)):
+                        extent=.145 if main else .197
+                        size*=1.28
+                        cap=burnished
                 f.box(u,.5*extent-.017,(top-6.6)/2,size,extent,top+6.77,
                       fin_back if main else chalk if major else cladding)
                 f.box(u,extent-.005,(top-6.6)/2,size*.65,.048,top+6.83,
-                      fin_cap if main else bronze)
+                      cap)
                 if main and f.yaw<pi:
                     blades.append((f,u,extent,size,width/count,top))
             f.box(0,.025,top,width+.135,.46,.68,cladding)
@@ -292,7 +310,9 @@ def build(m):
                 for j in range(low,high):
                     z=j*FLOOR
                     busy=j in (1,cut-1,stories-1)
-                    if not half and busy and f.yaw<pi and j!=cut-1:
+                    if j==1 and (idx==2 or f.yaw==pi/2 or 5<=idx<=8):
+                        dining_rooms.append((f,span,z,idx,stories,half))
+                    elif not half and busy and f.yaw<pi and j!=cut-1:
                         dining(f,span,z,79*idx+3*j+int(s))
                     else:
                         mat=amber if busy else rooms if level else trades
@@ -476,6 +496,157 @@ def build(m):
     curtain=m.mat((.17,.15,.14),.68,.07,(.05,.042,.029))
     grey=m.mat((.25,.31,.31),.61,.03,(.098,.122,.119))
     screen=m.mat((.092,.126,.15),.17,.17,(.12,.246,.31))
+    opal=m.mat((.287,.349,.377),.32,emit=(.186,.263,.284))
+
+    def guest(f,x,d,base,side,standing=False):
+        # Bend the spine towards the table, with one arm reaching over
+        # the counter. 'base' is the finished floor in this room.
+        shoulders=base+(1.33 if standing else .959)
+        m.ball(f.at(x,d,shoulders-.166),(.198,.175,.318),shadow,8,5)
+        m.ball(f.at(x+side*.063,d,shoulders+.157),(.119,.136,.143),bronze,7,4)
+        m.ball(f.at(x+side*.039,d-.01,shoulders+.223),(.127,.137,.114),shadow,7,4)
+        elbow=f.at(x+.174*side,d+.114,base+(.97 if standing else .784))
+        m.tube(f.at(x,d+.106,shoulders-.031),elbow,.069,slate,6)
+        m.tube(elbow,f.at(x+.432*side,d+.141,base+(.946 if standing else .842)),.057,slate,6)
+
+    # The busy window level is an enclosed bay projecting beyond the
+    # main facade. Set the rear wall back beyond the original glass line.
+    for f,w,z,k,n,half in dining_rooms:
+        kitchen=n==6
+        if half:
+            # In the rounded ends each reveal converges on the centre of
+            # the curve. The partitions only close off the ends of the run.
+            inner=w-2*.877*sin(half)/cos(half)
+            f.panel(0,-.877,z+1.65,inner+.007,3.3,grey if kitchen else plaster)
+            for h,mat in ((.192,oak),(2.91,cladding)):
+                f.box(0,-.335,z+h,w,1.284,.205,mat)
+            if k in (5,8):
+                sign=-1 if k==5 else 1
+                m.quad(f.at(w*.5*sign,0,z),f.at(inner*.5*sign,-.877,z),
+                       f.at(inner*.5*sign,-.877,z+FLOOR),f.at(w*.5*sign,0,z+FLOOR),slate)
+            f.box(0,-.244,z+.759,w,.346,.884,oak)
+            f.box(0,-.237,z+1.21,w+.021,.439,.087,satin)
+            if k in (5,6,7):
+                f.box(0,-.361,z+2.74,w-.057,.267,.053,cool if kitchen else tungsten)
+            if k==6:
+                guest(f,.091,-.605,z+.312,1,standing=True)
+            elif k==8:
+                f.box(-.186,-.179,z+1.437,.337,.298,.378,lacquer)
+                for i in range(5):
+                    h=.47+.273*cos(i*4.47)
+                    f.box(-.11+.173*sin(i*1.81),-.15,z+1.539+h*.5,.092,.129,h,foliage)
+            continue
+
+        side=k>=10
+        f.panel(0,-.794,z+1.642,w,3.287,grey if kitchen else plaster)
+        f.box(0,.394,z+.122,w,2.434,.247,slate)
+        f.box(0,.408,z+3.112,w,2.478,.307,cladding)
+        f.box(0,.416,z+2.898,w,2.38,.117,service if kitchen else linen)
+        f.box(0,1.488,z+.419,w,.192,.421,slate if kitchen else oak)
+        f.box(0,1.517,z+.656,w,.17,.076,nickel)
+        for sign in (-1,1):
+            u=(w-.102)*.5*sign
+            f.box(u,1.474,z+1.62,.105,.173,2.91,bronze)
+            if not side or (sign==-1 and k==10) or (sign==1 and k==(11 if kitchen else 12)):
+                f.box(u,.351,z+1.622,.138,2.301,3.01,cladding)
+        f.box(w*(.197 if k%2 else -.135),1.484,z+1.673,.049,.097,2.701,pewter)
+        if kitchen:
+            # Brushed stainless-steel pass and a strip of white light
+            # between the range hood and the dark serving counter.
+            f.box(0,.574,z+.696,w-.15,.65,.878,slate)
+            f.box(0,.634,z+1.176,w-.093,.743,.086,satin)
+            f.panel(0,.906,z+.981,w-.26,.206,bronze)
+            span=w*(.593 if k==10 else .371)
+            x=w*(.135 if k==10 else -.2)
+            f.box(x,-.156,z+2.492,span,.955,.612,zinc)
+            f.box(x,-.095,z+2.153,span-.116,.657,.079,cool if k==10 else service)
+            f.panel(x,-.74,z+1.501,span,1.481,opal if k!=11 else service)
+            f.box(x,-.461,z+1.34,span,.381,.071,satin)
+            for i in (-3,-2,1,2):
+                u=x+i*span/9
+                f.box(u,-.456,z+1.5,.165,.194,.249,grey if i%2 else shadow)
+            if k!=11:
+                guest(f,x-.199,.175,z+.248,1,standing=True)
+            for i in range(3):
+                u=w*(.243 if k==11 else -.354)+i*.216
+                h=.231-.061*i
+                f.box(u,.626,z+1.22+h*.5,.184,.232,h,linen)
+            if k==11:
+                guest(f,.63,1.169,z+.247,-1)
+                f.box(.735,1.198,z+.526,.185,.166,.529,bronze)
+                f.box(.752,1.198,z+.762,.492,.411,.097,lacquer)
+        else:
+            # A group at the long table, with one bay already cleared.
+            # The banquet suite has a continuous valance, parted at
+            # different widths to leave the curved corner unobstructed.
+            f.box(0,-.321,z+.581,w-.29,.506,.683,lacquer)
+            f.box(0,-.594,z+1.154,w-.277,.159,.601,oak)
+            f.box(0,.48,z+.986,w*.678,.841,.091,linen if k!=12 else oak)
+            for s in (-1,1):
+                f.box(s*w*.264,.467,z+.609,.117,.614,.668,bronze)
+                if s==-1 or k in (2,11):
+                    guest(f,s*w*.294,-.204,z+.25,-s)
+            if k==11:
+                guest(f,-.543,1.106,z+.25,1)
+                f.box(-.576,1.256,z+.806,.478,.11,.675,oak)
+            f.box(0,1.39,z+2.697,w,.226,.286,oak)
+            for i in range({2:6,10:2,11:3,12:8}[k]):
+                x=(w*.5-.146-.125*i)*(1 if k%2 else -1)
+                f.box(x,1.32+.037*(i%2),z+1.693,.135,.123,2.066,
+                      curtain if i%2 else plaster)
+            for i in range(1 if k in (2,12) else 2):
+                x=w*(.175*(-1)**i if k in (10,11) else -.072)
+                h=.634+.082*i
+                f.box(x,.338,z+2.82-h/2,.03,.028,h,shadow)
+                m.tube(f.at(x,.338,z+2.553-h),f.at(x,.338,z+2.82-h),.284,
+                       lantern if k!=12 else curtain,10)
+                m.tube(f.at(x,.338,z+2.52-h),f.at(x,.338,z+2.553-h),.243,
+                       tungsten if k!=12 else linen,10)
+            if k!=12:
+                for i in (-1,0,1):
+                    f.box(.648*i,.314,z+1.118,.106,.098,.173,opal if i==1 else nickel)
+
+    # On the return past the rail bridge the camera sees these rooms
+    # obliquely, so join the adjacent bays at the common slab. Individual
+    # solid end walls between desks would hide the whole floor.
+    for f,w,k,j in night_shift:
+        z=j*FLOOR
+        call_room=j==1
+        back=(grey if k==11 else opal if k==12 else curtain) if call_room else plaster
+        f.panel(0,-2.28,z+1.65,w,FLOOR,back)
+        f.box(0,-1.136,z+.12,w,2.283,.24,slate)
+        f.box(0,-1.136,z+3.087,w,2.283,.422,cladding)
+        f.box(0,-.912,z+2.851,w,1.819,.069,service if call_room else linen)
+        if k==(11 if call_room else 12):
+            f.box(-w*.5,-1.14,z+1.63,.107,2.34,3.19,slate)
+        if k==13:
+            f.box(w*.5,-1.15,z+1.63,.12,2.34,3.19,grey)
+        active=call_room and k==12 or not call_room and k==13
+        if active or k==11:
+            f.box(.438,-.66,z+2.767,3.542,.279,.087,cool if call_room else tungsten)
+            f.box(-1.61,-1.847,z+2.784,1.702,.161,.092,service)
+        f.box(0,-1.82,z+.814,w-.108,.587,1.104,cladding)
+        for i in (-1,0,1):
+            u=w*i*.321
+            f.box(u,-.883,z+1.02,w*.316,.706,.086,oak)
+            f.box(u-.601,-.874,z+.613,.087,.51,.738,slate)
+            if active or i==1:
+                f.box(u+.25,-.837,z+1.256,.092,.083,.392,nickel)
+                f.box(u+.25,-.834,z+1.516,.63,.104,.389,shadow)
+                f.panel(u+.25,-.768,z+1.514,.577,.336,screen if i!=1 else opal)
+            if active and i in (-1,1) or k==11 and i==0:
+                guest(f,u-.224,-1.317,z+.241,1)
+            elif i==0:
+                f.box(u,-1.286,z+1.107,.473,.119,.624,recess)
+        # A short row of blinds catches the brighter strip lights.
+        drops={(11,1):(.31,1.27,1.49),(12,1):(.49,0,.23),(13,1):(1.21,1.11,2.21),
+               (12,3):(1.71,.21,.26),(13,3):(0,.77,.84)}
+        for i,h in enumerate(drops[k,j]):
+            if h:
+                u=(i-1)*w/3
+                f.panel(u,-.166,z+2.811-h*.5,w/3-.036,h,grey if call_room else curtain)
+                f.box(u,-.161,z+2.801-h,w/3,.093,.06,pewter)
+
     for f,w,stories,depth in fitout:
         pitch=w/round(w/3.1)
         left=w/2-3*pitch
@@ -578,7 +749,6 @@ def build(m):
     # Fitted-out reception and waiting areas behind the first tower's fins.
     # The opening has a real sill, head, back and returns, with a clear view
     # through the edges of the vertical blades.
-    opal=m.mat((.287,.349,.377),.32,emit=(.186,.263,.284))
     mint=m.mat((.09,.22,.196),.23,emit=(.211,1.28,.88))
     wrap_sign=m.mat((.021,.116,.126),.36,emit=(1.87,2.25,2.15),kind=22)
     directory=m.mat((.009,.046,.043),.34,emit=(.69,1.61,1.72),kind=21)
@@ -744,10 +914,25 @@ def build(m):
         if j==cut-1:
             f.box(0,.25,z+1.12,w,.44,.61,bronze)
             f.box(0,.47,z+1.509,w,.13,.08,linen)
-            for a in (-.38,-.12,.11,.36):
-                u=w*a
-                f.box(u,.519,z+1.73,.112,.117,.45,zinc)
-                f.box(u,.51,z+1.99,.24,.24,.264,lantern if a<0 else tungsten)
+            if n==6 and f.yaw==pi/2:
+                # A standing bar, with the two end bays lit separately.
+                # The shelf in between falls into shadow.
+                f.box(0,.251,z+2.61,w,.432,.264,oak)
+                x=w*(.21 if k==10 else -.036)
+                f.box(x,.337,z+2.448,w*.49,.241,.075,tungsten if k==10 else linen)
+                f.panel(x,.069,z+1.982,w*.54,.869,linen if k==10 else plaster)
+                for i in (0,1,3,6,7,8):
+                    u=x+(i-4)*.183
+                    h=(.321,.27,.22)[i%3]
+                    f.box(u,.317,z+1.55+h*.5,.109,.124,h,foliage if i%2 else lacquer)
+                    f.box(u,.317,z+1.58+h,.052,.052,.111,bronze)
+                if k==11:
+                    guest(f,w*.309,.308,z+.286,1,standing=True)
+            else:
+                for a in (-.38,-.12,.11,.36):
+                    u=w*a
+                    f.box(u,.519,z+1.73,.112,.117,.45,zinc)
+                    f.box(u,.51,z+1.99,.24,.24,.264,lantern if a<0 else tungsten)
         if cut<=j<n-1 and (k*3+j)%5 in (1,2):
             # One lit reading corner behind the projecting window bay.
             u=.132*w*(-1 if j%2 else 1)
@@ -901,14 +1086,14 @@ def build(m):
             for i in range(9):
                 x=u-3+.267*i
                 f.box(x,.54,top-1.57,.127,.361,2.78,pewter)
-            # Separate drain and insulated refrigerant runs leading back
-            # from the existing condenser brackets at the corner.
+            # Strap the drain and insulated refrigerant lines to the side
+            # pier behind the condensers, clear of the front windows.
             for j,rad in enumerate((.066,.039,.044)):
-                x=w/2-.53-j*.169
-                m.tube(f.at(x,.376,-1),f.at(x,.376,z-.35),rad,
+                x=-d*.25+(j-1)*.169
+                m.tube(side.at(x,.54,-1),side.at(x,.54,z-.35),rad,
                        zinc if j==0 else rubber,6)
                 for i in range(1,5):
-                    f.box(x,.316,FLOOR*i+.15,.184,.283,.073,zinc)
+                    side.box(x,.421,FLOOR*i+.15,.184,.283,.073,zinc)
             for i in (1,3,5):
                 h=FLOOR*i
                 side.box(-d*.5+1.45,.707,h+.15,2.92,1.48,.23,cladding)

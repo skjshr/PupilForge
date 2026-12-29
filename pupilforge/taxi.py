@@ -44,14 +44,15 @@ def build(m):
     smoked=m.mat((.007,.012,.020),.086,.052,kind=4)
     dark=m.mat((.005,.007,.009),.50)
     seats=m.mat((.017,.021,.026),.76)
-    headrest=m.mat((.052,.063,.070),.88)
     filament=m.mat((.057,.019,.011),.55)
     rubber=m.mat((.010,.012,.014),.72)
     brushed=m.mat((.19,.218,.239),.31,.76)
     polished=m.mat((.54,.567,.578),.14,.89)
     reflector=m.mat((.18,.006,.003),.16,.23,emit=(.15,.002,.001))
-    red=m.mat((.31,.005,.002),.21,.06,emit=(4.1,.036,.007),kind=7)
-    diode=m.mat((.41,.013,.006),.178,.1,emit=(13.3,.22,.025),kind=7)
+    red=m.mat((.31,.005,.002),.21,.06,emit=(1.79,.019,.004),kind=7)
+    diode=m.mat((.41,.013,.006),.178,.1,emit=(9.9,.19,.029),kind=7)
+    spill=m.mat((.25,.006,.002),.182,.17,emit=(3.13,.036,.009),kind=7)
+    return_lens=m.mat((.074,.004,.003),.146,.39,emit=(.042,.001,.001))
     indicator=m.mat((.47,.155,.011),.274,.38,emit=(.18,.05,.002))
     stop=m.mat((.111,.001,.002),.22,.07,emit=(12.,.18,.028),kind=8)
     clear=m.mat((.38,.402,.422),.13,.29)
@@ -114,12 +115,19 @@ def build(m):
                     return dark
                 if front or z<1.088 or z>=1.536 or u>.785:
                     return smoked
-                # Open recess with a second tinted pane behind the seat backs.
+                # Curved rear glazing and the cabin are fitted in taxi_trim.
                 return None
             return lacquer
         skin([[end(u,z,front=front) for u in cuts] for z in levels],panel)
-    for z,mat in ((.156,dark),(1.740,roof)):
-        band([(end(u,z),end(u,z,front=True)) for u in cuts],mat)
+    # The outboard floor is split at both wheelhouses. A single full-width
+    # floor would cut straight through the tyres below the axle.
+    band([(end(u,1.740),end(u,1.740,front=True)) for u in cuts],roof)
+    band([(end(u,.156),end(u,.156,front=True)) for u in cuts if abs(u)<=.736],dark)
+    inner=end(.736,.156)[0]
+    liner=m.mat((.003,.0035,.0042),.83,kind=1)
+    shield=m.mat((.017,.021,.024),.60,kind=1)
+    seal=m.mat((.008,.009,.011),.52,kind=1)
+    axles=(.78,3.52)
 
     for s in (-1,1):
         def side(y,z,lift=0):
@@ -128,20 +136,55 @@ def build(m):
             return s*(w+.013*ripple+lift),y,z
 
         def points(z):
-            w,tail,nose,a,b=section(z)
-            gap=sqrt(max(0,.365**2-max(0,z-.322)**2))
-            return tail+a,.78-gap,.78+gap,3.52-gap,3.52+gap,nose-b
+            _,tail,nose,a,b=section(z)
+            gap=sqrt(max(0,.365**2-max(0,z-.322)**2)) if z<.687 else 0.
+            return tail+a,axles[0]-gap,axles[0]+gap,axles[1]-gap,axles[1]+gap,nose-b
 
-        rows=sorted(set(levels[:11])|{.615,.651,.672,.684,.687})
+        rows=sorted(set(levels[:11])|{.322,.615,.641,.660,.672,.680,.685,.687})
         for i in (0,2,4):
             skin([[side(y,z) for y in np.linspace(*points(z)[i:i+2],7)] for z in rows],
                  lambda k,j: skirt if rows[k]<.285 else lacquer)
-        for axle in (.78,3.52):
-            edge=[(axle-.365,.156)]
-            edge+=[(axle-.365*cos(a),.322+.365*sin(a)) for a in np.linspace(0,tau/2,15)]
-            edge.append((axle+.365,.156))
-            band([(side(y,z),(s*.538,y,z)) for y,z in edge],dark)
-            rail([side(y,z,.002) for y,z in edge],.008,skirt)
+        # Join the corner returns to the central undertray along the same
+        # edge as the outer skin and cap both ends of the sliding-door sill.
+        floor=points(.156)
+        for front,i in ((False,0),(True,4)):
+            ys=np.linspace(*floor[i:i+2],7)
+            if front:
+                ys=ys[::-1]
+            outline=[end(s*u,.156,front=front) for u in half if u>=.736]
+            outline.extend(side(y,.156) for y in ys[1:])
+            toe=(s*inner,ys[-1],.156)
+            for p,q in zip(outline,outline[1:]):
+                m.tri(toe,p,q,liner)
+        span=np.linspace(*floor[2:4],7)
+        band([((s*inner,y,.156),side(y,.156)) for y in span],liner)
+        for z0,z1,d0,d1,finish in ((.187,.221,.003,.016,shield),
+                                    (.221,.239,.016,.009,skirt),
+                                    (.239,.245,.009,.002,seal)):
+            band([(side(y,z0,d0),side(y,z1,d1)) for y in span],finish)
+
+        for i,axle in zip((1,3),axles):
+            # Every lip vertex comes from the panel cut. A separately
+            # tessellated half-circle used to let light through at the crown.
+            arch=[(points(z)[i],z) for z in rows[:-1]]
+            arch.extend((points(z)[i+1],z) for z in rows[-3::-1])
+            hem=[]
+            for y,z in arch:
+                u=y-.008*(y-axle)/.365
+                h=z-.008*max(0,z-.322)/.365
+                hem.append((side(y,z),side(y,z,.006),side(u,h,.003),
+                            side(u,h,-.022),(s*inner,u,h)))
+            for p,q in zip(hem,hem[1:]):
+                for k,mat in enumerate((skirt,lacquer,seal,liner)):
+                    m.quad(p[k],p[k+1],q[k+1],q[k],mat)
+                m.tri((s*inner,axle,.156),p[-1],q[-1],liner)
+            for lip in (hem[0],hem[-1]):
+                for k in (1,2,3):
+                    m.tri(lip[0],lip[k],lip[k+1],liner)
+                m.tri(lip[0],lip[-1],(s*inner,lip[0][1],.156),liner)
+            # The splash flap is clamped into the back of the liner.
+            m.quad((s*.633,axle-.36,.23),(s*.821,axle-.36,.23),
+                   (s*.827,axle-.39,.106),(s*.636,axle-.392,.115),seal)
 
         def along(f,z,lift=0):
             _,tail,nose,a,b=section(z)
@@ -166,26 +209,19 @@ def build(m):
         for y in (1.914,2.383):
             m.ball(side(y,.924),(.011,.094,.03),skirt,12,6)
             m.tube(side(y-.081,.931,.019),side(y+.081,.931,.019),.014,polished,8)
-        # Fleet stripes, rear sliding-door rail, quarter-panel marker.
+        # Fleet stripes and rear sliding-door rail.
         for z,h,mat in ((.782,.023,crest),(.818,.008,white),(.862,.033,skirt)):
             band([(side(y,z,.005),side(y,z+h,.005)) for y in np.linspace(.355,3.11,10)],mat)
-        m.ball(side(2.717,.588),(.018,.248,.109),white,16,8)
-        m.ball(side(2.717,.588,.007),(.019,.105,.088),decal,14,6)
         m.tube(side(3.031,1.063),(s*.99,3.048,1.128),.032,skirt,9)
         m.ball((s*.990,3.021,1.143),(.118,.068,.080),lacquer,16,8)
         m.ball((s*.989,2.981,1.143),(.110,.035,.071),smoked,12,6)
         m.box((s*1.055,3.015,1.131),(.101,.074,.008),clear)
-    # Rear cabin, retracting head restraints, parcel shelf and rear screen seals.
-    m.box((0,1.309,1.303),(1.45,.04,.632),smoked)
+    # Parcel shelf and rear screen seals. The adjustable head restraints
+    # and fitted fabric covers share a frame in taxi_trim.
     m.box((0,.747,1.555),(1.272,1.12,.032),seats)
     m.box((0,.466,1.097),(1.35,.636,.047),dark)
     m.box((0,.462,1.174),(1.24,.18,.16),seats)
     for s in (-1,1):
-        m.box((s*.649,.695,1.302),(.061,1.107,.456),dark)
-        for x in (.289,.418):
-            m.tube((s*x,.458,1.185),(s*x,.458,1.363),.009,brushed,6)
-        m.ball((s*.356,.470,1.325),(.154,.094,.125),seats,14,7)
-        m.ball((s*.356,.466,1.376),(.151,.090,.076),headrest,18,9)
         m.tube((s*.617,.203,1.460),(s*.500,.454,1.165),.014,rubber,6)
         # Dispatch credentials and two inspection seals attached to rear glass.
         if s==1:
@@ -213,13 +249,22 @@ def build(m):
         def lens(profile,lift,mat,lo=0.,hi=1.):
             band([(end(s*(a+(b-a)*lo),z,lift),end(s*(a+(b-a)*hi),z,lift))
                   for z,a,b in profile],mat)
-        for lift,mat,lo,hi in ((.013,dark,0,1),(.018,reflector,.046,.954),
-                               (.024,red,.135,.31),(.024,red,.65,.77)):
-            lens(lamp,lift,mat,lo,hi)
-        lens(lamp[1:4],.025,clear,.38,.60)
-        for z in np.linspace(.885,1.490,23):
-            a,b=(np.interp(z,[p[0] for p in lamp],[p[i] for p in lamp]) for i in (1,2))
-            lens([(z,a,b),(z+.012,a,b)],.028,diode,.215,.578)
+        lens(lamp,.013,dark)
+        lens(lamp,.018,reflector,.046,.954)
+        # Separate the unlit reversing/indicator chambers from the light
+        # guide. Each upper reflector cell has a bright core and a weaker
+        # return; the guide fades before the pointed end of the housing.
+        lens(lamp[:4],.021,return_lens,.102,.902)
+        lens(lamp[2:4],.025,clear,.34,.63)
+        lens(lamp[3:-2],.023,red,.13,.246)
+        lens(lamp[3:-1],.024,red,.704,.78)
+        for i,z in enumerate(np.linspace(.961,1.486,19)):
+            if i in (5,15):
+                continue
+            rows=[(h,*(np.interp(h,[p[0] for p in lamp],[p[k] for p in lamp])
+                       for k in (1,2))) for h in (z,z+.011)]
+            lens(rows,.026,spill,.218,.659)
+            lens(rows,.028,diode if 0<i<16 else red,.275,.48+.065*sin(i*.39))
         lens([(.796,.782,.948),(.844,.77,.959)],.027,indicator,.42,.78)
         band([(end(s*u,.389,.009,True),end(s*u,.727,.009,True))
               for u in half if u<.58],skirt)
@@ -277,29 +322,92 @@ def build(m):
     m.ball((0,.054,.929),(.053,.012,.029),polished,12,6)
     m.ball((0,.048,.929),(.038,.012,.020),decal,12,6)
 
-    # Independent spinning hubs and tire shoulders. The contact patch stays level.
-    for axle in (.78,3.52):
-        m.tube((-.719,axle,.318),(.719,axle,.318),.045,skirt,8)
+    # Unsprung assembly. All rolling parts share the road-referenced axle
+    # transform while the caliper and control arms stay clear of the spokes.
+    tyre=m.mat((.019,.021,.024),.39,kind=1)
+    tread=m.mat((.022,.024,.026),.328,kind=1)
+    shoulder=m.mat((.027,.029,.032),.286,kind=1)
+    groove=m.mat((.004,.005,.006),.78,kind=1)
+    alloy=m.mat((.227,.24,.255),.313,.54,kind=1)
+    bright=m.mat((.347,.362,.366),.235,.73,kind=1)
+    barrel=m.mat((.042,.047,.051),.413,.54,kind=1)
+    friction=m.mat((.146,.139,.129),.348,.68,kind=1)
+    casting=m.mat((.066,.061,.056),.464,.38,kind=1)
+    for axle in axles:
+        m.tube((-.757,axle,.322),(.757,axle,.322),.038,shield,8)
         for s in (-1,1):
-            m.tube((s*.581,axle+.051,.346),(s*.587,axle+.258,.180),.027,brushed,7)
-            m.tube((s*.394,axle-.157,.173),(s*.677,axle,.238),.027,skirt,6)
-            def wheel(dx,r,a):
-                return s*(.746+dx),axle+r*cos(a),max(0,.322+r*sin(a))
-            angles=np.linspace(0,tau,29)
-            wall=[(-.100,.194),(-.109,.263),(-.078,.313),(-.055,.324)]
-            for d in (-.034,.013,.044):
-                wall.extend(((d-.004,.325),(d,.319),(d+.004,.325)))
-            wall.extend(((.069,.321),(.092,.304),(.109,.267),(.104,.2),(-.100,.194)))
-            skin([[wheel(dx,r,a) for a in angles] for dx,r in wall],rubber)
+            m.tube((s*.566,axle,.588),(s*.612,axle,.247),.031,shield,7)
+            m.tube((s*.42,axle-.157,.174),(s*.690,axle,.245),.028,shield,6)
+            m.tube((s*.679,axle,.322),(s*.752,axle,.322),.061,barrel,12)
+            m.box((s*.765,axle-.131,.333),(.080,.051,.112),casting)
+            m.box((s*.802,axle-.123,.333),(.015,.045,.080),barrel)
             start=len(m.points)
-            skin([[wheel(dx,r,a) for a in angles] for dx,r in
-                  ((-.069,.205),(.078,.204),(.107,.211),(.114,.209),(.118,.187))],brushed)
-            for x0,x1,r,mat in ((.048,.073,.179,skirt),(.086,.122,.078,brushed),(.122,.129,.036,polished)):
-                m.tube(wheel(x0,0,0),wheel(x1,0,0),r,mat,18)
+
+            def wheel(dx,r,a):
+                return s*(.746+dx),axle+r*cos(a),.322+r*sin(a)
+
+            def lathe(profile,count):
+                # Shared angular tangent across the last/first slice. A small
+                # phase offset staggers contact across the four tread lands.
+                rings=[]
+                for j,(x,r,mat,phase) in enumerate(profile):
+                    xa,ra=profile[max(0,j-1)][:2]
+                    xb,rb=profile[min(len(profile)-1,j+1)][:2]
+                    inv=1/sqrt((xb-xa)**2+(rb-ra)**2)
+                    nx,nr=s*(ra-rb)*inv,(xb-xa)*inv
+                    row=[]
+                    for i in range(count):
+                        a=(i+phase)*tau/count
+                        row.append((wheel(x,r,a),(nx,nr*cos(a),nr*sin(a))))
+                    rings.append(row)
+                for j,(lo,hi) in enumerate(zip(rings,rings[1:])):
+                    for k in range(count):
+                        pts,ns=zip(lo[k-1],lo[k],hi[k],hi[k-1])
+                        m.quad(*pts,profile[j][2],ns)
+
+            # A 195 mm road tyre with a wet shoulder and a moulded bead.
+            # The crown compresses about 1.4 mm into the road at the patch.
+            profile=[(-.089,.194,tyre,0),(-.098,.262,tyre,0),
+                     (-.086,.308,shoulder,0),(-.068,.321,tread,0)]
+            for i,x in enumerate((-.039,0,.039)):
+                profile.extend(((x-.004,.3234,groove,.25*i),
+                                (x,.316,groove,.25*i+.125),
+                                (x+.004,.3234,tread,.25*i+.25)))
+            profile.extend(((.07,.321,shoulder,.75),(.087,.308,shoulder,.75),
+                            (.096,.286,tyre,.75),(.098,.254,tyre,.75),
+                            (.094,.226,tyre,.75),(.093,.216,seal,.75),
+                            (.095,.211,tyre,.75),(.089,.194,groove,.75),
+                            (-.089,.194,groove,0)))
+            lathe(profile,40)
+            # Recessed steel barrel, bright rolled lip and the swept faces
+            # of the brake disc. The fixed caliper wraps around its rear edge.
+            lathe([(-.096,.202,barrel,0),(-.091,.181,barrel,0),
+                   (.072,.178,barrel,0),(.091,.183,alloy,0),
+                   (.103,.194,bright,0),(.099,.202,alloy,0),(.091,.204,alloy,0)],32)
+            lathe([(.017,.042,casting,0),(.017,.146,barrel,0),
+                   (.034,.146,friction,0),(.035,.092,casting,0),
+                   (.050,.080,barrel,0),(.050,.041,barrel,0)],24)
+            m.tube(wheel(.011,0,0),wheel(.089,0,0),.068,barrel,16)
+            m.tube(wheel(.089,0,0),wheel(.108,0,0),.072,alloy,20)
+            m.tube(wheel(.108,0,0),wheel(.112,0,0),.032,bright,14)
+            m.tube(wheel(.112,0,0),wheel(.113,0,0),.026,barrel,14)
+            # Dished wheel cover with ten tapered vents and recessed nuts.
             for i in range(10):
                 a=i*tau/10
-                m.quad(wheel(.12,.072,a-.17),wheel(.12,.072,a+.17),
-                       wheel(.112,.197,a+.181),wheel(.112,.197,a-.057),polished)
                 if not i%2:
-                    m.tube(wheel(.122,.054,a),wheel(.131,.054,a),.008,dark,6)
+                    m.tube(wheel(.107,.048,a),wheel(.109,.048,a),.012,barrel,7)
+                    m.tube(wheel(.109,.048,a),wheel(.114,.048,a),.008,bright,6)
+                previous=None
+                for r,dx,offset,width in ((.064,.108,0,.308),
+                                          (.117,.106,.027,.173),
+                                          (.185,.096,.078,.226)):
+                    row=[wheel(dx+depth,r,a+offset+w*width) for depth,w in
+                         ((-.022,-.92),(-.005,-1.),(0,-.77),(.002,.66),(-.005,1.),(-.022,.91))]
+                    if previous:
+                        for k,mat in enumerate((barrel,bright,alloy,alloy,barrel)):
+                            m.quad(previous[k],previous[k+1],row[k+1],row[k],mat)
+                    previous=row
             m.spin(start,axle,.322)
+
+    from . import taxi_trim
+    taxi_trim.build(m)

@@ -280,7 +280,21 @@ struct Stage {
                 float belt=.155f*expf(-sq((height-.826f)*14.f))
                          -.097f*expf(-sq((height-.684f)*22.f))
                          -.172f*expf(-sq((height-.332f)*19.f));
-                V delta=V{0,float(.023f*sin(local.y*5.2f)+.013f*wash),belt-.22f*pull};
+                // Each stamped door turns back towards its seam. A shallow
+                // crown changes the reflected strip from one panel to the
+                // next. Use the local longitudinal axis for water flow here.
+                float along=local.y;
+                // Match the sliding door on the taxi and the sloped shut
+                // line of the merging sedan. The other bodies lack this lip.
+                float joint=along-(hit.inst==6?2.244f:2.10f-.221f*sat((height-.238f)/.744f));
+                float returnLip=(hit.inst==6||hit.inst==3)?joint*expf(-sq(joint*17.f)):0.f;
+                float crown=.024f*sinf(4.1f*along+height*1.3f)+1.92f*returnLip;
+                float barrel=(height-.59f)*(.16f+.137f*cosf(4.6f*along));
+                float flow=noise(along*21.f+height*7.f,height*3.7f);
+                float run=sat((.53f*washout+.77f*flow+.2f*grain-.13f)*1.65f);
+                V delta=V{0,crown+.012f*flow+.008f*grain,
+                          belt-.22f*pull+barrel+.017f*flow-.027f*run};
+                rough+=side*(.011f+.069f*run+.046f*spray);
                 n=unit(n+turn(delta,obj[6],obj[7])*side);
                 // The return into the licence recess and the two quarter
                 // panels have different curvature. Let the reflected lamps
@@ -1193,8 +1207,12 @@ struct Stage {
             // Millimetre-scale lips disturb a reflected sign in thin lines.
             // Keep them continuous along a wheel run, not fixed to the lens.
             float runnels=sat(.53f+.38f*channel+.42f*rut+.24f*trough-.23f*gravel);
-            float slope=1.f-(.51f+.30f*runnels)*span;
-            float roll=.0011f*noise(x+.04f*apron,y*.61f);
+            // Long puddles settle behind the crown of a wheel path.
+            // The air-water interface outlasts the coarse gravel relief
+            // there, while a blade of exposed tar splits the highlight.
+            float calm=sat(.18f+.66f*trough+.39f*sheet+.26f*channel-.19f*tracks);
+            float slope=(1.f-(.51f+.30f*runnels)*span)*(1.f-.56f*calm);
+            float roll=.0015f*noise(x+.04f*apron,y*.61f);
             n=unit(V{(n.x*scale+.0027f*channel+(.013f-.006f*coat)*swash+
                      faceted*(.86f*rx+.42f*a))*slope+roll+churn*swash,
                      (n.y*scale+(.032f-.020f*coat)*chop*crest+.0032f*swash+rip+
@@ -1367,7 +1385,7 @@ struct Stage {
             float continuous=sat(.26f+.46f*wet+.24f*sheet-.21f*tracks);
             float scatter=.67f*sat(1.f-fill*.73f)*continuous*(1-.87f*white);
             diffuse=diffuse*(1.f+.51f*scatter);
-            mirror=mirror+broad*(scatter*(.082f+.102f*grazing));
+            mirror=mirror+broad*(scatter*(.066f+.146f*grazing));
             fill+=scatter*sat(1.f-fill)*.62f;
             // The coverage controls the specular return once. Variance
             // across ridges is in the distribution of normals above.
@@ -1378,7 +1396,7 @@ struct Stage {
             diffuse=diffuse*(1.f-.28f*water)*(.99f+.35f*chip);
             fill*=1.f-(.41f*cut)*sat(.19f+fall*4.f);
             glitter=glitter*(1.f+.23f*chip-.37f*cut);
-            mirror=mirror*V{1.021f,1.063f,.927f}*(1.f-.05f*farFilm*film)*(1.41f+.085f*sat((distance-5.f)*.12f));
+            mirror=mirror*V{1.078f,1.137f,.899f}*(1.f-.05f*farFilm*film)*(1.56f+.14f*sat((distance-5.f)*.12f));
         }
         V baseTerm=diffuse*lambert*(1-.65f*fres);
         V reflectTerm=mirror*(fill*fres);

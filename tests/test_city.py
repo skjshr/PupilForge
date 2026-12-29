@@ -289,6 +289,24 @@ class CityTests(unittest.TestCase):
                                 replay=e.world.render(n,640,**opts)
                             for expected,actual in zip(full,replay):
                                 np.testing.assert_array_equal(expected,actual)
+                    # Two glass modes share traffic but have separate revisions.
+                    versions=e._revisions.copy()
+                    _,stock=e.preview([157],hold=True)
+                    def roof_box(m):
+                        taxi.build(m)
+                        m.box((0,1.2,1.87),(1.1,1.2,.25),m.mat((.7,.3,.1)))
+                    self.assertTrue(e.replace_vehicle('taxi',roof_box))
+                    self.assertFalse(e.world.kernel._road_frames)
+                    self.assertTrue(all(e._revisions[k]!=version for k,version in versions.items()))
+                    with self.assertRaises(ValueError):
+                        e.set_glass('wet',revision=versions['city-boulevard-wet'])
+                    self.assertFalse(e.reload_shader())
+                    info,pair=e.preview([157],compare=True)
+                    self.assertEqual(info['baseline_revision'],versions['city-boulevard'])
+                    self.assertFalse(np.array_equal(*np.vsplit(pair,2)))
+                    self.assertTrue(e.replace_vehicle('taxi',taxi.build))
+                    self.assertEqual(e._revisions,versions)
+                    np.testing.assert_array_equal(e.preview([157])[1],stock)
                     e.world.kernel.clear_road_previews()
                 # Check the final, ordered pixel stream without writing frames.
                 settings=controls({"road":.76,"ev":.06,"density":1.14})

@@ -1,5 +1,19 @@
 # What was measured
 
+## City26 · replacing a vehicle
+
+An RX 9070 XT on Windows alternated the City25 and City26 taxi builders five times in one warm HIP boulevard session. Each of the ten changes ran the builder, repacked the body and axles, replaced their device ranges and rendered frames 157 and 186 through `Engine.preview` at fast quality (360 × 640 each). The City26 street and lamp rig remained loaded. Each return to the original taxi restored the original offsets, revision and RGB sheet byte for byte.
+
+| Local Python operation | Median |
+|---|---:|
+| Replace the taxi | 167.7 ms |
+| Two subsequent frames and the contact sheet | 99.3 ms |
+| Entire change and preview, measured together | 266.4 ms |
+
+Full iterations ranged from 232.6 to 303.6 ms. The total uses paired times. This excludes the initial city build, program compilation, image encoding, file I/O, client transport and model inference. The previews stayed in memory. A full 1080 × 1920 movie uses a different sample budget.
+
+For a similar experiment, use the [vehicle builder example](agents.md#replace-a-traffic-model-in-python) and time both calls with `time.perf_counter()`. The measured pair used the [previous taxi](https://github.com/skjshr/PupilForge/blob/61d25e0f7938b62ece4ebf0647c59e1ab5c5a800/pupilforge/taxi.py) and its City26 replacement. The example instead makes a small change to the installed taxi. For the camera controls, see [the boulevard settings](city.md#city24--wet-pavement-and-car-reflections).
+
 ## City24 · revising wet pavement
 
 The interactive task here is to adjust the road in a clear-glass shot, then check the result at three times. An RX 9070 XT on Windows rendered frames 24, 98 and 185 at 1080 × 1920, with 16 samples per pixel. Both paths used the same compiled program. Each measurement covers the local preview call, including tracing, transfer, the camera response and assembly of the contact sheet. It excludes startup, compression, file I/O and MCP transport.
