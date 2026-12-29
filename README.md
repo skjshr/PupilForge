@@ -4,13 +4,13 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 ## Night boulevard · the cut-in
 
-![An approaching sedan in the right mirror, from the same driver's eye point with clay shading, clear glass and moving rain](docs/boulevard.jpg)
+![A sedan overtaking on a wet bend, from the same driver's eye point with clay shading, clear glass and moving rain](docs/boulevard.jpg)
 
 Look right into the convex door mirror. The car in the reflection passes you, signals left and crosses into your lane. Look for the amber blink in the water, then follow the queue braking under the flyover. The camera, traffic and buildings are 3D. The road is an analytic surface. Both city scenes work without the sample dashcam file.
 
-[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.10.0/City11-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.10.0/City11-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.10.0/City11-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city11)
+[Geometry, clear and wet in sync](https://github.com/skjshr/PupilForge/releases/download/v0.11.0/City12-breakdown.mp4) · [Clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.11.0/City12-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.11.0/City12-wet.mp4) · [Render this shot](docs/city.md#commercial-district--city12)
 
-City11 traces the reflected view at the same instant as the direct view. Each rear tyre cuts a track through the standing water as the car changes lanes. Light from the brake lamps scatters through spray. Look through the rear glass as the headlights reach the boot lid. [Compare City10](https://github.com/skjshr/PupilForge/releases/tag/v0.9.0). [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
+In City12, reflected letters break up along the edges of puddles. Watch the tyre tracks change as water gathers in shallow depressions. At the end of the shot the headlights reveal the bumper recesses and four rolled exhaust tips. [Compare City11](https://github.com/skjshr/PupilForge/releases/tag/v0.10.0). [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
 
 The two portrait clips are silent, 1080 × 1920, 24 fps, eight seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for clear glass.
 

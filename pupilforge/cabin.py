@@ -27,10 +27,11 @@ _STROKES = {
 _CENTER = .014
 
 
-def _cluster(m):
+def _cluster(m, boulevard=False):
     # Instrument panel local axes. The dial normals face up and aft.
+    centre_z = .855 if boulevard else .879
     def panel(x, y, h):
-        return x+_CENTER, .662+.42*y-.9075*h, .879+.9075*y+.42*h
+        return x+_CENTER, .662+.42*y-.9075*h, centre_z+.9075*y+.42*h
 
     def rectangle(x, y, w, h, z, mat):
         m.quad(panel(x-w/2,y-h/2,z),panel(x+w/2,y-h/2,z),
@@ -63,7 +64,7 @@ def _cluster(m):
 
 def gauge(m, kmh, *, boulevard=False):
     """Only the speed display and moving pointers. Keep the same gear under braking."""
-    _, _, strip, label = _cluster(m)
+    _, _, strip, label = _cluster(m, boulevard)
     lcd = m.mat((.24, .26, .26), .47, emit=(.286,.325,.343) if boulevard else (.36, .417, .45))
     warning = m.mat((.31, .021, .014), .4, emit=(.51, .033, .015))
     hot = m.mat((.4, .04, .018), .23, emit=(1.1, .071, .02))
@@ -160,47 +161,49 @@ def _upholstery(m, paths, finishes):
 
 def _upper_pad(m, pad, hide, padded, graphite, blackout):
     """A rolled crash pad, windscreen demister and outboard quarter-glass vent."""
-    edge = m.mat((.032,.034,.035),.37,.08)
-    louvre = m.mat((.014,.017,.019),.41,.14)
+    edge = m.mat((.026,.029,.032),.35,.09)
+    louvre = m.mat((.010,.012,.013),.51,.12)
+    base = m.mat((.007,.008,.009),.54)
+    seal = m.mat((.013,.014,.016),.35,.04)
+    deck = m.mat((.024,.025,.027),.472,kind=5)
     # More stations only at the transition into the instrument binnacle.
-    profile = ((.58,.7),(.60,.82),(.616,.862),(.63,.872),(.66,.883),
-               (.684,.888),(.71,.891),(.736,.894),(.76,.895),(.782,.896),
-               (.807,.898),(.821,.898),(.831,.896),(.834,.894),(.836,.891),
-               (.84,.884),(.866,.884),(.869,.896),(.874,.897),(.881,.896),
-               (.895,.892),(.912,.887),(.941,.868),(.956,.860),
-               (.967,.843),(.994,.807),(1.057,.754),(1.108,.719))
-    finishes = [hide]*13+[edge,graphite,blackout,louvre,edge]+[hide]*9
+    profile = ((.58,.7),(.60,.82),(.616,.858),(.63,.867),(.66,.878),
+               (.684,.884),(.71,.889),(.736,.893),(.76,.896),(.782,.898),
+               (.801,.899),(.815,.899),(.828,.898),(.838,.895),(.846,.890),
+               (.850,.884),(.852,.876),(.855,.862),(.875,.856),(.906,.864),
+               (.919,.867),(.926,.873),(.931,.877),(.935,.878),(.944,.877),
+               (.953,.873),(.970,.859),(.994,.819),(1.057,.754),(1.108,.719))
+    finishes = ([hide]*4+[deck]*11+[edge,base,blackout,blackout,base,
+                base,seal,seal,seal,graphite]+[base]*4)
     xs = sorted({i*.0125 for i in range(-90,49)} |
                 {_CENTER+s*(.194+i*.004) for s in (-1,1) for i in range(22)})
     _upholstery(m,([pad(x,y,z) for y,z in profile] for x in xs),finishes)
 
-    # Thin vanes turning up toward the windscreen. The bottom of the slot
-    # remains visible between the vanes even in the low driver's perspective.
-    for i in range(-87,48):
-        x=i*.0117
-        m.quad(pad(x,.836,.893),pad(x+.002,.836,.893),
-               pad(x+.006,.868,.895),pad(x+.004,.868,.895),louvre)
-    for x0,x1 in ((-.995,-.274),(-.244,.546)):
-        steps=round((x1-x0)/.018)
+    # Two narrow banks of blades below the rolled edge. The darker plenum
+    # and the seal at its rear form a continuous arc under the windscreen.
+    for x0,x1 in ((-1.014,-.293),(-.262,.436)):
+        steps=round((x1-x0)/.015)
         for i in range(steps):
             a=x0+(x1-x0)*i/steps
             b=x0+(x1-x0)*(i+1)/steps
-            m.quad(pad(a,.851,.894),pad(b,.851,.894),
-                   pad(b,.853,.895),pad(a,.853,.895),edge)
+            m.quad(pad(a,.866,.860),pad(a+.004,.91,.867),
+                   pad(a+.004,.91,.873),pad(a,.866,.873),louvre)
+            m.quad(pad(a,.883,.873),pad(b,.883,.873),
+                   pad(b,.885,.873),pad(a,.885,.873),louvre)
 
     # The side outlet is moulded into the same crown, so its frame and
     # blades follow the pad without intersecting the neighbouring A pillar.
     def vent(u,v,h):
-        x=.395+u+.34*v
-        y=.751+v+.21*u
-        z=.895+.057*(y-.76)-.39*(y-.76)**2
+        x=.414+.92*u+.34*v
+        y=.763+.77*v+.21*u
+        z=.896+.105*(y-.76)-.94*(y-.76)**2
         return pad(x,y,z+h)
     def border(w,h,lift):
         return [vent(u,v,lift) for u,v in ((-w+.007,-h),(w-.007,-h),
                 (w,-h+.007),(w,h-.007),(w-.007,h),(-w+.007,h),
                 (-w,h-.007),(-w,-h+.007))]
-    rings = [border(.061,.027,-.003),border(.058,.024,.0036),
-             border(.053,.020,.004),border(.052,.019,.0011)]
+    rings = [border(.061,.027,-.001),border(.058,.024,.0014),
+             border(.053,.020,.002),border(.052,.019,.0008)]
     for outer,inner,finish in zip(rings,rings[1:],(padded,edge,louvre)):
         for j in range(8):
             m.quad(outer[j-1],outer[j],inner[j],inner[j-1],finish)
@@ -208,8 +211,8 @@ def _upper_pad(m, pad, hide, padded, graphite, blackout):
         m.tri(rings[-1][j-1],rings[-1][j],vent(0,0,.0018),blackout)
     for j in range(-4,5):
         u=.0103*j
-        m.quad(vent(u-.003,-.018,.0041),vent(u,-.018,.0045),
-               vent(u+.004,.018,.0047),vent(u+.001,.018,.0043),graphite)
+        m.quad(vent(u-.003,-.018,.0021),vent(u,-.018,.0025),
+               vent(u+.004,.018,.0027),vent(u+.001,.018,.0023),graphite)
 
 
 def build(m, moving=False, *, boulevard=False):
@@ -249,13 +252,26 @@ def build(m, moving=False, *, boulevard=False):
         if boulevard:
             # Roll the pad underneath the hood. A linear notch cut into the
             # coarse shoulder produced alternating triangular facets here.
-            r = max(0.,min(1.,(.253-abs(x-_CENTER))/.065))
-            t = max(0.,min(1.,(.826-y)/.135))
-            sink = .097*r*r*(3-2*r)*t*t*(3-2*t)
-            rise = max(0.,1-((x-.354)/.169)**2)**2
-            swell = .009*rise*max(0.,1-((y-.72)/.157)**2)**2
-            return (x,y+(.033*back-.030)*forward+.023*crest,
-                    z+base-sink+.009*shoulder*forward+.019*crest+swell)
+            r = max(0.,min(1.,(.243-abs(x-_CENTER))/.049))
+            t = max(0.,min(1.,(.788-y)/.113))
+            sink = .105*r*r*(3-2*r)*t*t*(3-2*t)
+            # Broad transverse camber, easing into the glass at either end.
+            # Pull the recess closed before the side demister and A pillar.
+            u=(x+.218)/.875
+            span=max(0.,min(1.,(y-.604)/.251))
+            span=span*span*(3-2*span)
+            wrap=.017-.091*u*u
+            fall=.009-.031*u*u
+            f=max(0.,min(1.,(x-.388)/.174))
+            end=f*f*(3-2*f)
+            # The passenger-side arc terminates in a tight solid bridge at
+            # the right windscreen seal, rather than a slot under the trim.
+            shoulder_z=max(0.,1-((y-.903)/.110)**2)**2
+            close=max(0.,min(1.,(y-.791)/.054,(.997-y)/.054))
+            close=close*close*(3-2*close)*end
+            return (x,y+(wrap+.049*end)*span,
+                    z+fall*(.42+.58*span)-sink+.011*end*shoulder_z
+                    +(.884-z)*close)
         return (x,y+(.033*back-.030)*forward+.023*crest,
                 z+base-.116*recess*max(0.,min(1.,(.853-y)/.115))+.009*shoulder*forward+.019*crest)
 
@@ -309,6 +325,15 @@ def build(m, moving=False, *, boulevard=False):
     offset = _CENTER
 
     def hood(x, depth):
+        if boulevard:
+            # Short, broad instrument hood with a shallow downturn. A low
+            # trailing edge keeps the full plenum visible across the dash.
+            u=x/.998 if x>0 else x/1.012
+            drop=.011*u*u+.062*u**4+.105*u**8
+            t=depth
+            y=.586+.242*t+.044*u*u*(1-t)
+            z=1.006-.047*t-.112*t*t-drop*(1-.80*t)
+            return offset+x*(.246+.055*t),y,z
         # Asymmetric brow, wrapped lip and the narrowing return at the windscreen.
         u = x/(1.01 if x < 0 else .99)
         drop = .152*u**4 + .029*u*u
@@ -319,6 +344,14 @@ def build(m, moving=False, *, boulevard=False):
 
     def hood_section(x):
         a, b, c = hood(x, 0)
+        if boulevard:
+            # Dark underside, narrow reveal, then a tightly radiused upper
+            # skin. Both returns lie outside the clear instrument cover.
+            lip=[(a,b+dy,c+dz) for dy,dz in
+                 ((.048,-.025),(.020,-.024),(.010,-.024),(.003,-.022),
+                  (.000,-.021),(-.001,-.019),(-.003,-.017),(-.004,-.013),
+                  (-.004,-.008),(-.003,-.004))]
+            return lip+[hood(x,j/18) for j in range(19)]
         lip = [(a, b+.088, c-.032), (a, b+.021, c-.038),
                (a, b+.01, c-.038), (a, b-.001, c-.034),
                (a, b-.001, c-.0315), (a, b-.002, c-.026),
@@ -328,21 +361,24 @@ def build(m, moving=False, *, boulevard=False):
 
     brow = [blackout,graphite,piano,satin,piano]+[padded]*17
     if boulevard:
-        brow[3] = graphite
-        _upholstery(m,(hood_section(i/54) for i in range(-54,55)),brow)
+        top=m.mat((.020,.021,.023),.475,kind=5)
+        lip_finish=m.mat((.045,.048,.051),.305,.26)
+        brow=[blackout,blackout,piano,lip_finish,graphite]+[padded]*5+[top]*18
+        _upholstery(m,(hood_section(i/64) for i in range(-64,65)),brow)
     else:
         sweep((hood_section(i/36) for i in range(-36,37)),brow)
 
     # Parallel rows of recessed stitches follow the curved face of the hood.
-    for row in (.009, .013):
+    for row in ((.011,) if boulevard else (.009,.013)):
         for i in range(-51, 52):
             x = i*.0189
             a, b, c = hood(x, 0)
             d, e, f = hood(x+.0122, 0)
-            m.quad((a,b-.0053,c-row),(d,e-.0053,f-row),
-                   (d,e-.0053,f-row-.00058),(a,b-.0053,c-row-.00058),thread)
+            inset=.00425 if boulevard else .0053
+            m.quad((a,b-inset,c-row),(d,e-inset,f-row),
+                   (d,e-inset,f-row-.00058),(a,b-inset,c-row-.00058),thread)
 
-    panel, rectangle, strip, label = _cluster(m)
+    panel, rectangle, strip, label = _cluster(m, boulevard)
 
     def surround(i):
         u=i/32

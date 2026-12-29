@@ -101,17 +101,27 @@ def build(m):
             f.box(0,1.181,z+height,w+.18,2.499,.192,mat)
         f.box(0,2.286,z+.478,w,.106,.811,glass)
         f.box(0,2.336,z+.896,w,.107,.079,copper)
+        corner=w>17.
         n=round(w/2.91)
         fit=Random(round(f.x+97*f.y))
         lanterns=fit.choice((0,1,2))
         for i in range(n):
             u=w*((i+.5)/n-.5)
-            f.box(u-w/(2*n),2.311,z+1.619,.106,.201,3.269,bronze)
+            if not corner or i in (0,2,5):
+                f.box(u-w/(2*n),2.311,z+1.619,.106,.201,3.269,bronze)
             u+=fit.uniform(-.263,.263)
             d=fit.uniform(1.29,1.937)
             f.box(u,d,z+1.026,fit.uniform(.82,1.418),.76,.119,fired)
             f.box(u,d,z+.462,.122,.133,1.,steel)
-            if lanterns==0:
+            if corner and i<2:
+                # Cove lighting by the open kitchen, leaving the corridor dim.
+                f.box(u,1.658,z+2.768,2.861,.471,.218,steel)
+                f.box(u,1.843,z+2.641,2.557,.081,.054,strip)
+            elif corner and i in (3,4):
+                for p in (-.367,.248):
+                    f.box(u+p,d,z+2.649,.026,.021,.719,bronze)
+                    m.ball(f.at(u+p,d,z+2.225),(.171,.171,.261),lamp,8,5)
+            elif lanterns==0:
                 f.box(u,d,z+2.871,1.651,.21,.057,strip)
             elif fit.random()<.77:
                 f.box(u,d,z+2.571,.027,.027,.839,black)
@@ -537,9 +547,8 @@ def build(m):
     # A stepped salon entry with an up-lit suspended canopy.
     for j in range(7):
         u=(j-3)*.779-1.172
-        unit_glass(watch,u,1.736,2.637,.779,4.114,showroom if j in (0,5) else tinted)
-        if j in (2,4):
-            watch.box(u,1.832,2.402,.045,.054,1.121,brass)
+        unit_glass(watch,u,1.532,2.637,.779,4.114,
+                   showroom if j in (0,1,4,6) else tinted)
     for level in (4.823,5.061):
         watch.box(-1.173,2.102,level,5.927,2.019,.145,dark)
         watch.box(-1.173,3.115,level,5.976,.057,.052,brass)
@@ -661,14 +670,14 @@ def build(m):
         f.box(s*8.639,1.198,17.786,.239,1.927,3.279,terrazzo)
         f.box(s*8.835,1.381,7.541,.19,2.117,3.254,bronze)
         f.box(s*8.791,1.064,12.906,.168,1.621,7.039,dark)
-    f.box(9.847,.632,10.749,2.226,1.761,24.844,bottle)
+    f.box(9.847,.412,10.749,2.226,1.321,24.844,bottle)
     f.box(9.847,.893,23.123,2.517,1.81,.224,steel)
     for z in (3.868,7.383,14.413,20.789):
-        patch(9.702,1.516,z,1.492,1.896,black)
+        patch(9.702,1.079,z,1.492,1.896,black)
         for j in range(8):
-            patch(9.702,1.529,z-.819+j*.225,1.505,.106,steel)
+            patch(9.702,1.092,z-.819+j*.225,1.505,.106,steel)
     for x in (9.127,10.685):
-        f.box(x,1.555,11.392,.092,.091,23.122,nickel)
+        f.box(x,1.112,11.392,.092,.091,23.122,nickel)
     # Mounting frame, continuous maintenance rail, mixed awnings, canopy
     # undersides and the deeper returns of the original pair of signs.
     for u,w in ((-3.6,7.92),(4.315,4.463)):
@@ -926,3 +935,193 @@ def build(m):
             rear.box(u,1.182,z,.169,.427,.098,zinc)
     rear.box(-8.024,.711,26.364,2.099,1.802,.523,dark)
     angle(rear,(-8.289,.346,26.513),(-8.289,.166,27.645),.189,steel)
+
+    # The older commercial block has an exterior two-flight fire escape
+    # between the service stack and the corner bays. Keep the upper and
+    # lower flights in separate planes, so the steps really meet the landings.
+    f=offset(old_front,.625,-.489,0.)
+    riser=FLOOR/20
+    for i in range(6):
+        level=2.83+i*FLOOR
+        f.box(8.96,1.631,level+1.076,1.038,.236,2.133,mill)
+        f.box(8.921,1.769,level+1.387,.502,.078,.841,cream if i in (2,5) else tinted)
+        f.box(8.97,1.863,level+2.253,.343,.315,.164,strip if i%3 else white)
+        f.box(8.519,2.247,level-.078,1.232,2.348,.182,zinc)
+        f.box(8.516,3.373,level-.066,1.344,.222,.291,dark)
+        for dz in (.513,.986):
+            angle(f,(7.921,3.401,level+dz),(9.103,3.401,level+dz),.044,steel)
+        if i==5:
+            continue
+        f.box(11.774,2.428,level+FLOOR*.5-.079,.853,1.968,.183,zinc)
+        for start,sign,out,lift in ((9.103,1,3.353,0),(11.359,-1,2.471,FLOOR*.5)):
+            base=level+lift
+            end=start+2.256*sign
+            for d in (out,out-.811):
+                angle(f,(start,d,base-.087),(end,d,base+FLOOR*.5-.087),.167,dark)
+            for j in range(10):
+                x=start+.2256*sign*j
+                y=x+.242*sign
+                h=base+riser*(j+1)
+                m.quad(f.at(x,out,h),f.at(y,out,h),f.at(y,out-.816,h),f.at(x,out-.816,h),zinc)
+                angle(f,(x,out,h),(y,out,h),.061,steel)
+                if j%3==0:
+                    angle(f,(x,out,h-.177),(x,out,h+.893),.041,steel)
+            for dz in (.61,1.046):
+                angle(f,(start,out,base+dz),(end,out,base+FLOOR*.5+dz),.049,rim)
+        for z in (.411,1.037):
+            angle(f,(11.354,3.351,level+1.65+z),(12.164,3.351,level+1.65+z),.037,steel)
+            angle(f,(12.164,3.351,level+1.65+z),(12.164,2.441,level+1.65+z),.039,steel)
+        angle(f,(11.971,3.179,level+1.558),(10.873,.446,level+.663),.106,zinc)
+    for x in (7.918,9.091,11.359,12.122):
+        f.box(x,3.391,6.716,.093,.093,27.221,steel)
+    for z in (-4.74,-1.44,1.86):
+        angle(f,(7.918,3.395,z),(11.21,.321,z),.127,zinc)
+        angle(f,(12.122,3.395,z),(11.21,.321,z),.127,zinc)
+    for z in (2.718,6.019,9.315,12.614,15.918,19.221):
+        angle(f,(8.403,3.339,z),(8.403,1.122,z-1.082),.122,mill)
+    f=old_front
+    # A steel-framed tank and a shallow screen of louvers on the roof,
+    # set back from the nearer tiled stair head.
+    for x in (-5.411,-2.285):
+        for y in (-1.543,-3.864):
+            f.box(x,y,23.747,.151,.151,1.798,zinc)
+        angle(f,(x,-1.547,24.526),(x,-3.864,22.873),.129,mill)
+        angle(f,(x,-3.864,24.526),(x,-1.547,22.873),.129,mill)
+    for s in (-1,1):
+        angle(f,(-3.848+s*1.56,-1.515,22.855),(-3.848-s*1.56,-1.515,24.58),.081,zinc)
+    f.box(-3.848,-2.719,24.557,3.786,2.886,.18,mill)
+    f.box(-3.848,-2.719,25.741,3.59,2.667,2.209,terrazzo)
+    f.box(-3.848,-2.719,26.919,3.743,2.822,.153,zinc)
+    for x in (-5.559,-4.442,-3.254,-2.149):
+        f.box(x,-1.381,25.716,.066,.117,2.276,steel)
+    f.box(-3.848,-1.357,25.741,3.617,.158,.107,steel)
+    for x in (-5.034,-4.819):
+        m.tube(f.at(x,-1.211,23.001),f.at(x,-1.211,27.354),.062,steel,6)
+        angle(f,(x,-1.211,27.354),(x,-2.161,27.354),.092,mill)
+    for x in (2.367,4.593,6.819):
+        f.box(x,-1.636,23.813,2.146,1.55,1.697,stone)
+        f.box(x,-.839,23.909,1.956,.082,1.25,black)
+        for l in range(7):
+            angle(f,(x-.989,-.773,23.365+l*.163),(x+.989,-.773,23.365+l*.163),.09,zinc)
+        f.box(x,-1.658,24.746,2.232,1.714,.199,steel)
+    # Offset office blinds and two different screens above the retail signs.
+    for i in range(8):
+        u=4.301+i*.358
+        f.box(u,2.324,18.411,.105,.641,5.761,bronze)
+        f.box(u,2.662,18.459,.051,.051,5.751,rim)
+    for u,w in ((-6.121,4.074),(-2.022,3.731),(.429,1.009)):
+        f.box(u,1.964,19.681,w,1.008,.164,mill)
+        f.box(u,2.431,19.611,w,.081,.084,nickel)
+    for i in range(12):
+        angle(f,(-7.976,2.213,16.854+i*.133),(-5.948,2.213,16.854+i*.133),.106,steel)
+    # Split the continuous dining strip: a louvered kitchen flue, the open
+    # pass counter and a much deeper bay with a pleated canvas awning.
+    f.box(-2.418,2.118,7.603,1.57,1.05,3.625,mill)
+    for i in range(13):
+        angle(f,(-3.112,2.693,6.213+.222*i),(-1.724,2.693,6.213+.222*i),.136,zinc)
+    for u in (-3.211,-1.623):
+        f.box(u,2.641,7.61,.123,.169,3.703,brass)
+    f.box(-5.94,2.254,8.701,5.27,1.089,.475,bottle)
+    f.box(-5.94,2.749,8.416,5.262,.078,.081,strip)
+    for i in range(7):
+        u=-8.151+i*.727
+        f.box(u,2.447,8.037,.704,.061,.682,reed if i<5 else velvet)
+        f.box(u,2.495,7.736,.699,.037,.051,mill)
+        f.box(u,2.493,8.063,.058,.042,.428,bronze)
+        if i in (0,4,6):
+            f.box(u,2.237,7.013,.47,.29,.216,cream)
+    for i in range(9):
+        x=1.227+i*.701
+        m.quad(f.at(x,1.902,9.583),f.at(x+.706,1.902,9.583),
+               f.at(x+.706,3.666,8.835),f.at(x,3.666,8.835),velvet)
+        f.box(x+.35,3.635,8.707,.703,.07,.276,velvet)
+        f.box(x+.35,3.679,8.589,.703,.027,.026,cream)
+    for u in (1.249,4.378,7.479):
+        angle(f,(u,3.604,8.811),(u,2.281,7.718),.074,zinc)
+    boxes(f,2.71,2.54,6.798,2.542)
+    boxes(f,6.62,2.54,6.798,1.415)
+
+    # A boutique visible just above the parapet. Open central passage,
+    # backlit jewelry cases and a rail of coats in the left display window.
+    alabaster=m.mat((.59,.492,.361),.497,emit=(.444,.279,.137))
+    rosewood=m.mat((.156,.062,.031),.316,.184)
+    charcoal=m.mat((.029,.026,.038),.697)
+    linen=m.mat((.331,.263,.193),.756)
+    silk=m.mat((.373,.32,.243),.624,emit=(.077,.046,.024))
+    complexion=m.mat((.234,.131,.084),.717)
+    def visitor(f,x,d,z,turn,coat,h):
+        # Bent elbow, jacket shoulder and hair profiles remain distinct from
+        # the mannequins. Feet sit on the actual raised shop floor.
+        hip=z+h*.48
+        shoulder=z+h*.783
+        for s in (-1,1):
+            m.tube(f.at(x+s*.089,d,hip),f.at(x+s*.123,d+.048*s,z+.067),.079,charcoal,5)
+            f.box(x+s*.123+turn*.034,d+s*.048,z+.043,.201,.123,.087,black)
+        m.ball(f.at(x,d,(hip+shoulder)*.5),(.184,.205,(shoulder-hip)*.694),coat,8,5)
+        m.ball(f.at(x+turn*.064,d,z+h-.157),(.105,.102,.145),complexion,8,5)
+        m.ball(f.at(x+turn*.036,d,z+h-.113),(.118,.104,.119),charcoal,8,4)
+        for s in (-1,1):
+            elbow=f.at(x+turn*.083,d+s*.195,shoulder-.265)
+            m.tube(f.at(x,d+s*.147,shoulder),elbow,.061,coat,6)
+            m.tube(elbow,f.at(x+turn*.294,d+s*.116,shoulder-.194),.048,coat,6)
+
+    watch.box(-1.177,2.311,.657,5.591,1.773,.186,rosewood)
+    watch.box(-1.177,2.124,3.991,5.626,1.196,1.198,dark)
+    watch.box(-1.177,2.495,3.342,5.519,1.107,.116,alabaster)
+    watch.box(-1.177,2.773,4.496,5.496,.071,.087,nickel)
+    for x in (-3.745,-2.075,-.112,1.357):
+        watch.box(x,2.943,2.59,.068,.164,3.913,brass)
+        watch.box(x,3.022,2.524,.024,.032,3.52,cream)
+    for x in (-2.879,.644):
+        watch.box(x,1.647,2.03,1.365,.142,2.501,alabaster)
+        for j in range(5):
+            watch.box(x+(j-2)*.266,1.735,2.08,.041,.049,2.337,copper)
+        watch.box(x,2.421,1.041,1.384,.909,.588,rosewood)
+        watch.box(x,2.451,1.372,1.457,.951,.098,cream)
+    m.tube(watch.at(-3.576,2.186,2.909),watch.at(-2.139,2.186,2.909),.028,nickel,6)
+    for u in (-3.576,-2.139):
+        watch.box(u,2.186,3.139,.044,.042,.464,brass)
+    for j,mat in enumerate((charcoal,linen,velvet,silk,cable)):
+        u=-3.428+j*.269
+        hem=1.508+decor.uniform(0,.22)
+        angle(watch,(u,2.18,2.923),(u,2.18,2.783),.021,steel)
+        for side in (-1,1):
+            m.quad(watch.at(u-.111,2.186,2.789),watch.at(u-.084,2.186+side*.219,2.627),
+                   watch.at(u-.134,2.186+side*.309,hem),watch.at(u-.142,2.186,hem+.044),mat)
+        watch.box(u,2.188,(hem+2.662)*.5,.154,.437,2.662-hem,mat)
+    for x in (.278,.81,1.168):
+        h=decor.uniform(.24,.479)
+        watch.box(x,2.473,1.403+h*.5,.288,.308,h,steel)
+        watch.box(x,2.43,1.437+h,.248,.177,.107,brass)
+    visitor(watch,-1.606,2.296,.752,1,linen,1.69)
+    visitor(watch,-.738,2.022,.752,-1,charcoal,1.812)
+    # An illuminated circular emblem, mounted flush to the shop's soffit.
+    for i in range(20):
+        def point(j):
+            a=j*pi/10
+            return watch.at(-1.179+.334*cos(a),2.757,3.99+.33*sin(a))
+        m.tube(point(i),point(i+1),.029,lamp,5)
+    watch.box(-1.179,2.783,3.967,.061,.058,.45,brass)
+    # Replace a band of anonymous shut shop windows with individual
+    # lighted fittings, boxes and patrons in front of the hotel bakery.
+    hotel.box(-2.97,1.887,.514,5.789,1.68,.243,stone)
+    hotel.box(-2.97,1.511,2.432,5.807,.142,3.713,rosewood)
+    hotel.box(-2.917,1.926,3.889,5.966,1.381,.351,bottle)
+    hotel.box(-2.917,2.627,3.812,5.978,.064,.081,lamp)
+    for x in (-4.672,-2.79,-.988):
+        hotel.box(x,1.624,2.293,1.672,.086,2.414,alabaster)
+        hotel.box(x-.873,2.469,2.243,.089,.119,3.361,copper)
+        hotel.box(x,2.241,1.192,1.719,.752,1.11,terrazzo)
+        for i in range(3):
+            z=1.738+.29*i
+            hotel.box(x,2.241,z,1.747,.731,.058,brass)
+            hotel.box(x,2.491,z-.054,1.617,.116,.058,strip)
+            for j in range(4):
+                if decor.random()<.34:
+                    continue
+                hotel.box(x+(j-1.5)*.361,2.259,z+.109,.282,.249,.166,
+                          decor.choice((reed,velvet,silk,oxide,black)))
+    visitor(hotel,-5.837,2.411,.642,1,bronze,1.742)
+    # A black outer return seals the reveal where the display meets the street.
+    hotel.box(-5.997,2.066,2.232,.107,1.176,3.371,dark)
+    hotel.box(-.069,2.066,2.232,.107,1.176,3.371,brass)

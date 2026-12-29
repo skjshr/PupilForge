@@ -92,7 +92,7 @@ def atmos(rgb,z,cam,wet=True):
     haze=np.minimum(z,220)
     # Keep the background sky luminous, but preserve silhouettes in
     # front of it. A nearby shop window only lights a short air column.
-    haze*=-.0062 if len(cam)>18 and cam[18]<0 else -.00875
+    haze*=-.00535 if len(cam)>18 and cam[18]<0 else -.00875
     np.exp(haze,out=haze)
     np.subtract(1,haze,out=haze)
     haze*=np.clip((z-1.6)/8,0,1)
@@ -110,15 +110,21 @@ def atmos(rgb,z,cam,wet=True):
         reduced=cv.resize(rgb,(w//12,h//12),interpolation=cv.INTER_AREA)
         np.maximum(reduced,0,out=reduced)
         np.minimum(reduced,1.8,out=reduced)
-        remote=cv.GaussianBlur(reduced,(0,0),max(2.,h*.0045))
+        remote=cv.GaussianBlur(reduced,(0,0),max(2.,h*.0037))
         cv.transform(remote,np.float32([[.52,.25,.13],[.13,.62,.16],[.12,.24,.39]]),dst=remote)
         np.minimum(remote,.221,out=remote)
-        cv.multiply(remote,(.284,.302,.321),dst=remote)
-        cv.add(remote,(.049,.049,.044),dst=remote)
+        cv.multiply(remote,(.206,.237,.284),dst=remote)
+        cv.add(remote,(.039,.039,.036),dst=remote)
     elev*=-.98
     elev+=.91
     np.clip(elev,.54,1.,out=elev)
-    elev*=.61+.83*bank
+    if radius<0:
+        # Low cloud picks up light from beyond the camera. Avoid losing all
+        # its structure by mixing the clear sky through a shorter air column.
+        np.multiply(haze,.68,out=haze,where=z>254)
+        elev*=.74+.58*bank
+    else:
+        elev*=.61+.83*bank
     elev*=haze
     np.subtract(1,haze,out=haze)
     cv.cvtColor(haze,cv.COLOR_GRAY2RGB,dst=smooth)

@@ -220,9 +220,9 @@ def build(m):
 
 def _overpass(m,concrete,graphite,steel,shadow):
     """A narrow swept ramp crossing the carriageway on a pair of T piers."""
-    paint = m.mat((.096,.147,.147),.477,.27)
-    flange = m.mat((.061,.092,.096),.401,.41)
-    enamel = m.mat((.291,.349,.327),.392,.27)
+    paint = m.mat((.096,.147,.147),.477,.27,kind=2)
+    flange = m.mat((.061,.092,.096),.401,.41,kind=2)
+    enamel = m.mat((.291,.349,.327),.392,.27,kind=2)
     flashing = m.mat((.293,.338,.345),.275,.65)
     copper = m.mat((.088,.059,.043),.616,.19)
     lens = [m.mat((.548,.536,.483),.23,emit=e) for e in

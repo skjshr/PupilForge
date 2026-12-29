@@ -34,9 +34,9 @@ def check(code):
         raise RuntimeError(f"HIP status {code}")
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def _compile(source):
-    """Share the three common programs between engines inside one worker only."""
+    """Keep lit, clay, windshield and search programs within one worker."""
     pr = Ptr()
     check(rtc.hiprtcCreateProgram(ct.byref(pr),source,b"camera.hip",0,None,None))
     try:
@@ -54,6 +54,18 @@ def _compile(source):
         return code
     finally:
         rtc.hiprtcDestroyProgram(ct.byref(pr))
+
+
+def _load_module(source,name):
+    code = _compile(source)
+    module,fn = Ptr(),Ptr()
+    check(hip.hipModuleLoadData(ct.byref(module),code))
+    try:
+        check(hip.hipModuleGetFunction(ct.byref(fn),module,name))
+    except BaseException:
+        check(hip.hipModuleUnload(module))
+        raise
+    return module,fn
 
 
 class Resident:
@@ -78,19 +90,48 @@ class Kernel:
         self.device = label.value.decode("utf-8", "replace")
         if b"RX 9070 XT" not in label.value:
             raise RuntimeError("Expected RX 9070 XT at device 0, use --backend cpu")
-        code = _compile(bytes(source))
-        self.module, self.fn = Ptr(), Ptr()
-        check(hip.hipModuleLoadData(ct.byref(self.module),code))
-        try:
-            check(hip.hipModuleGetFunction(ct.byref(self.fn),self.module,name))
-        except Exception:
-            self.close()
-            raise
+        source=bytes(source)
+        self._clay_source=None
+        self._clay_module,self._clay_fn=Ptr(),Ptr()
+        if name==b"metropolis" and b"PF_LIT_ONLY" in source and b"PF_CLAY_ONLY" in source:
+            # Freeze both programs at the same revision, including during a hot swap.
+            self._clay_source=b"#define PF_CLAY_ONLY 1\n#line 1\n"+source
+            source=b"#define PF_LIT_ONLY 1\n#line 1\n"+source
+        self.module,self.fn=_load_module(source,name)
 
     def close(self):
+        if self._clay_module:
+            check(hip.hipModuleUnload(self._clay_module))
+            self._clay_module,self._clay_fn=Ptr(),Ptr()
         if self.module:
             check(hip.hipModuleUnload(self.module))
-            self.module = Ptr()
+            self.module,self.fn=Ptr(),Ptr()
+        self._clay_source=None
+
+    def _function(self,entry,camera):
+        if not self.module:
+            raise RuntimeError("Kernel is closed")
+        if self._clay_source is not None and (not entry or entry==b"metropolis"):
+            # accumulate() passes host rows with the same mode for every sample.
+            # Low-level run() can also supply a resident camera buffer.
+            if camera.nbytes<24*4:
+                raise ValueError("Missing city camera mode")
+            if isinstance(camera,Resident):
+                flag=ct.c_float()
+                check(hip.hipMemcpy(ct.byref(flag),Ptr(camera.ptr.value+23*4),ct.sizeof(flag),2))
+                clay=flag.value
+            else:
+                clay=camera.flat[23]
+            if clay:
+                if not self._clay_module:
+                    self._clay_module,self._clay_fn=_load_module(self._clay_source,b"metropolis")
+                return self._clay_fn
+            return self.fn
+        if entry:
+            fn=Ptr()
+            check(hip.hipModuleGetFunction(ct.byref(fn),self.module,entry))
+            return fn
+        return self.fn
 
     def run(self, image, *inputs, entry=None, groups=None):
         return self._launch(image,inputs,entry,groups)
@@ -116,6 +157,7 @@ class Kernel:
     def _launch(self, image, inputs, entry, groups, rows=None):
         h,w = image.shape[:2]
         arrays = [x if isinstance(x,Resident) else np.ascontiguousarray(x,np.float32) for x in (image,*inputs)]
+        fn=self._function(entry,arrays[-1])
         mem = []
         allocated = []
         try:
@@ -134,10 +176,6 @@ class Kernel:
                 base = mem[-1].value
                 mem[-1] = Ptr(base)
             args = (Ptr*len(mem))(*(ct.addressof(x) for x in mem))
-            fn=self.fn
-            if entry:
-                fn=Ptr()
-                check(hip.hipModuleGetFunction(ct.byref(fn),self.module,entry))
             gx,gy=groups or ((w+15)//16,(h+7)//8)
             for sample in range(1 if rows is None else len(rows)):
                 if rows is not None:

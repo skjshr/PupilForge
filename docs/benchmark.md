@@ -1,5 +1,29 @@
 # What was measured
 
+## Commercial district in 0.11
+
+City12 has 422,263 triangles. The lit and clay HIP programs compile separately. The first preview with `clay=true` pays the cost of preparing the second program. The same worker can then switch between the two without recompiling. Lighting changes in the shader source require a new program.
+
+The following measurements are from one Windows PC with a Ryzen 9 5900X, Radeon RX 9070 XT, ROCm 7 and CPython 3.12.9. Times include Python work. They describe different operations and should not be used as interchangeable frame rates.
+
+| Task | Wall time |
+| --- | ---: |
+| Fresh process from first import to ready HIP city engine | 19.02 s |
+| First lit preview of frames 24, 99 and 182 at 360 × 640 | 171.50 ms |
+| Repeat those frames with cached lighting, median of three | 12.93 ms |
+| Rank 512 settings with prepared lighting | 11.31 ms |
+| Optimize including preparation and validation | 1.74 s |
+| First clay preview of frames 24, 98 and 192 including compilation | 2.46 s |
+| First full-resolution crop, frame 185 | 636.86 ms |
+| Pan over the same frame, median of 11 | 0.08 ms |
+| Pan and change exposure, median of 11 | 56.12 ms |
+| Clear glass, 192 frames including encoding and verification | 71.08 s |
+| Wet glass and wipers, 192 frames including encoding and verification | 96.48 s |
+
+Use `pupilforge --backend hip --city boulevard benchmark --count 512` for the lit previews and search. The [City12 commands](city.md#commercial-district--city12) reproduce the export settings. The two 1080 × 1920 exports streamed to FFmpeg without an image sequence. The clear render overlapped CPU checks and the wet render overlapped GPU tests. These are elapsed times from the production run under load. They do not isolate the cost of the new shaders. Driver and operating system writes were not measured.
+
+For the crop test start with `[210,903,610,396]` at release settings. Use offsets `(-i,+i)` for i from 0 through 10, then repeat with exposure from +0.48 to +0.58 in steps of 0.01 EV. Every fixed-exposure crop and the final regraded crop matched the same region of a full render byte for byte. Rendering a different time or changing the lens requires new rays.
+
 ## Commercial district in 0.10
 
 City11 packs 409,895 triangles. The first 48 frames follow the driver's gaze into the right mirror and back. At 24 fps, the commercial district now spans 8 seconds. The 6-second expressway is unchanged in length. Timings are from one Windows PC with a Ryzen 9 5900X, Radeon RX 9070 XT, ROCm 7 and CPython 3.12.9.
@@ -17,7 +41,7 @@ City11 packs 409,895 triangles. The first 48 frames follow the driver's gaze int
 | Clear glass, 192 frames including encoding and verification | 57.19 s |
 | Wet glass with wipers, 192 frames including encoding and verification | 69.22 s |
 
-Use `pupilforge --backend hip --city boulevard benchmark --count 512` for preview and search. For exports, use the [City11 commands](city.md#commercial-district--city11). The clear export overlapped a native build and a wheel test. The wet export overlapped the HIP tests. The two exports sent frames to FFmpeg through a pipe. Neither required an image sequence. Driver and operating system writes were not measured.
+Use `pupilforge --backend hip --city boulevard benchmark --count 512` for preview and search. For exports, use the [City11 commands](https://github.com/skjshr/PupilForge/blob/v0.10.0/docs/city.md). The clear export overlapped a native build and a wheel test. The wet export overlapped the HIP tests. The two exports sent frames to FFmpeg through a pipe. Neither required an image sequence. Driver and operating system writes were not measured.
 
 For the crop timing, use a 610 × 396 rectangle starting at (210, 903) at the release settings. Move one pixel left and one down on each iteration. Repeat with +0.01 EV per iteration. Pan-only crops and the final regraded crop matched the corresponding full renders byte for byte. The cached numbers only apply to the same pose and geometry. A change to the lens or the scene requires tracing new rays.
 

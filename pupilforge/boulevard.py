@@ -40,6 +40,13 @@ def camera_pose(t):
     pitch -= .378*glance+.022*shift
     roll -= .102*shift+.038*(glance-shift)
     eye = (eye[0]+.078*shift,eye[1]+.009*shift,eye[2]-.017*shift)
+    # Lean back as attention returns to the tangent of the bend. Unwind
+    # the tilt before looking right again to follow the passing car.
+    bend = _ease(t,-2.46,-1.54)-_ease(t,-1.12,.09)
+    yaw -= .106*bend
+    pitch += .022*bend
+    roll -= .123*bend
+    eye = (eye[0]-.043*bend,eye[1]-.068*bend,eye[2]-.041*bend)
     return eye, yaw, pitch, roll
 
 

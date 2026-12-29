@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) runs for **144 frames**. The commercial district (City11) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district (City12) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) runs for **144 frames**. The commercial district (City11
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.159`. For the [City11 settings](city.md#commercial-district--city11), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.159`. For the [City12 settings](city.md#commercial-district--city12), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -90,7 +90,7 @@ from pupilforge.engine import Engine
 
 with Engine("hip", city="boulevard") as engine:
     frames = [24, 98, 192]
-    values = dict(lens=1.159, ev=0.495, road=1.15, density=0.945)
+    values = dict(lens=1.159, ev=0.47, road=1.15, density=0.915)
     _, before = engine.preview(frames, values, hold=True)
     input("Save the shader edit and press Enter. ")
     if engine.reload_shader():
@@ -98,7 +98,7 @@ with Engine("hip", city="boulevard") as engine:
         print(report["baseline_revision"], report["revision"])
 ```
 
-The comparison is an RGB array with the original above the new rendering. The geometry and sign atlas stay on the GPU. Unchanged code returns `False`. A new program is compiled and tested with a 72 × 128 single-sample render before the swap. Compilation or validation errors raise an exception while the working program remains available. A successful swap clears the light, image and search caches. Inspect the new view before exporting with its revision.
+The comparison is an RGB array with the original above the new rendering. The geometry and sign atlas stay on the GPU. The first lit view on HIP compiles only the lighting path. Budget a separate compilation the first time you ask for clay in that revision. If the clay shader fails to load, lit previews remain available. Unchanged code returns `False`. A new program is compiled and tested with a 72 × 128 single-sample render before the swap. Compilation or validation errors raise an exception while the working program remains available. A successful swap clears the light, image and search caches. Inspect the new view before exporting with its revision.
 
 Call only between draws on the same thread. Restart Python after editing other source files, changing any buffer layout or changing installed fonts. Rebuild the library for native CPU changes. The worker stores no compiled files itself. System tools and GPU drivers may cache data independently.
 
