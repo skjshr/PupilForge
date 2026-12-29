@@ -32,10 +32,12 @@ jobs:
           root = files("pupilforge")
           for asset in ("camera.hip", "search.hip", "metropolis.hip", "CREDITS.txt", "ljubljana.mp4"):
               assert root.joinpath(asset).is_file(), asset
-          assert atlas().shape == (14, 512, 512)
+          layers = atlas()
+          assert layers.shape == (16, 512, 512)
+          assert all(ink.max() > 0.9 and ink.min() < 0.1 for ink in layers[14:]), "pavement stencils"
           PY
           pupilforge --backend cpu doctor
           pupilforge --backend cpu preview --frames 10 --out sample.jpg
           python -m pupilforge.native build --out "$RUNNER_TEMP/scene.so"
-          PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --frames 10 --out city.jpg
+          PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --frames 84 --values '{"lens":1.1}' --out city.jpg
           python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v
