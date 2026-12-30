@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+import pupilforge.native as native
 from pupilforge.engine import Engine
 from pupilforge.geometry import Mesh
 from pupilforge.metropolis import Motorway, _fingerprint, _pack_buildings
@@ -59,9 +60,10 @@ def fixture(world):
 
 class VehicleTests(unittest.TestCase):
     def setUp(self):
-        with patch.object(Motorway,'_prepare',fixture),patch('pupilforge.native.Kernel'):
+        with patch.object(Motorway,'_prepare',fixture),patch.object(native,'Kernel') as kernel:
             self.e=Engine('native',city='boulevard')
         self.addCleanup(self.e.close)
+        self.assertIs(self.e.world.kernel,kernel.return_value)
 
     def test_round_trip_preserves_neighbours(self):
         e=self.e
