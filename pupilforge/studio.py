@@ -61,16 +61,20 @@ def _sheet(rows):
 
 class Studio:
     """A serial worker. Swap immutable scene snapshots between draws."""
-    def __init__(self, scene, backend="auto"):
+    def __init__(self, scene, backend="auto", *, reference=None):
         document,root = stage.load(scene)
         self.tracer = Tracer(backend)
         self.backend = self.tracer.backend
+        self.reference = None
         try:
             code = sha256(source()+self.backend.encode())
             for file in sorted(Path(__file__).parent.glob("*.py")):
                 code.update(file.read_bytes().replace(b"\r\n",b"\n"))
             self.signature = code.digest()
             self.active = stage.Stage(self.tracer,document,self.signature,root=root)
+            if reference is not None:
+                from .reference import Reference
+                self.reference = Reference(reference)
         except BaseException:
             self.tracer.close()
             raise
@@ -199,6 +203,8 @@ class Studio:
     def close(self):
         self.cache.clear()
         self.cache_bytes = 0
+        if self.reference is not None:
+            self.reference.close()
         self.active = None
         self.tracer.close()
 

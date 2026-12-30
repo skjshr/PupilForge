@@ -12,6 +12,7 @@ def parser():
     cli=argparse.ArgumentParser(prog="pupilforge")
     cli.add_argument("--version",action="version",version=f"%(prog)s {__version__}")
     cli.add_argument("--backend",choices=["cpu","auto","hip","native"],default="auto")
+    cli.add_argument("--reference",type=Path,help="Local photo or CFR MP4 to compare with a 3D scene")
     modes=cli.add_mutually_exclusive_group()
     modes.add_argument("--city",choices=CITY_MODES,help="Trace the expressway or boulevard. Requires HIP or a configured native build.")
     modes.add_argument("--scene",help="General 3D mode. Choose a JSON path, new, workbench or orbit")
@@ -78,6 +79,23 @@ def parser():
     compose.add_argument("--fill",type=float,help="Largest subject span as a fraction of frame width or height")
     compose.add_argument("--out",type=Path)
     compose.add_argument("--report",type=Path)
+    match=cmds.add_parser("match",help="Compare with the host reference and iteratively test scene changes")
+    match.add_argument("--aligned",action="store_true",help="Match location as well as appearance")
+    match.add_argument("--rounds",type=int,help="0 for analysis only, up to 8 rounds")
+    match.add_argument("--patches",type=json.loads,help="Additional first-round alternatives")
+    match.add_argument("--materials",nargs="*",help="Editable materials, empty for lighting only")
+    sim=cmds.add_parser("simulate",help="Bake motion into keyframes and inspect the proposal")
+    choice=sim.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--bodies",type=json.loads)
+    choice.add_argument("--fracture",type=json.loads)
+    sim.add_argument("--gravity",type=float,nargs=3)
+    sim.add_argument("--water",action="store_true",default=None)
+    sim.add_argument("--floor",type=float)
+    sim.add_argument("--substeps",type=int)
+    sim.add_argument("--start-frame",type=int)
+    for cmd in (match,sim):
+        cmd.add_argument("--out",type=Path)
+        cmd.add_argument("--report",type=Path)
     describe=cmds.add_parser("describe",help="Inspect a general 3D scene")
     describe.add_argument("--document",action="store_true")
     apply=cmds.add_parser("apply",help="Write a new self-contained scene with a selected edit")
@@ -88,7 +106,7 @@ def parser():
     for cmd in [preview,review,compare]:
         cmd.add_argument("--height",type=int,help="Scene output height in pixels")
         cmd.add_argument("--samples",type=int,help="Samples per pixel in scene mode")
-    for cmd in [compare,compose,opt]:
+    for cmd in [compare,compose,opt,match,sim]:
         cmd.add_argument("--frames",type=int,nargs="+")
         if cmd is not opt:
             cmd.add_argument("--revision")
@@ -160,11 +178,16 @@ def run(args):
         plate="procedural"
     city=args.pop('city')
     scene=args.pop("scene",None)
+    reference=args.pop("reference",None)
     name=args.pop("command")
+    if reference is not None and (scene is None or name not in ("match","describe","doctor","serve")):
+        raise ValueError("Use --reference with --scene and match, describe, doctor or serve")
+    if name=="match" and reference is None:
+        raise ValueError("Set --scene and --reference before match")
     directory=args.pop("output_dir",None)
     if name=="serve":
         from .server import serve
-        serve(backend,plate,directory,city,export_timeout=args.get("export_timeout"),scene=scene)
+        serve(backend,plate,directory,city,export_timeout=args.get("export_timeout"),scene=scene,reference=reference)
         return
     out=args.pop("out",None)
     report=args.pop("report",None)
@@ -182,10 +205,10 @@ def run(args):
     args={key:value for key,value in args.items() if value is not None}
     if scene is not None:
         from .studio_api import cli
-        meta,image=cli(backend,scene,name,args,directory,out)
+        meta,image=cli(backend,scene,name,args,directory,out,reference=reference)
         emit(meta,image,out,report)
         return
-    if name in ("describe","apply","compare","compose"):
+    if name in ("describe","apply","compare","compose","match","simulate"):
         raise ValueError("This command requires --scene")
     if name=="export":
         # Reject invalid ranges before loading the scene or compiling HIP.

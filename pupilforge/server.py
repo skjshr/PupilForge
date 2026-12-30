@@ -16,7 +16,7 @@ def failure(reason):
     return dict(content=[dict(type="text",text=reason)],isError=True)
 
 
-def worker(conn,backend,plate,directory,city,scene=None):
+def worker(conn,backend,plate,directory,city,scene=None,reference=None):
     # Keep native libraries and diagnostics off the JSON-RPC channel too.
     os.dup2(sys.stderr.fileno(),sys.stdout.fileno())
     from .engine import Engine
@@ -34,7 +34,7 @@ def worker(conn,backend,plate,directory,city,scene=None):
                     from .studio_api import action
                     from .tasks import response_content
                     if engine is None:
-                        engine=Studio(scene,backend)
+                        engine=Studio(scene,backend,reference=reference)
                     output=response_content(*action(engine,call["name"],call.get("arguments",{}),directory))
                 else:
                     if engine is None:
@@ -70,8 +70,9 @@ def worker(conn,backend,plate,directory,city,scene=None):
 
 
 class Session:
-    def __init__(self,backend,plate,directory,timeout=None,city=None,*,export_timeout=None,scene=None):
+    def __init__(self,backend,plate,directory,timeout=None,city=None,*,export_timeout=None,scene=None,reference=None):
         self.scene=scene
+        self.reference=reference
         if scene is None:
             plate,city=scene_mode(backend,plate,city)
         elif plate is not None or city is not None:
@@ -104,7 +105,7 @@ class Session:
             try:
                 parent,child=ctx.Pipe()
                 try:
-                    process=ctx.Process(target=worker,args=(child,*self.config,self.scene),daemon=True)
+                    process=ctx.Process(target=worker,args=(child,*self.config,self.scene,self.reference),daemon=True)
                     process.start()
                 except (OSError,RuntimeError):
                     parent.close()
@@ -130,7 +131,7 @@ def _tools(session):
     backend,_,directory,city=session.config
     if session.scene is not None:
         from .studio_api import tools
-        return tools(directory is not None)
+        return tools(directory is not None,session.reference is not None)
     return available(directory is not None,city_frames(city),
                      city=city is not None,switchable=backend in ("hip","auto","native"))
 
@@ -171,8 +172,8 @@ def response(session,message):
     return out
 
 
-def serve(backend,plate,directory,city=None,*,export_timeout=None,scene=None):
-    session=Session(backend,plate,directory,city=city,export_timeout=export_timeout,scene=scene)
+def serve(backend,plate,directory,city=None,*,export_timeout=None,scene=None,reference=None):
+    session=Session(backend,plate,directory,city=city,export_timeout=export_timeout,scene=scene,reference=reference)
     limit=1024*1024 if scene is not None else LIMIT
     try:
         while line:=sys.stdin.buffer.readline(limit+1):

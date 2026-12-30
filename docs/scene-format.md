@@ -2,6 +2,8 @@
 
 A scene describes one continuous shot. Only `materials` and `objects` are required. Use metres, a right-handed coordinate system with +Z up, and linear RGB triples. Looking along +Y with this up vector puts +X on the right. There is no implicit floor, vehicle or sun.
 
+See [joint weights and morph targets](deformation.md) for `mesh.deform`, [surface waves](water.md) for `shape: water` and [simulation](simulation.md) for generating motion keys. These examples work with the same scene, camera and material format.
+
 ## Complete example
 
 This two-second shot follows a spinning top. The brass pin inherits the body's rotation. The tip rests at Z = 0, exactly on the upper surface of the table.
@@ -66,8 +68,9 @@ Every object needs a `shape`, its geometry fields and a `material` naming one en
 | `lathe` | `profile` of at least two distinct successive `[radius,z]` pairs revolved around Z. Use zero radius only at endpoints. To close the surface, return to the first point or touch the axis at both ends. |
 | `mesh` | XYZ `vertices` and `triangles` of three zero-based vertex indices each. Optional `normals` with one nonzero XYZ vector per vertex. For texture coordinates, give one `uv` pair per vertex. Duplicate vertices along seams. |
 | `obj` | Relative `file` path to one local OBJ. |
+| `water` | [Wave surface](water.md) with `size` in metres, optional wind and ripple sources. |
 
-All shapes except `mesh` and `obj` accept integer `segments` up to 256. The minimum is 6 for spheres and rocks, 3 otherwise. Use consistent outward winding, especially for glass. Meshes support up to 300,000 triangles each. The scene limit is 1,000,000 triangles across unique shapes. Repeat identical geometry fields to share a mesh.
+All shapes except `mesh`, `water` and `obj` accept integer `segments` up to 256. The minimum is 6 for spheres and rocks, 3 otherwise. Use consistent outward winding, especially for glass. Meshes support up to 300,000 triangles each. The scene limit is 1,000,000 triangles across unique shapes. Repeat identical geometry fields to share a mesh.
 
 ## Camera, lights and motion
 
@@ -75,7 +78,7 @@ All shapes except `mesh` and `obj` accept integer `segments` up to 256. The mini
 - **Camera.** Defaults are `eye` at `[0,-4,1.4]`, `target` at `[0,0,1]`, `up` along `[0,0,1]` and vertical `fov` of 55° (5–145°). Keep the eye and target distinct and the up vector nonparallel to the view at every frame. `aperture` is the lens radius in metres (0–0.2, default 0). Omit `focus` to track the target distance or specify a positive distance in metres.
 - **Lights.** Each light defaults to `position` of `[-2,-3,4]`, `radius` of 0.35 m, `color` of `[1,0.8,0.6]` and `power` of 16. A larger radius softens shadows. Intensity falls approximately with inverse distance squared. Place lights outside opaque housings.
 
-Add a `keys` array to an object, camera or light. Each entry needs a strictly increasing integer `frame` in 1…`frames` and at least one animated field. Animate the three object transforms or any camera or light field listed above. Base values define frame 1 unless overridden there. Channels interpolate independently using monotone cubic curves and hold after their last key. Rotations preserve full turns. Motion is authored, so contact and collisions require explicit poses.
+Add a `keys` array to an object, camera or light. Each entry needs a strictly increasing integer `frame` in 1…`frames` and at least one animated field. Animate the three object transforms or any camera or light field listed above. Base values define frame 1 unless overridden there. Channels interpolate independently using monotone cubic curves and hold after their last key. Rotations preserve full turns. You can author motion directly or use [simulate](simulation.md) to produce contact and collision keys.
 
 ## Materials and environment
 

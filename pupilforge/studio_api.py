@@ -14,7 +14,7 @@ def _array(item,low,high):
     return dict(type="array",items=item,minItems=low,maxItems=high)
 
 
-def tools(writable):
+def tools(writable,has_reference=False):
     result = []
     rev = {"type":"string","description":"Revision returned by describe, edit or preview."}
     def add(name,description,required=(),**props):
@@ -53,6 +53,17 @@ def tools(writable):
     add("review","Inspect every time in this shot or inclusive [first,last] window. "
         "Give at least three frames. Check the returned evidence for missed defects.",
         window=_array(frame,2,2),**query)
+    add("simulate","Preview rigid motion or triggered fragmentation. Supply either bodies "
+        "(object names to mass, velocity, restitution, friction) or fracture "
+        "(subject, frame, optional point, impulse and pieces). Apply the returned patch with edit.",
+        bodies=obj,fracture=obj,water=dict(type="boolean",description="Generate ripples at sphere crossings."),frames=_array(frame,1,3),revision=rev,start_frame=frame,
+        substeps=_range(1,32),floor=dict(type="number"),gravity=_array(dict(type="number"),3,3))
+    if has_reference:
+        add("match","Diagnose a shot against the host photo or video. Rows show reference, original, "
+            "proposal and residual. Use aligned only for matching views. Inspect the worst region, "
+            "send optional alternative patches and re-run. Zero rounds only measures. Accept with edit.",
+            frames=_array(frame,1,3),revision=rev,rounds=_range(0,8),aligned=dict(type="boolean"),
+            patches=_array(obj,1,6),materials=_array(dict(type="string"),0,12))
     if writable:
         add("export","Stream the selected frames at 24fps to a new silent MP4 under the host output directory.",
             ("revision",),start_frame=frame,frames=frame,**query)
@@ -75,8 +86,10 @@ def describe(studio,document=False):
                         "objects {name:{material,shape,position,rotation in XYZ degrees,scale,parent}}. "
                         "Shape fields: box size and bevel, sphere radius or radii, cylinder radius and height, "
                         "tube a,b,radius, torus radius,minor, rock radius,seed, lathe profile of [r,z] pairs, "
-                        "mesh vertices, triangles, optional uv and normals. Use keys:[{frame:1,...},{frame:24,...}] for transforms, "
+                        "water size, mesh vertices, triangles, optional uv, normals and deform. Use keys:[{frame:1,...},{frame:24,...}] for transforms, "
                         "camera and lights. All time indices start at 1. See docs/scene-format.md."))
+    if studio.reference is not None:
+        meta["reference"] = studio.reference.info()
     if document:
         meta["document"] = json.loads(_canonical(content))
     return meta
@@ -97,7 +110,7 @@ def save(studio, dest, revision):
 
 
 def action(studio,name,args,directory=None):
-    spec = next((tool["inputSchema"] for tool in tools(directory is not None) if tool["name"]==name),None)
+    spec = next((tool["inputSchema"] for tool in tools(directory is not None,studio.reference is not None) if tool["name"]==name),None)
     if not spec or not isinstance(args,dict) or args.keys()-spec["properties"].keys():
         raise ValueError("Unsupported scene tool or arguments")
     if set(spec["required"])-args.keys() or any(v is None for v in args.values()):
@@ -111,6 +124,12 @@ def action(studio,name,args,directory=None):
         return save(studio,dest,args["revision"]),None
     if name=="export":
         return studio.export(directory,**args),None
+    if name=="match":
+        from .matching import match
+        return match(studio,**args)
+    if name=="simulate":
+        from .simulate import simulate
+        return simulate(studio,**args)
     if name=="compose":
         from .framing import compose
         return compose(studio,**args)
@@ -120,7 +139,7 @@ def action(studio,name,args,directory=None):
     return getattr(studio,name)(**args)
 
 
-def cli(backend,scene,name,args,directory,out):
+def cli(backend,scene,name,args,directory,out,reference=None):
     from .studio import Studio
     from .stage import load
     if name=="doctor":
@@ -142,7 +161,7 @@ def cli(backend,scene,name,args,directory,out):
         height,samples = {"fast":(360,8),"motion":(192,2),"full":(1080,48)}[mode]
         args.setdefault("height",height)
         args.setdefault("samples",samples)
-    with Studio(scene,backend) as studio:
+    with Studio(scene,backend,reference=reference) as studio:
         if source:
             studio.edit(recipe["revision"],patch=recipe["patch"])
             studio._check(recipe["candidate_revision"])

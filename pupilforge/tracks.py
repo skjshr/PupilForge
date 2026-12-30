@@ -148,6 +148,31 @@ def _poses(objects, count):
     return out
 
 
+def _angular_velocity(axes):
+    """World rad/s from the shortest turn between successive orientation matrices."""
+    axes = axes.astype(float)
+    change = axes[1:] @ axes[:-1].transpose(0,2,1)
+    skew = change - change.transpose(0,2,1)
+    axis = skew[:, (2,0,1), (1,2,0)]
+    speed = np.linalg.norm(axis, axis=1)
+    angle = np.arctan2(speed, np.trace(change, axis1=1, axis2=2)-1.)
+    omega = axis * (_FPS*angle/np.maximum(speed, 1.e-10))[:,None]
+    return np.vstack([omega[0],(omega[:-1]+omega[1:])*.5,omega[-1]])
+
+
+def spins(poses):
+    """Allocate an optional dispatch tail only if an instance actually rotates."""
+    angles = None
+    for i in range(poses.shape[1]):
+        rows = poses[:,i,6:15]
+        if np.all(rows == rows[0]):
+            continue
+        if angles is None:
+            angles = np.zeros((*poses.shape[:2],3),"f")
+        angles[:,i,:] = _angular_velocity(rows.reshape(-1,3,3))
+    return angles
+
+
 def _camera(desc, count):
     track = _channels(desc, _CAMERA, count, "camera")
     eye = track["eye"]
@@ -169,21 +194,12 @@ def _camera(desc, count):
     cam[:, 16], cam[:, 17] = track["aperture"], track.get("focus", distance)
     if len(eye) > 1:
         cam[:, 36:39] = np.gradient(eye, axis=0)*_FPS
-    # The change between adjacent camera bases recovers roll as well as
-    # pan and tilt. Convert the relative matrix to axis-angle in world space.
-    basis = cam[:, 6:15].astype(float).reshape(-1, 3, 3)
-    change = basis[1:].transpose(0, 2, 1) @ basis[:-1]
-    skew = change - change.transpose(0, 2, 1)
-    axis = skew[:, (2,0,1), (1,2,0)]
-    speed = np.linalg.norm(axis, axis=1)
-    angle = np.arctan2(speed, np.trace(change, axis1=1, axis2=2)-1.)
-    omega = axis * (_FPS*angle/np.maximum(speed, 1.e-10))[:, None]
-    cam[0, 39:42], cam[-1, 39:42] = omega[0], omega[-1]
-    cam[1:-1, 39:42] = (omega[:-1]+omega[1:])*.5
+    axes = cam[:,6:15].reshape(-1,3,3).transpose(0,2,1)
+    cam[:,39:42] = _angular_velocity(axes)
     return cam
 
 
-def motion(scene):
+def motion(scene, *, poses=None):
     """Pack all frame transforms once, independent of ray backend or resolution."""
     count = scene["frames"]
     lights = scene.get("lights", {})
@@ -194,4 +210,4 @@ def motion(scene):
         packed[:, i, :3] = track["position"]
         packed[:, i, 3] = track["radius"]
         packed[:, i, 4:7] = track["color"] * track["power"][:, None]
-    return _poses(scene["objects"], count), packed, cameras
+    return (_poses(scene["objects"], count) if poses is None else poses), packed, cameras

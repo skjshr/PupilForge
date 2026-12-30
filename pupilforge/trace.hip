@@ -66,10 +66,30 @@ D float entry(const float *p,V origin,V inv,float end){
     return hi>=fmaxf(0.f,lo)&&lo<end?lo:1.e30f;
 }
 
+// World-space angular velocity left-multiplies the frame pose. The inverse
+// rotation removes shutter motion before the ordinary mesh-space transform.
+struct Spin {
+    V xyz;
+    float w;
+    bool active;
+    D V rotate(V p,float sign=1.f)const{
+        if(!active)return p;
+        V t=cross3(xyz,p)*2.f;
+        return p+t*(w*sign)+cross3(xyz,t);
+    }
+};
 struct Hit {float t,u,v;int object,tri;};
 struct World {
     const float *nodes,*faces,*objects,*materials,*lights,*textures,*cam;
     float dt;
+    D Spin spin(int j)const{
+        if(cam[35]!=1.f||dt==0.f)return {};
+        V omega=load(cam+42+3*j);
+        float speed2=dot(omega,omega);
+        if(speed2<1.e-20f)return {};
+        float speed=sqrtf(speed2),halfAngle=.5f*dt*speed;
+        return {omega*(sinf(halfAngle)/speed),cosf(halfAngle),true};
+    }
     D V sky(V ray)const{
         return mix3(load(cam+24),load(cam+(ray.z>0?27:30)),sqrtf(fabsf(ray.z)));
     }
@@ -93,7 +113,9 @@ struct World {
                 V lateral=delta+ray*d;
                 if(dot(lateral,lateral)>radius*radius)continue;
             }
-            V origin=local(obj,delta)/obj[18],dir=local(obj,ray);
+            Spin pose=spin(j);
+            V origin=local(obj,pose.rotate(delta,-1.f))/obj[18];
+            V dir=local(obj,pose.rotate(ray,-1.f));
             V inv={inverse(dir.x),inverse(dir.y),inverse(dir.z)};
             const float *tree=nodes+8*(int)obj[0];
             float limit=hit.t/obj[18];
@@ -205,12 +227,27 @@ struct World {
         return out;
     }
 
+    // At the first clear interface trace both Fresnel lobes. A rare reflected
+    // highlight otherwise has only a few percent chance of surviving a preview.
+    // Store one extra ray, never an exponentially growing stack of branches.
+    struct Path {V eye,ray,weight;bool rough;};
     D V radiance(V eye,V ray,const Samples &rng,float &distance)const{
-        V result=splat(0.f),weight=splat(1.f);
+        Path current={eye,ray,splat(1.f),false};
+        V sum=splat(0.f);
+        for(int start=0;start<2;start++){
+            Path extra={};
+            sum=sum+walk(current,rng,distance,start,extra);
+            if(dot(extra.weight,extra.weight)<1.e-7f)break;
+            current=extra;
+        }
+        return sum;
+    }
+    D V walk(Path path,const Samples &rng,float &distance,int start,Path &extra)const{
+        V eye=path.eye,ray=path.ray,weight=path.weight,result=splat(0.f);
         int mode=(int)cam[34];
-        float travel=0.f;
-        bool roughPath=false;
-        for(int depth=0;depth<=(int)cam[20];depth++){
+        float travel=start?distance:0.f;
+        bool roughPath=path.rough;
+        for(int depth=start;depth<=(int)cam[20];depth++){
             Hit hit=cast(eye,ray,1.e18f,false);
             if(hit.tri<0){
                 if(mode)return mode==1?splat(.04f):splat(0.f);
@@ -223,12 +260,15 @@ struct World {
             V p=eye+ray*hit.t;
             V q=load(tri)+load(tri+3)*hit.u+load(tri+6)*hit.v;
             V geometric=unit(world(o,cross3(load(tri+3),load(tri+6))));
-            bool entering=dot(geometric,ray)<0.f;
+            Spin pose=spin(hit.object);
+            V incident=pose.rotate(ray,-1.f);
+            bool entering=dot(geometric,incident)<0.f;
             if(!entering)geometric=geometric*(-1.f);
             V ns=load(tri+9)*(1-hit.u-hit.v)+load(tri+12)*hit.u+load(tri+15)*hit.v;
             if(dot(ns,ns)<1.e-8f)ns=local(o,geometric);
             ns=unit(ns);
-            if(dot(world(o,ns),ray)>0.f)ns=ns*(-1.f);
+            if(dot(world(o,ns),incident)>0.f)ns=ns*(-1.f);
+            geometric=pose.rotate(geometric);
 
             if(mode==3)return splat(cam[17]/(cam[17]+distance));
             if(mode==5){
@@ -238,7 +278,7 @@ struct World {
                 return V{float(id&255U),float((id>>8)&255U),float((id>>16)&255U)}/255.f;
             }
             if(mode==1){
-                V n=world(o,ns);
+                V n=pose.rotate(world(o,ns));
                 return splat(.08f+.59f*sat(dot(n,unit(V{-.45f,-.32f,.82f})))+
                              .22f*sat(-dot(n,ray)));
             }
@@ -246,7 +286,7 @@ struct World {
             float rough=m[3];
             pfm::texture(m,textures,q,ns,color,rough,travel/(cam[15]*o[18]),tri,hit.u,hit.v);
             rough=fmaxf(.044f,sat(rough));
-            V n=unit(world(o,ns));
+            V n=unit(pose.rotate(world(o,ns)));
             if(dot(n,geometric)<=0.f||dot(n,ray)>=-.00001f)n=geometric;
             if(mode==2)return n*.5f+splat(.5f);
             if(mode==4)return color;
@@ -289,7 +329,17 @@ struct World {
             float choice=rng.one(dim);
             float u=rng.one(dim+1),v=rng.one(dim+2);
             eye=p+offset;
-            if(choice<specChance+(1.f-specChance)*transmit){
+            // On polished opaque surfaces, integrate the diffuse remainder
+            // separately from the specular lobe, also at the first hit only.
+            if(depth==0&&transmit==0.f&&rough<.27f&&specChance>.001f&&specChance<1.f){
+                V diffuse=n*sqrtf(1.f-u)+disk(n,sqrtf(u),v);
+                extra={eye,dot(diffuse,geometric)>0.f?unit(diffuse):geometric,
+                       weight*color*(1.f-specChance),true};
+                choice=0.f;
+                weight=weight*specChance;
+            }
+            float nonDiffuse=specChance+(1.f-specChance)*transmit;
+            if(choice<nonDiffuse){
                 float alpha=rough*rough;
                 float cosine=sqrtf((1.f-u)/(1.f-u+alpha*alpha*u));
                 V halfv=n*cosine+disk(n,sqrtf(sat(1.f-cosine*cosine)),v);
@@ -297,6 +347,19 @@ struct World {
                 float vh=sat(-dot(ray,halfv));
                 float eta=entering?1.f/ior:ior;
                 float k=1.f-eta*eta*(1.f-vh*vh);
+                // Conditional on sampling a non-diffuse event, the reflection
+                // fraction is F / (F + (1-F)*transmission). Both rays have
+                // the same sampled microfacet. Leave TIR as a single path.
+                if(depth==0&&transmit>.5f&&k>0.f&&specChance<1.f){
+                    V reflected=unit(ray+halfv*(2.f*vh));
+                    if(dot(reflected,geometric)>0.f){
+                        float g=smith(sat(dot(n,reflected)),alpha*alpha);
+                        V tint=mix3(specular,splat(1.f),falloff(nv));
+                        extra={eye,reflected,weight*tint*(g/nonDiffuse),rough>.28f};
+                        weight=weight*(1.f-specChance/nonDiffuse);
+                        choice=1.f;
+                    }
+                }
                 if(choice>=specChance && k>0.f){
                     V refracted=ray*eta+halfv*(eta*vh-sqrtf(k));
                     if(dot(refracted,geometric)<0.f){

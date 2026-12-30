@@ -2,11 +2,23 @@
 
 PupilForge is a local 3D renderer for agents and artists. Start with a brief in Codex or Claude Code. The agent builds a scene from objects, materials, lights and animation tracks, then inspects the rendered frames and revises the shot in one worker. The same renderer runs from Python, a CLI or a stdio MCP server.
 
-[Download v0.26.0](https://github.com/skjshr/PupilForge/releases/tag/v0.26.0) · [Run a scene](docs/studio.md) · [Scene JSON](docs/scene-format.md) · [Agent setup](docs/agents.md) · [Contributing](CONTRIBUTING.md)
+[Download v0.27.0](https://github.com/skjshr/PupilForge/releases/tag/v0.27.0) · [Run a scene](docs/studio.md) · [Scene JSON](docs/scene-format.md) · [Agent setup](docs/agents.md) · [Contributing](CONTRIBUTING.md)
 
 ![A brass lens on a repair bench and a satellite above a planet, rendered from two independent scene files.](docs/studio.jpg)
 
 [Camera workshop](pupilforge/scenes/workbench.json) and [orbital debris](pupilforge/scenes/orbit.json) are editable scene files. Both frames above use the lighting proposal from `optimize`. They use no footage, background plates or external models.
+
+## Iterate against a real reference
+
+Start one [reference session](docs/matching.md) to compare a 3D scene with a local photograph or video. The agent can trace a visible discrepancy back to the objects and materials involved, test changes to the scene and recheck other times before committing an edit. PupilForge reports image differences. The reviewing agent still needs to judge realism.
+
+```sh
+pupilforge --backend native --scene model.json --reference photo.jpg serve
+```
+
+![An articulated arm drives a probe into a water surface while a ball moves a wooden box.](docs/dynamics.jpg)
+
+[Run this example](docs/simulation.md#tabletop-example) · [Joint and morph animation](docs/deformation.md) · [Water](docs/water.md) · [Rigid motion](docs/physics.md) · [Fracture](docs/fracture.md) · [CPU comparison with Cycles](docs/scene-benchmark.md)
 
 ## Build a shot
 
@@ -18,7 +30,7 @@ pupilforge --backend native --scene orbit review --out events.jpg
 pupilforge --backend native --scene new serve
 ```
 
-The [agent workflow](docs/studio.md#direct-a-shot-with-an-agent) includes replacing a scene in RAM, loading host-provided OBJ meshes and textures, comparing edits, fitting the camera to visible geometry, searching lighting and checking motion. The agent supplies the scene design and judges the pictures. Realism still depends on assets, animation and lighting. The renderer has no general physics or character simulation.
+The [agent workflow](docs/studio.md#direct-a-shot-with-an-agent) includes replacing a scene in RAM, loading host-provided OBJ meshes and textures, comparing edits, fitting the camera to visible geometry, searching lighting and checking motion. The agent supplies the scene design and judges the pictures. Realism still depends on assets, animation and lighting. Version 0.27 adds simulation and deformation tools. It still needs authored rigs, collision shapes and scene design. **Rebuild the native scene tracer when upgrading from 0.26.**
 
 ## Check a render without a compiler
 

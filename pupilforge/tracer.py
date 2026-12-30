@@ -141,8 +141,13 @@ class Tracer:
         if type(samples) is not int or not 1 <= samples <= 4096:
             raise ValueError("Expected 1 to 4096 samples")
         cam = np.array(cam, dtype=np.float32, copy=True, order="C")
-        if cam.shape != (42,) or not np.isfinite(cam).all():
-            raise ValueError("Expected 42 finite scene camera parameters")
+        if cam.ndim != 1 or cam.size < 42 or not np.isfinite(cam).all():
+            raise ValueError("Expected a finite camera vector with a 42-float header")
+        # A moving frame appends world-space angular velocity (rad/s) for
+        # every instance. Validate the object count against the buffers below.
+        if not ((cam[35] == 0 and cam.size == 42) or
+                (cam[35] == 1 and cam.size == 42 + 3 * int(cam[18]))):
+            raise ValueError("Invalid camera layout or instance angular velocities")
         width, height = map(int, cam[:2])
         if (width != cam[0] or height != cam[1] or min(width, height) < 1
                 or width * height > 2**26):

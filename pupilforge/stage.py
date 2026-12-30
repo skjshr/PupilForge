@@ -17,6 +17,7 @@ _FIELDS = {"frames","aspect","camera","environment","materials","objects","light
            "bounces","shutter","exposure"}
 _TRANSFORM = {"position","rotation","scale","material","parent","keys"}
 _MAX_BYTES = 32 * 1024 * 1024
+_MAX_MOTION_BYTES = 256 * 1024 * 1024
 
 
 def number(value, low, high, name, integer=False):
@@ -105,6 +106,30 @@ def merged(base, patch):
     return result
 
 
+def _dynamic(spec):
+    return spec.get("shape") == "water" or (spec.get("shape") == "mesh" and "deform" in spec)
+
+
+def _radius(tree):
+    # Local BVH root bounds include every vertex, including smooth faces.
+    return float(np.linalg.norm(np.maximum(abs(tree[1,:3]),abs(tree[1,3:6]))))
+
+
+def _replace(buffer, start, rows):
+    if isinstance(buffer, np.ndarray):
+        buffer[start:start+len(rows)] = rows
+    else:
+        buffer.write_rows(start, np.ascontiguousarray(rows, np.float32))
+
+
+@dataclass
+class _Animated:
+    clip: object
+    nodes: int
+    faces: int
+    radius: float
+
+
 @dataclass
 class Geometry:
     keys: tuple
@@ -113,16 +138,47 @@ class Geometry:
     faces: object
     digest: bytes
     triangles: int
+    dynamic: dict
+    frame: int | None = 1
+
+    def seek(self, frame):
+        # Edits share these buffers. Track the resident frame here, never on
+        # a particular Stage, and invalidate it before any partial updates.
+        if self.frame == frame:
+            return
+        self.frame = None
+        for key, block in self.dynamic.items():
+            tree, triangles = shapes.pack(block.clip.sample(frame))
+            if len(tree) != block.nodes or len(triangles) != block.faces:
+                raise ValueError("Animated meshes must keep the same topology")
+            node, face, _ = self.offsets[key]
+            _replace(self.nodes, node, tree)
+            _replace(self.faces, face, triangles)
+            block.radius = _radius(tree)
+        self.frame = frame
 
 
-def _geometry(tracer, keys, unique, previous, root, imports):
+def _geometry(tracer, keys, unique, previous, root, imports, frames):
     if previous and previous.keys == keys:
         return previous
     node_parts, face_parts, offsets = [], [], {}
-    nodes = faces = 0
+    dynamic = {}
+    nodes = faces = motion_bytes = 0
     for key in keys:
         spec = unique[key]
-        if spec.get("shape") == "obj":
+        clip = None
+        if _dynamic(spec):
+            if spec["shape"] == "water":
+                from .water import compile_surface
+                clip = compile_surface(spec, frames)
+            else:
+                from .deform import compile_mesh
+                clip = compile_mesh(spec, frames)
+            motion_bytes += clip.nbytes
+            if motion_bytes > _MAX_MOTION_BYTES:
+                raise ValueError("Dynamic geometry exceeds 256 MiB of motion data")
+            tree, triangles = shapes.pack(clip.sample(1))
+        elif spec.get("shape") == "obj":
             if set(spec) != {"shape", "file"}:
                 raise ValueError("An OBJ needs a file and no other shape fields")
             path = spec["file"]
@@ -133,8 +189,9 @@ def _geometry(tracer, keys, unique, previous, root, imports):
             tree, triangles = imports[path]
         else:
             tree, triangles = shapes.pack(spec)
-        # BVH root bounds include every vertex, including smooth faces.
-        radius = float(np.linalg.norm(np.maximum(abs(tree[1,:3]),abs(tree[1,3:6]))))
+        radius = _radius(tree)
+        if clip is not None:
+            dynamic[key] = _Animated(clip, len(tree), len(triangles), radius)
         offsets[key] = (nodes, faces, radius)
         nodes += len(tree)
         faces += len(triangles)
@@ -144,7 +201,7 @@ def _geometry(tracer, keys, unique, previous, root, imports):
         face_parts.append(triangles)
     a,b = np.concatenate(node_parts), np.concatenate(face_parts)
     return Geometry(keys, offsets, tracer.resident(a), tracer.resident(b),
-                    sha256(memoryview(b)).digest(), faces)
+                    sha256(memoryview(b)).digest(), faces, dynamic)
 
 
 class Stage:
@@ -164,7 +221,13 @@ class Stage:
         env = document.get("environment",{})
         if not isinstance(env,dict) or env.keys()-{"horizon","zenith","ground","fog"}:
             raise ValueError("Unknown environment settings")
-        self.poses,self.lights,self.cameras = tracks.motion(document)
+        # A look change never re-interpolates or repacks the object tracks.
+        # IDs depend on dictionary order. Compare the encoded records exactly.
+        self.layout = sha256(_canonical([self.frames,list(materials),objects])).digest()
+        reuse = previous is not None and previous.layout == self.layout
+        self.poses,self.lights,self.cameras = tracks.motion(
+            document, poses=previous.poses if reuse else None)
+        self.spin = previous.spin if reuse else tracks.spins(self.poses)
         cam = self.cameras
         cam[:,18:21] = (len(objects),len(lights),number(document.get("bounces",4),1,8,"bounces",True))
         cam[:,22] = number(document.get("shutter",.5),0,1,"shutter")/24.
@@ -172,24 +235,31 @@ class Stage:
                         *_rgb(env.get("zenith",[.09,.15,.26]),1e4),
                         *_rgb(env.get("ground",[.04,.03,.02]),1e4)]
         cam[:,33] = number(env.get("fog",0),0,2,"fog")
-        unique, parts = {}, []
-        for name, item in objects.items():
-            material = item.get("material")
-            if not isinstance(material,str) or material not in materials:
-                raise ValueError(f"{name} needs a declared material")
-            spec = {k:v for k,v in item.items() if k not in _TRANSFORM}
-            key = sha256(_canonical(spec)).digest()
-            unique[key] = spec
-            parts.append((key,material))
-        keys = tuple(unique)
         self.imports = dict(previous.imports) if previous is not None else {}
-        self.geometry = _geometry(tracer,keys,unique,previous.geometry if previous else None,
-                                  root,self.imports)
-        ids = {name:i for i,name in enumerate(materials)}
-        for i,(key,material) in enumerate(parts):
-            node, face, radius = self.geometry.offsets[key]
-            self.poses[:,i,:3] = node, face, ids[material]
-            self.poses[:,i,19] = radius*self.poses[:,i,18]+.0001
+        if reuse:
+            self.geometry, self.animated = previous.geometry, previous.animated
+        else:
+            unique, parts = {}, []
+            for name, item in objects.items():
+                material = item.get("material")
+                if not isinstance(material,str) or material not in materials:
+                    raise ValueError(f"{name} needs a declared material")
+                spec = {k:v for k,v in item.items() if k not in _TRANSFORM}
+                # A clip's validated tracks and solver depend on the shot length.
+                key = sha256(_canonical([self.frames,spec] if _dynamic(spec) else spec)).digest()
+                unique[key] = spec
+                parts.append((key,material))
+            keys = tuple(unique)
+            self.geometry = _geometry(tracer,keys,unique,previous.geometry if previous else None,
+                                      root,self.imports,self.frames)
+            ids = {name:i for i,name in enumerate(materials)}
+            self.animated = []
+            for i,(key,material) in enumerate(parts):
+                node, face, radius = self.geometry.offsets[key]
+                if key in self.geometry.dynamic:
+                    self.animated.append((i,self.geometry.dynamic[key]))
+                self.poses[:,i,:3] = node, face, ids[material]
+                self.poses[:,i,19] = radius*self.poses[:,i,18]+.0001
         if not all(np.isfinite(a).all() for a in (self.poses,self.lights,cam)):
             raise ValueError("Invalid transform or light")
         if previous is not None:
@@ -223,5 +293,14 @@ class Stage:
         camera[:2] = self.width(height), height
         camera[15] *= height
         camera[34] = PASSES.index(layer)
-        return tracer.render(self.geometry.nodes,self.geometry.faces,self.poses[frame-1],
+        if self.spin is not None and samples>1 and camera[22]>0:
+            camera[35] = 1.
+            camera = np.concatenate((camera,self.spin[frame-1].ravel()))
+        poses = self.poses[frame-1]
+        if self.animated:
+            self.geometry.seek(frame)
+            poses = poses.copy()
+            for i,block in self.animated:
+                poses[i,19] = block.radius*poses[i,18]+.0001
+        return tracer.render(self.geometry.nodes,self.geometry.faces,poses,
                              self.materials,self.lights[frame-1],self.textures,camera,samples)
