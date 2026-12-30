@@ -713,7 +713,7 @@ class Motorway:
             # driver's shorter exposure lengthens during the mirror check.
             # Readout stays at 3.9 ms regardless of integration time.
             shade=smooth(t,-3.68,-3.02)-smooth(t,-2.24,-1.57)
-            exposure=1./48 if exterior else .0138+.0045*shade
+            exposure=1./48 if exterior else .009108+.00297*shade
         pan=np.dot(omega,cam[6:9])+(0. if self.boulevard else velocity/self.radius)
         p=np.r_[cam,np.array([len(objects),len(lights),y,0,exposure,float(clay),road,self.radius,velocity,pan,
                                 np.dot(omega,cam[9:12]),arc.indicator(t) if self.boulevard else 0.],'f')]

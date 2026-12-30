@@ -129,6 +129,13 @@ def build(m):
                 f.box(w*x,-.69,top+.39,.18,.16,.69,cladding)
                 f.box(w*x,-.69,top+.82,.26,.25,.23,beacon)
 
+    # Clerestory lights behind the otherwise dark insulating units.
+    # Keep the backing behind the mullions so each lamp disappears at
+    # a different viewing angle on approach. Keys are (bay group, floor).
+    transoms={(16,2):(0,1), (17,1):(0,), (19,6):(0,1,3),
+              (20,1):(0,1), (21,5):(4,5), (18,8):(1,2,3)}
+    apertures=[]
+
     def tower(x,s,w,d,floors,rad,n,main):
         rng=Random(431 if main else 811)
         top=floors*FLOOR
@@ -189,7 +196,11 @@ def build(m):
                     # road bend each pane has its own plane of reflection.
                     pitch=width/count
                     for bay in range(count):
-                        f.panel((bay+.5)*pitch-width/2,0,z+FLOOR/2,pitch,FLOOR,mirror)
+                        x0=(bay+.5)*pitch-width/2
+                        if bay not in transoms.get((k,j),()):
+                            f.panel(x0,0,z+FLOOR/2,pitch,FLOOR,mirror)
+                            continue
+                        apertures.append((f,x0,z,pitch,k,j,bay))
                 elif pocket:
                     depth=.91 if half else 1.12
                     px,py,_=f.at(0,-depth,0)
@@ -218,7 +229,7 @@ def build(m):
                 # secondary snap caps between them, as on a curtain wall.
                 if f.yaw==pi/2:
                     if main:
-                        extent=.158 if major else (.091 if i%2 else .069)
+                        extent=.145 if major else (.070 if i%2 else .048)
                     else:
                         extent=.241 if major else (.103 if i%3==0 else .052)
                 elif half:
@@ -1122,11 +1133,35 @@ def build(m):
     def fold(f,a,b,low,high,material):
         m.quad(f.at(*a,low),f.at(*b,low),f.at(*b,high),f.at(*a,high),material)
 
+    spill=m.mat((.34,.38,.37),.48,emit=(.183,.238,.261))
+    office=m.mat((.64,.65,.58),.28,emit=(1.97,2.28,2.41))
+
+    for f,x0,z,pitch,k,j,bay in apertures:
+        low=2.12 if j==2 else 2.43
+        high=2.86
+        f.panel(x0,0,z+low/2,pitch,low,mirror)
+        f.panel(x0,0,z+(high+FLOOR)/2,pitch,FLOOR-high,mirror)
+        warm=k in (16,21)
+        f.box(x0,-.271,z+(low+high)/2,pitch,.043,high-low,
+              linen if warm else spill)
+        for h in (low,high):
+            f.box(x0,-.121,z+h,pitch,.281,.075,fin_cap)
+        f.box(x0-pitch/2,-.125,z+(low+high)/2,.055,.276,high-low,slate)
+        if bay+1 not in transoms[k,j]:
+            f.box(x0+pitch/2,-.125,z+(low+high)/2,.055,.276,high-low,slate)
+        f.box(x0,-.15,z+high-.155,pitch*.82,.096,.097,
+              tungsten if warm else office)
+
     # A folded nose presents two grazing angles to the overcast sky and
     # street. The reveal behind the second fin is a charcoal gasket. Project
     # it less on the long tangent so the wall still reflects across the bend.
     brushed=m.mat((.665,.611,.552),.182,.61,emit=(.053,.049,.041))
-    polished=m.mat((.752,.738,.689),.062,.79,emit=(.083,.097,.101))
+    # Reflected fill along the turned edge of a pressing. The lower floors
+    # face the street lamps, the upper ones see only the overcast sky.
+    silver=m.mat((.72,.703,.66),.085,.76,emit=(.113,.102,.084))
+    sky_edge=m.mat((.61,.645,.674),.107,.78,emit=(.039,.047,.054))
+    honey=m.mat((.66,.51,.33),.17,.65,emit=(.149,.096,.044))
+    strip=m.mat((.86,.83,.75),.106,.47,emit=(.158,.184,.201))
     for i,(f,u,depth,size,pitch,top) in enumerate(blades):
         ridge=(u+size*.06,depth+(.051 if f.yaw==pi/2 else .038))
         fold(f,(u-size*.32,depth+.02),ridge,-4,top,nickel)
@@ -1143,17 +1178,24 @@ def build(m):
             # Roll-formed cover over the exposed pressure strip. Its
             # narrow shoulder catches signs between dark gasket lines.
             # Mounting clips split the reflection at each storey.
-            lip=depth+.067+.005*sin(i*4.17)
+            lip=depth+.063+.010*sin(i*4.17)
             for level in range(9):
                 z=level*FLOOR
                 edge=(u+.012*sin(.53*i+level*.79),lip)
                 base=(u-size*.62,depth-.004)
-                tip=(u-size*.471,lip-.011)
+                tip=(u-size*.51,lip-.012)
                 finish=anodised if i%5 in (0,3) else burnished
                 # Light on the narrow return rises towards the shop
                 # windows below, while the upper fins face the dark sky.
-                return_metal=pewter if level>5 else brushed if i%4 else polished
-                for a,b,mat in ((base,tip,return_metal),(tip,edge,finish),
+                shoulder=(u-size*.61,lip-.036)
+                catch=sky_edge if level>5 or i%3==0 else silver
+                if level==0 or (level==2 and f.y>0):
+                    catch=honey if i%4 else brushed
+                elif level in (3,4) and -16<f.y<-.8:
+                    catch=strip if i%4 else silver
+                web=brushed if level<5 or i%4==1 else fin_cap
+                for a,b,mat in ((base,shoulder,web),(shoulder,tip,catch),
+                                (tip,edge,catch if i%3 else finish),
                                 (edge,(u+size*.48,lip-.014),nickel),
                                 ((u+size*.48,lip-.014),(u+size*.55,depth+.017),pewter)):
                     fold(f,a,b,z+.014,z+FLOOR-.013,mat)
@@ -1162,7 +1204,7 @@ def build(m):
             lip=.076 if front else .039
             f.box(x,.013,(top-4)/2,.043,.041,top+4,rubber)
             fold(f,(x-.022,.03),(x-.015,lip),-4,top,fin_back)
-            fold(f,(x-.015,lip),(x+.013,lip+.008),-4,top,pewter)
+            fold(f,(x-.015,lip),(x+.013,lip+.008),-4,top,sky_edge if front else pewter)
             fold(f,(x+.013,lip+.008),(x+.018,.032),-4,top,fin_cap)
         # Slender splice covers interrupt the long highlights. They are
         # staggered across neighbouring panels, as on a unitised facade.

@@ -568,7 +568,12 @@ struct Stage {
                     // on either side of the shuttering seam.
                     float runoff=noise(roadY*2.7f,p.z*1.9f);
                     float band=sat((p.z-.79f+.108f*runoff)*8.f);
-                    c=c*(.61f+.187f*pour-.31f*edge-.12f*streaks-.19f*band+.10f*runoff);
+                    // On the open parapet the cement high on the casting dries
+                    // between showers. Keep the soaked toe and cap darker.
+                    float inner=sat(-lateral(p)-4.3f);
+                    float dry=sat(.28f+1.2f*p.z-.38f*band-.18f*runoff);
+                    float value=.61f+.187f*pour-.31f*edge-.12f*streaks-.19f*band+.10f*runoff;
+                    c=c*(fmaxf(.071f,value)+inner*dry*(.327f+.114f*pour));
                     rough=fmaxf(.19f,rough-.17f*edge-.112f*sat(streaks));
                 }
                 n=unit(n+V{0,aggregate,drip}*.044f);
@@ -951,6 +956,11 @@ struct Stage {
                 // The cool instrument cluster lights the underside of the fingers.
                 float rim=sat(.42f-.39f*s.n.x+.27f*s.n.y-.43f*s.n.z);
                 light=light+V{.019f,.032f,.054f}*(.23f+.88f*rim);
+                // Warm, diffuse transmission across the thin edge of the
+                // thumb. Keep the wider dorsal skin subdued.
+                float tangent=sq(sat(1.16f+dot(s.n,ray)));
+                float skin=sat((s.c.x-s.c.y)*6.1f);
+                light=light*V{1.f,.936f,.914f}+V{.056f,.019f,.010f}*(tangent*skin);
                 spec=spec*(.95f+.81f*edge)+V{.0017f,.0022f,.0025f}*(rim*edge);
             }
             if(cam[25]<0&&s.k==5){
@@ -978,6 +988,10 @@ struct Stage {
             float open=sat(.23f+.75f*s.n.z+.48f*sat(4.5f*(p.z-.88f)));
             light=light*(.29f+.55f*open);
             spec=spec*(.45f+.43f*open);
+        }
+        if(cam[25]<0&&s.k==6&&p.z<1.25f&&lateral(p)<-5.15f){
+            float angle=sat(s.n.x+.53f*s.n.z);
+            light=light+V{.158f,.153f,.139f}*(angle*sat(1.47f*p.z+.12f));
         }
         return s.e+(s.c*light*(1-.74f*s.metal)+spec*(.4f+s.metal))*occ;
     }
@@ -1050,7 +1064,7 @@ struct Stage {
             response=response*(1.f/(1.f+.091f*peak));
             if(wheel){
                 // The road sees the same arch shading as a primary ray.
-                float access=sat((pos.z-.009f)*6.31f);
+                float access=sat((pos.z-.004f)*12.7f);
                 float arc=sat(pos.z*13.f)*sat((.39f-pos.z)*4.2f);
                 response=response*((.21f+.12f*arc)*access);
             }
@@ -1360,12 +1374,18 @@ struct Stage {
                 // Raised centre tray admits light from behind the car. At
                 // either side the tyres block that light before the bumper
                 // does. This gives a shorter, softer shadow between tyres.
-                float edge=.39f+.17f*sat(1.f-2.45f*x*x);
+                // The low beam can reach below the bumper but the tyre
+                // stops it. Scale the exposed strip with the distance to
+                // the following headlamps and the lift of the lead car.
+                float gapLight=sat(1.f-sq(x*1.51f));
+                float lip=fmaxf(.09f,.169f+obj[5]);
+                float reach=sat((obj[4]-2.34f)*lip*1.48f);
+                float edge=.39f+(.14f+.51f*reach)*gapLight;
                 float dz=fmaxf(edge-offset.y,0.f)+fmaxf(offset.y-fore-.22f,0.f);
                 float under=expf(-sq(dz*2.28f)-sq(fmaxf(x-.59f,0.f)*4.21f));
                 float shoulder=expf(-sq((x-track)*5.33f)-sq((offset.y-aft+.27f)*1.69f));
                 occlusion*=(1.f-.85f*under)*(1.f-.99f*tyre)*(1.f-.95f*well)*(1.f-.93f*shoulder);
-                backwash+=.28f*expf(-sq(offset.y-.206f)*3.71f-sq(x*1.93f));
+                backwash+=(.25f+.64f*gapLight*reach)*expf(-sq(offset.y-.44f)*6.57f-sq(x*1.52f));
                 j+=2;
                 continue;
             }
@@ -1558,7 +1578,10 @@ struct Stage {
             float retro=stud*sat((49.f-distance)*.052f)*sat((distance-3.4f)*.29f)*sat((ray.y-.78f)*5.f);
             baseTerm=baseTerm+V{.94f,.87f,.65f}*(retro*sat(.67f+.36f*gravel));
             baseTerm=baseTerm*occlusion;
-            bounce=bounce*occlusion;
+            // Preserve reflected light in the open gap between the
+            // wheels while the road under each tyre receives none.
+            V indirect={lambert.x/(1.f+lambert.x),lambert.y/(1.f+lambert.y),lambert.z/(1.f+lambert.z)};
+            bounce=blend(bounce,indirect*(.069f*backwash*texture),.76f)*sqrtf(occlusion);
             glintTerm=glintTerm*occlusion;
             float skin=1.f-.89f*sat(filmLoss);
             // A connected sheet favours the traced image over the broad
@@ -1850,9 +1873,10 @@ struct Stage {
             // the road falls off into the contact patch and inside the arch.
             float arc=sat(p.z*13.f)*sat((.39f-p.z)*4.2f);
             float rim=sat(1.1f-ndv);
-            float contact=sat((p.z-.012f)*11.f);
-            result=result*(.06f+.29f*contact+.21f*arc);
-            result=result+V{.017f,.019f,.022f}*(arc*contact*(.24f+.76f*rim)*(1.f-s.metal));
+            // The full response is masked once, after specular evaluation.
+            // Retain tread highlights on the exposed shoulder.
+            result=result*(.32f+.23f*arc);
+            result=result+V{.010f,.012f,.014f}*(arc*(.24f+.76f*rim)*(1.f-s.metal));
         }
         if(h.t>100||(s.k>=20&&s.k!=40))return result;
         bool paint=s.k==3, glass=s.k==4&&objects[12*h.inst+11]>=0;
@@ -1895,11 +1919,15 @@ struct Stage {
                 // Gaskets and metal caps interrupt the return on narrow
                 // panes. Tint differences apply to both layers together.
                 const float *pane=faces+24*h.tri;
+                // Reflection from the outer face extends across the whole
+                // module. The tinted backing varies less at grazing angles.
+                float across=sat((.66f-ndv)*2.6f);
                 float tint=fract2(pane[22],19);
+                tint=tint+(1.f-tint)*(.39f*across);
                 // Dark backing and metal spandrels alternate behind the
                 // outer pane. Lower the diffuse fill, keeping the lamps.
                 result=s.e+(result-s.e)*(.087f+.28f*tint);
-                mirror=mirror*V{.90f+.12f*tint,.98f+.04f*tint,1.04f-.08f*tint}*(.17f+1.17f*tint);
+                mirror=mirror*V{.90f+.12f*tint,.98f+.04f*tint,1.04f-.08f*tint}*(.226f+1.092f*tint);
             }
             if(paint){
                 V undercoat=secondary(org,r,.059f,ry,-rx);
@@ -2052,9 +2080,9 @@ struct Stage {
                 }
             }
             if(cam[25]<0&&objects[12*h.inst+11]==-2){
-                // Wet rubber reflects the roadway but the footprint is
-                // pressed against it and receives no sky light.
-                weight=weight*sat((p.z-.006f)*12.f);
+                // The rough tyre shoulder loses the narrow specular lobe
+                // before the coated alloys or polished rim do.
+                weight=weight*(.69f+.31f*s.metal);
             }
             result=result+mirror*weight;
         }
@@ -2071,7 +2099,7 @@ struct Stage {
             }
             Hit a=intersect(org,ao,bounce?47.f:scale);
             float occlusion=a.tri==-1?1:.33f+.67f*sat(a.t/scale);
-            if(s.k==40)occlusion=a.tri==-1?1.f:.26f+.74f*sat(a.t*16.f);
+            if(s.k==40)occlusion=a.tri==-1?1.f:.13f+.87f*sat(a.t*18.f);
             if(cam[25]<0&&s.k==18)occlusion=.47f+.53f*occlusion;
             result=s.e+(result-s.e)*occlusion;
             if(bounce&&a.tri>=0){
@@ -2098,7 +2126,7 @@ struct Stage {
         if(cam[25]<0&&objects[12*h.inst+11]==-2){
             // A tyre is curved into its contact patch. At the bottom it
             // sees very little sky and its own reflection hides the lamp.
-            float access=sat((p.z-.009f)*6.31f);
+            float access=sat((p.z-.004f)*12.7f);
             result=result*(.042f+.958f*access*access*(3.f-2.f*access));
         }
         return result;
