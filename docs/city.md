@@ -2,6 +2,16 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City34 · braking and the mirror check
+
+![Clear-glass crops of the office, tyre shadows and grip. City33 is on the left, City34 on the right.](city34.jpg)
+
+The two columns use the same [camera path and look settings](#city24--wet-pavement-and-car-reflections). At frame 50 the light above the parapet comes through gaps between the tower fins. The street reflects in front of the lit rooms. The exposure lasts about 9.1 ms on the road and up to 12.1 ms during the mirror check, with a 3.9 ms readout.
+
+At frame 182 the tyres still cast a dark shadow at each contact patch. A little light reaches under the bumper between them. This is an approximation based on the gap to the following headlamps and the height of the moving car. The thumb now crosses the stitching on the front of the wheel. Watch the pad compress and the tendons rise during braking.
+
+[The source](https://github.com/skjshr/PupilForge/tree/2b21b1393daf100d13ddb16c63a1bba71fb93394) packs 608,224 triangles plus the analytic road. Use the [interval export](agents.md#render-a-short-interval) to inspect frames 169–192, including rain or wipers if selected. [Compare a shorter test against the full movie](agents.md#compare-two-takes) without rendering the approach again. Rebuild the [native library](native.md) after changing the shader.
+
 ## City33 · a walk around the sedan
 
 ![Three views of the same sedan at frame 98. The lower row shows the matching unshaded geometry.](city33.jpg)

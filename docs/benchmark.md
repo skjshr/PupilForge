@@ -1,5 +1,11 @@
 # What was measured
 
+## City34 · exporting only the braking interval
+
+One warm HIP export on Windows with an RX 9070 XT took **1.015 s** for frames 169–192 of the [clear boulevard](city.md#city34--braking-and-the-mirror-check). The 360 × 640 MP4 was 1,086,740 bytes. The run used 5 samples per pixel and the [boulevard look](city.md#city24--wet-pavement-and-car-reflections). Timing includes FFmpeg, decoding for verification and hashing. It excludes scene loading, compilation and the preceding preview. This is one local observation. Full-resolution exports use a different workload.
+
+The [interval switch](agents.md#render-a-short-interval) skips 168 frames. Each selected frame still uses the regular renderer and its absolute scene time. In a separate check on the City33 scene, the last 24 RGB frames streamed from a full 192-frame run matched all 24 from an isolated interval byte for byte on HIP, both with clear glass and with rain. That check hashed frames in RAM before encoding. Independent H.264 encodes can have different pixels.
+
 ## City32 · replacing the wheel and hand
 
 One resident HIP session on Windows with an RX 9070 XT alternated the [City31](https://github.com/skjshr/PupilForge/tree/327179b4727c8d936f0e8a9ec7eafb69eb9b3e61) and [City32](https://github.com/skjshr/PupilForge/tree/f5daf956e0a86ebd5fa7965fccf30df130f6214d) steering assemblies four times each. Each [replacement](agents.md#replace-the-wheel-and-hand-in-python) rebuilt the relaxed and braced meshes and transferred the new model. The test rendered frames 165, 184 and 192 through clear glass using the [boulevard settings](city.md#city24--wet-pavement-and-car-reflections). All four returns restored the offsets, revision and RGB bytes of all three frames.

@@ -171,7 +171,25 @@ For a city, `samples` is an optional integer from 1 to 128 at the top level of t
 {"revision":"REPLACE_WITH_PREVIEW_REVISION","values":{"glazing":1.09},"height":1920,"frames":2,"samples":32}
 ```
 
-If you switched glass during review, repeat that `glass` setting on export. An export starts at frame 1. Inspect the resulting count, `samples` and SHA-256. For extended takes and large sample counts use the [CLI](city.md#export-quality) to avoid the worker deadline.
+If you switched glass during review, repeat that `glass` setting on export. Inspect the reported `start_frame`, `frames`, `samples` and SHA-256. For extended takes and large sample counts use the [CLI](city.md#export-quality) to avoid the worker deadline.
+
+### Render a short interval
+
+To check the hand during braking, trace the last second of the boulevard. This example renders 24 frames and writes one silent MP4. The output directory must be writable.
+
+```sh
+python -B run.py --backend hip --city boulevard export --start-frame 169 --frames 24 --height 640 --samples 5 --output-dir out
+```
+
+For a resident MCP worker with export enabled, use `export` with the exact revision, glass and values from your preview. For example, if you reviewed the default clear look, replace the revision below.
+
+```json
+{"revision":"REPLACE_WITH_PREVIEW_REVISION","values":{},"glass":"clear","start_frame":169,"frames":24,"height":640,"samples":5}
+```
+
+Scene frames are numbered from 1. A clip starting at 169 begins at movie time zero and shows the pose at scene time 7.00 s. The shutter, rain, wipers and sensor grain use the scene clock. Omit `frames` to render from the selected start through the end. A range past the end is rejected. The progress report includes the original start and the number of frames written. For a complete take omit both range arguments.
+
+Use [the comparison script](#compare-two-takes) to check a small revision against an earlier full export. Use the same values and sampling for a close material check.
 
 ### Give the agent a review task
 
@@ -182,7 +200,7 @@ If you switched glass during review, repeat that `glass` setting on export. An e
 - A full preview retains two linear RGB layers and a developed image for the first three distinct frames of the active sheet in RAM. This costs about 53.4 MiB per frame and 160.2 MiB for three. Panning over a retained image reuses it. Changing `ev` or `density` develops only the requested rows plus a margin for the lens and filters. Noise is replayed from RAM checkpoints, preserving the grain and the previous full image. New poses, `road`, `lens` or wet glass controls require tracing again. Single-frame requests release other poses. Export bypasses these previews.
 - On HIP with clear glass, a full preview with two or three new retained poses traces the next pose while a CPU worker develops the previous one. If a trace or sensor step fails, the previous sheet remains available. During replacement, both sets of up to three images can be live at the same time, plus render scratch space. Request one frame at a time if memory is limited.
 - `optimize` accepts count 64–4096 and focus `glass`, `road` or `balanced`. The city search uses frames 12, 50 and 108, checks 65–67 and 136–138, then tests a proposed change at full resolution on frame 137. Read `columns` for the comparison order. Inspect `status`, `checks` and `full`. With `scout: true` you only get an unverified proposal. CLI export rejects scout reports.
-- `export` requires the reviewed `revision` and `values`. Pass the chosen `options` as `values`. The `frames` argument is a count starting at frame 1. Omitting it exports the full silent take, 192 frames on the boulevard, 144 on the expressway and 24 elsewhere. Height defaults to 640 and also accepts 1280 or 1920. Export needs FFmpeg with libx264 on PATH.
+- `export` requires the reviewed `revision` and `values`. Pass the chosen `options` as `values`. The `frames` argument is a count from `start_frame` (default 1). Omit the count to continue through the final scene frame, 192 on the boulevard, 144 on the expressway or 24 elsewhere. Height defaults to 640 and also accepts 1280 or 1920. Export needs FFmpeg with libx264 on PATH.
 - `values` accepts film, sparkle, reflection, density and road (0–3, default 1) and ev (−2 to 3, default 0). The city scenes also accept `lens` from 0.92 to 1.23 (default 1). Lower values give a wider view. Both road and lens stay fixed during optimization. Clear mode ignores film, sparkle and reflection.
 - The revision covers renderer sources, backend, decoded input and city sign artwork where applicable. Restart the server after changing code, fonts, native library or footage. Preview again to get the current revision.
 
@@ -317,6 +335,14 @@ python -B compare_takes.py before.mp4 after.mp4 --out review.jpg
 
 The [example sheet](city.md#city32--a-changing-grip-and-wet-wheel-paths) shows A on the left and B on the right. The script decodes both movies sequentially, holds the best crops in memory and writes one JPG or PNG. It prints JSON to stdout. Each record gives a one-based frame, a zero-based crop in original pixels as `[x, y, width, height]` and a score. Use the frame number to check adjacent frames before adopting an edit.
 
-Both inputs must have the same timing, dimensions and frame count. Use 24 fps, 1–192 frames and a height of 640, 1280 or 1920 pixels. The script expects matching camera paths and edits starting on the same frame. It does no motion alignment.
+By default the script expects matching start times, dimensions and frame counts. Number both takes from frame 1. Use 24 fps and portrait clips at 640, 1280 or 1920 pixels high.
+
+For a short test of a late change, supply the original first scene frame of the excerpt. In this example A contains the original 192 frames and B contains the last 24.
+
+```sh
+python -B compare_takes.py full.mp4 tail.mp4 --after-start 169 --out tail-check.jpg
+```
+
+Use `--before-start` when A is an excerpt. An omitted start defaults to 1. Supplying either start compares only the overlap and reports absolute scene frame numbers. Both clips must lie within frames 1–192. If the sizes differ, the script downsamples each larger frame to the smaller grid. The reported `xywh` coordinates refer to that grid. Expect differences from filtering and compression. The script does no motion alignment.
 
 The upper half, next third and bottom sixth are scored independently. Differences below a small threshold are suppressed after downsampling. Edge detail helps resolve changes to distant buildings during camera motion. This is a way to locate visible differences. Compression, a moved camera or a change in exposure can dominate the ranking. A higher score says nothing about whether the change looks better.
