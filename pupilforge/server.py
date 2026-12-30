@@ -1,4 +1,5 @@
 """Line-delimited MCP over stdio. Keep native code in a restartable worker."""
+import errno
 import json
 import multiprocessing as mp
 import os
@@ -24,10 +25,8 @@ def worker(conn,backend,plate,directory,city):
         while True:
             try:
                 request=conn.recv_bytes()
-            except EOFError:
-                if engine is not None:
-                    engine.close()
-                return
+            except (EOFError,OSError):
+                break
             try:
                 if engine is None:
                     engine=Engine(backend,plate,city)
@@ -35,13 +34,28 @@ def worker(conn,backend,plate,directory,city):
                 data=json.dumps(output,allow_nan=False).encode()
             except (ValueError,OverflowError) as exc:
                 data=json.dumps(failure(str(exc)[:280])).encode()
-            except Exception:
-                print("Render failed. Check doctor, input and encoder.",file=sys.stderr)
-                data=json.dumps(failure("Render failed. Check local CLI diagnostics.")).encode()
+            except Exception as exc:
+                # Errors can include host paths or driver logs. Give the client
+                # an actionable recovery step without echoing those details.
+                if isinstance(exc,MemoryError):
+                    reason="Out of memory. Retry with fewer frames or a smaller height."
+                elif engine is None and backend=="native":
+                    reason="Native startup failed. Check PUPILFORGE_NATIVE and rebuild for this version."
+                elif engine is None:
+                    reason="Renderer startup failed. Run doctor with the same backend and scene."
+                else:
+                    reason="Render failed. Worker state reset. Check the local CLI before retrying."
+                print(type(exc).__name__,reason,file=sys.stderr)
+                data=json.dumps(failure(reason)).encode()
                 if engine is not None:
                     engine.close()
                 engine=None
-            conn.send_bytes(data)
+            try:
+                conn.send_bytes(data)
+            except (EOFError,OSError):
+                break
+        if engine is not None:
+            engine.close()
 
 
 class Session:
@@ -72,10 +86,19 @@ class Session:
         if self.process is None or not self.process.is_alive():
             self.close()
             ctx=mp.get_context("spawn")
-            self.conn,child=ctx.Pipe()
-            self.process=ctx.Process(target=worker,args=(child,*self.config),daemon=True)
-            self.process.start()
-            child.close()
+            try:
+                parent,child=ctx.Pipe()
+                try:
+                    process=ctx.Process(target=worker,args=(child,*self.config),daemon=True)
+                    process.start()
+                except (OSError,RuntimeError):
+                    parent.close()
+                    raise
+                finally:
+                    child.close()
+            except (OSError,RuntimeError):
+                return failure("Worker startup failed. Check process resources and retry.")
+            self.conn,self.process=parent,process
         try:
             self.conn.send_bytes(json.dumps(params).encode())
             deadline=self.export_timeout if params.get("name")=="export" else self.timeout
@@ -88,11 +111,19 @@ class Session:
             return failure("Worker exited. Retry to rebuild the preview state.")
 
 
+def _tools(session):
+    backend,_,directory,city=session.config
+    return available(directory is not None,city_frames(city),
+                     city=city is not None,switchable=backend in ("hip","auto","native"))
+
+
 def response(session,message):
     if not isinstance(message,dict) or message.get("jsonrpc")!="2.0" or not isinstance(message.get("method"),str):
         return dict(jsonrpc="2.0",id=None,error=dict(code=-32600,message="Invalid request"))
     if "id" not in message:
         return None
+    if type(message["id"]) not in (str,int):
+        return dict(jsonrpc="2.0",id=None,error=dict(code=-32600,message="Invalid request ID"))
     out=dict(jsonrpc="2.0",id=message["id"])
     method=message["method"]
     args=message.get("params",{})
@@ -105,11 +136,18 @@ def response(session,message):
     elif method=="ping":
         out["result"]={}
     elif method=="tools/list":
-        city=session.config[3]
-        out["result"]=dict(tools=available(session.config[2] is not None,city_frames(city),
-                                           city=city is not None,switchable=session.config[0] in ("hip","auto","native")))
+        out["result"]=dict(tools=_tools(session))
     elif method=="tools/call":
-        out["result"]=session.call(args)
+        # Reject malformed calls before starting a potentially large 3D worker.
+        # The tool itself handles scene-specific constraints as tool errors.
+        name=args.get("name")
+        arguments=args.get("arguments",{})
+        if not isinstance(name,str) or not any(t["name"]==name for t in _tools(session)):
+            out["error"]=dict(code=-32602,message="Unknown tool. Check tools/list.")
+        elif not isinstance(arguments,dict):
+            out["error"]=dict(code=-32602,message="Expected a tool arguments object")
+        else:
+            out["result"]=session.call(dict(name=name,arguments=arguments))
     else:
         out["error"]=dict(code=-32601,message="Unknown method")
     return out
@@ -125,9 +163,19 @@ def serve(backend,plate,directory,city=None,*,export_timeout=None):
                         line=sys.stdin.buffer.readline(LIMIT+1)
                     raise ValueError("Request too long")
                 reply=response(session,json.loads(line))
-                if reply:
-                    print(json.dumps(reply,allow_nan=False),flush=True)
             except (ValueError,RecursionError):
-                print(json.dumps(dict(jsonrpc="2.0",id=None,error=dict(code=-32700,message="Invalid input"))),flush=True)
+                reply=dict(jsonrpc="2.0",id=None,error=dict(code=-32700,message="Invalid input"))
+            if reply:
+                try:
+                    print(json.dumps(reply,allow_nan=False),flush=True)
+                except OSError as exc:
+                    # A closed Windows pipe can report EINVAL instead of EPIPE.
+                    if exc.errno!=errno.EPIPE and not (os.name=="nt" and exc.errno==errno.EINVAL):
+                        raise
+                    try:
+                        sys.stdout.close()
+                    except OSError:
+                        pass  # Do not flush a disconnected client again at interpreter exit.
+                    return
     finally:
         session.close()

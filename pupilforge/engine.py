@@ -110,6 +110,11 @@ class Engine:
                 if backend=='hip':
                     raise RuntimeError(f'HIP unavailable: {exc}') from exc
                 self.reason='HIP unavailable. Using CPU. Use --backend hip for diagnostics.'
+                if city is not None:
+                    from .native import configured
+                    if configured():
+                        backend='native'
+                        self.reason='HIP unavailable. Using the configured native CPU library.'
         self.backend='hip' if self.kernel else backend if backend=='native' else 'cpu'
         self.scene="night-drive" if plate=="procedural" else "plate"
         if plate and plate!="procedural" and Path(plate).resolve()==(HERE/"ljubljana.mp4").resolve():
@@ -117,7 +122,7 @@ class Engine:
         self.world=None
         if city is not None:
             if not self.kernel and backend!='native':
-                raise ValueError('3D scenes require HIP or the optional native CPU build.')
+                raise ValueError('3D scenes need HIP or a matching native CPU library. Build with python -m pupilforge.native build --out PATH and set PUPILFORGE_NATIVE to that file.')
             from .metropolis import Motorway
             if city in ('boulevard','boulevard-wet'):
                 self.world=Motorway(native=backend=='native',boulevard=True)

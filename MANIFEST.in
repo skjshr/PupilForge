@@ -1,0 +1,5 @@
+# Keep the source distribution usable offline, including examples used by tests.
+include CONTRIBUTING.md
+include run.py compare_takes.py inspect_boulevard.py show_geometry.py
+include docs/*.md docs/*.jpg
+include tests/test_*.py

@@ -46,7 +46,7 @@ class RenderTests(unittest.TestCase):
             action(self.e,"export",{})
         with self.assertRaises(ValueError):
             action(self.e,"export",dict(values={},revision=self.e.revision,path="../x"),"out")
-        self.assertEqual(len(available(False)),2)
+        self.assertEqual({item["name"] for item in available(False)},{"preview","review","optimize"})
 
     def test_control_precision(self):
         from pupilforge.search import KEYS, controls

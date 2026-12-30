@@ -1,6 +1,31 @@
 # PupilForge
 
-PupilForge is a local renderer for short POV shots. Use Python, the CLI or a stdio MCP client to trace a frame, compare lighting across a moving camera path and stream the selected take to MP4. Preview and search data stay in memory.
+PupilForge is a local POV renderer with a Python API, a CLI and a stdio MCP server. A single worker keeps geometry in memory while an agent tests lighting and vehicle motion, finds frames worth reviewing and exports selected intervals.
+
+[Download v0.25.0](https://github.com/skjshr/PupilForge/releases/tag/v0.25.0) · [Agent setup](docs/agents.md) · [CPU city build](docs/native.md) · [Examples and limits](docs/city.md) · [Contributing](CONTRIBUTING.md)
+
+## Start with a shot
+
+In a fresh Python 3.10–3.12 environment, install the wheel from the release or run `python -m pip install .` from the checkout. The following checks need NumPy and OpenCV. They run locally without an account, a GPU or a model download.
+
+```sh
+pupilforge --backend cpu doctor
+pupilforge --backend cpu review --out inspection.jpg --report inspection.json
+```
+
+The first example scans a 24-frame procedural test track. Each row of the proof locates a large transition, a local brightness pulse or extreme exposure. The report gives the exact frame numbers. To inspect an existing local MP4 from any renderer without tracing it again, run `pupilforge review-video shot.mp4 --out events.jpg`. Omit output paths to keep the images in memory. [How to interpret the evidence](docs/agents.md#inspect-a-whole-shot).
+
+## Pick a workflow
+
+| Task | Starting point |
+| --- | --- |
+| Use Codex or Claude Code | [Start a local worker](docs/agents.md) and call `preview` or `review`. File export needs an explicit output directory. |
+| Find an issue beyond the initial sample frames | [Scan every frame](docs/agents.md#inspect-a-whole-shot), then request full resolution at the returned times. |
+| Search lighting | [Use the portable workflow](#try-it) to compare the selected settings with a baseline. |
+| Test steering and braking | [Run parallel motion trials](docs/agents.md#compare-steering-and-braking-in-one-worker) in the 3D boulevard and replay one proposal. |
+| Check another renderer's output | Pass an RGB8 frame iterator to [`pupilforge.review.scan`](docs/agents.md#inspect-a-whole-shot) or use `review-video`. |
+
+The 3D renderer ships with two driving environments. Use the [native build](docs/native.md) on CPU or the tested Windows HIP configuration. Version 0.25 changes the city shader layout. **Rebuild the native library when upgrading.** There is no arbitrary scene importer or automatic certification of realism.
 
 ## Night boulevard · the cut-in
 
@@ -25,7 +50,7 @@ pupilforge --backend hip --city boulevard-wet preview --frames 24 98 192 --value
 
 ### Iterate with Codex or Claude Code
 
-The development version adds [parallel motion trials and matched visual replay](docs/agents.md#compare-steering-and-braking-in-one-worker) on the boulevard. The videos above were rendered with v0.24.0.
+Version 0.25 adds [parallel motion trials and matched visual replay](docs/agents.md#compare-steering-and-braking-in-one-worker) on the boulevard. The videos above were rendered with v0.24.0.
 
 1. [Start one MCP worker](docs/agents.md#use-either-3d-city) with `--city boulevard`. Set `--output-dir` after `serve` to enable MP4 export.
 2. [Check the moving shot](docs/agents.md#check-motion). Move the 12-frame window by one frame and the renderer traces just the new frame. Regrading a held sequence reuses the linear light in RAM. [See the timings and limits](docs/benchmark.md#city35--sliding-a-motion-preview).
@@ -53,7 +78,7 @@ python run.py --city clear preview --clay --frames 12 51 134 --out clay.png
 
 With a resident [MCP worker](docs/agents.md) you can compare focal lengths without a shader rebuild. Hold frames 51, 84 and 144 at `lens: 1`, then compare them at 0.92 for more cockpit or 1.23 for a tighter view of the sedan. The camera traces each view through the same geometry. The optimizer preserves the chosen lens.
 
-Clear glass, wet glass and the clay diagnostic all run on HIP or the optional, locally built C++ CPU backend. Rebuild the native library after upgrading from 0.22. Use optional Pillow and a local Japanese font for Japanese lettering. The city renderer fails explicitly if its backend is unavailable.
+Clear glass, wet glass and the clay diagnostic all run on HIP or the optional, locally built C++ CPU backend. Rebuild the native library after upgrading from 0.24. Use optional Pillow and a local Japanese font for Japanese lettering. The city renderer fails explicitly if its backend is unavailable.
 
 | Goal | Options before the command | Requirements |
 | --- | --- | --- |
@@ -97,7 +122,7 @@ If NumPy and OpenCV are already available, replace `pupilforge` with `python run
 
 Each take is a silent, one-second optical study in 9:16. Plate video is sampled at 607 × 1080 internally and upscaled for full output. The rain and wipers are rendered at the selected resolution. Depth is estimated with a fixed dashboard boundary at 74.1% height. Other camera layouts can show incorrect occlusion. Off-screen light, water flow and blade motion use approximations. The renderer cannot build arbitrary photorealistic worlds.
 
-The portable `--backend cpu` demo uses projected droplet footprints and screen-space refraction. HIP and the native city backend trace pupil samples on an inclined pane and use a 19-channel linear-light basis for search. If HIP startup fails, automatic selection can fall back to the portable demo only for non-city scenes. Select `--backend native` explicitly for 3D on CPU. The tested GPU path requires Windows, AMD RX 9070 XT at device 0 and ROCm 7 with HIPRTC. Point `ROCM_BIN` at a trusted SDK bin directory if discovery fails. Force `--backend hip` for diagnostics.
+The portable `--backend cpu` demo uses projected droplet footprints and screen-space refraction. HIP and the native city backend trace pupil samples on an inclined pane and use a 19-channel linear-light basis for search. With `--city`, automatic selection first tries HIP. If the initial probe fails, it can use an explicitly configured `PUPILFORGE_NATIVE` library. Missing accelerators never switch the city to the simple test track. Set `PUPILFORGE_THREADS` to cap native tracing workers at 1–32. This leaves OpenCV and video encoding independent. The tested GPU path requires Windows, AMD RX 9070 XT at device 0 and ROCm 7 with HIPRTC. Point `ROCM_BIN` at a trusted SDK bin directory if discovery fails. Force `--backend hip` for diagnostics.
 
 Search is deterministic within a fixed setup. It follows a lighting brief using brightness, contrast and highlight statistics across the image. It checks detail and extra temporal change on six withheld frames and compares a proposed change at full resolution on frame 6. It can retain the baseline. These checks cannot judge whether a shot looks real. Review both rows and play the take before approving it.
 

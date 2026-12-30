@@ -6,11 +6,11 @@ Use `--backend native --city clear` to render the [night expressway](city.md) on
 
 Start at the root of a trusted checkout with Python 3.10 or later, NumPy, OpenCV and a trusted C++14-capable `g++` on PATH. The PowerShell example targets Windows x64. Use the same Python environment and checkout to build, verify and render.
 
-Choose a private, writable location and an unused filename. **When upgrading to 0.24, build a fresh library for both scenes.** Keep the old file for any earlier checkout that still uses it.
+Choose a private, writable location and an unused filename. **Rebuild when upgrading from 0.24.** Keep the old file for any earlier checkout that still uses it.
 
 ```powershell
 New-Item -ItemType Directory -Force -Path out | Out-Null
-$lib = Join-Path (Get-Location).Path 'out/pupilforge-city35-01.dll'
+$lib = Join-Path (Get-Location).Path 'out/pupilforge-city36-01.dll'
 python -B -m pupilforge.native build --out $lib
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 $env:PUPILFORGE_NATIVE = $lib
@@ -19,6 +19,28 @@ if ($LASTEXITCODE -ne 0) { throw 'Check the native library and Python environmen
 ```
 
 Check the JSON for `"backend": "native"`, `"scene": "city-clear"` and `"max_frame": 144`. Compilation runs only on the explicit build command. Temporary build files live beside the output. The build refuses to overwrite an existing file. It uses `-march=native`, so build on the machine that will render.
+
+On Linux with GCC, use the same Python environment that will load the library. This example creates a private build directory under the current working directory.
+
+```sh
+build_dir=$(mktemp -d "$PWD/pupilforge-build.XXXXXXXX") || exit 1
+export PUPILFORGE_NATIVE="$build_dir/city.so"
+python -B -m pupilforge.native build --out "$PUPILFORGE_NATIVE" || exit 1
+python -B -m pupilforge --backend native --city clear doctor
+```
+
+## Choose the backend and limit CPU use
+
+With an explicit `--city`, `--backend auto` first tries HIP. If HIP startup fails, it can use the trusted absolute file path supplied via `PUPILFORGE_NATIVE`. Missing, relative or incompatible libraries cause the city request to fail. Use `--backend native` to skip GPU initialization or `--backend hip` to require the GPU. Without a city flag, `auto` keeps the portable test track as its default scene.
+
+Set `PUPILFORGE_THREADS` in the launcher environment before creating the worker. Use an integer from 1 to 32. The native ray tracer uses the smaller of this limit and the available logical CPU count, accounting for processor affinity where Python exposes it. The default upper bound is 32. OpenCV, NumPy and FFmpeg may have their own worker threads. This limit applies to native ray tracing only.
+
+```powershell
+$env:PUPILFORGE_THREADS = '4'
+python -B -m pupilforge --backend auto --city boulevard doctor
+```
+
+Read `backend`, `device` and `note` from the JSON. A native result includes the selected worker count. For multiple workers on one host, divide the CPU budget across processes or keep one resident MCP server. Use the latter to avoid duplicating scene data and initialization work.
 
 ## Check the result
 
@@ -41,4 +63,4 @@ In a new shell, set `PUPILFORGE_NATIVE` to the absolute path of your existing bu
 
 The backend compares a fingerprint of the generated C++ program with the value embedded in the library. This catches changes to the windshield shader in `camera.hip`, the shader from `metropolis.hip` and the CPU adapter in `native.py`. It cannot authenticate a binary. Python-only changes to the camera path or meshes can use the existing build if the generated program and buffer layout are unchanged.
 
-If you see `Native shader mismatch`, repeat the build block with a fresh filename such as `pupilforge-city35-02.dll`. Pass the updated `PUPILFORGE_NATIVE` to the process that launches the MCP server, then restart the server. A running worker keeps its original library loaded. Preview the updated shot before reusing settings from an earlier revision.
+If you see `Native shader mismatch`, repeat the build block with a fresh filename such as `pupilforge-city36-02.dll`. Pass the updated `PUPILFORGE_NATIVE` to the process that launches the MCP server, then restart the server. A running worker keeps its original library loaded. Preview the updated shot before reusing settings from an earlier revision.

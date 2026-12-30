@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) runs for **144 frames**. The commercial district (City35) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) runs for **144 frames**. The commercial district (City35
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | 3D city on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on either backend. Try frames 24, 98 and 192 at `"lens": 1.043`. For the [City35 settings](city.md#city24--wet-pavement-and-car-reflections), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on either backend. Try frames 24, 98 and 192 at `"lens": 1.043`. For the [City35 settings](city.md#city35--water-in-the-wheel-tracks), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -55,6 +55,32 @@ To separate problems with shape from problems with light, call `preview` twice i
 ```json
 {"frames":[51,84,144],"values":{"lens":1.063,"road":0.76,"ev":-0.035,"density":1.18},"compare":true}
 ```
+
+### Inspect a whole shot
+
+Call `review` with `{}` to trace every frame or `{"window":[32,45]}` for an inclusive interval of at least three frames. Use the same `values`, `revision` and any `drive` and `glass` from the take being reviewed. The city pass traces at 180 × 320. The 24-frame demo renders at 360 × 640 before reduction. No video or image path is accepted by this MCP action.
+
+The response includes an inline proof. Match each row to the same entry in `events`. Read `frames` left to right, including at the boundaries. Frame numbers start at 1.
+
+| Metric | Interpretation |
+| --- | --- |
+| `change` | Largest mean absolute RGB difference between neighbouring thumbnails, in 8-bit levels. The event frame is the later one. A fast turn can cause a peak. |
+| `local_pulse` | Largest excursion of a grid cell's mean luma outside the range of its two neighbours in time. `grid_xy` is zero-based from the upper left of a 12 × 12 grid. A passing light may be intentional. |
+| `extreme_luma` | Largest fraction of thumbnail pixels at luma ≤ 3 or ≥ 252. The report separates dark and white fractions. |
+
+`adjacent_identical` counts identical neighbouring thumbnails. These measurements locate frames for inspection. They can miss fine texture errors, contact problems, subtle flicker or a failure outside a selected window. Recheck the reported frames with `preview` at full resolution. Preserve the input trajectory and lens. On a slow machine use smaller overlapping windows with at least two shared frames to keep three-frame events visible.
+
+A host can scan a trusted local MP4 without opening a scene. Running `pupilforge review-video take.mp4 --report check.json --out check.jpg` checks the decoded stream and reports a frame-count mismatch if the container supplied a count. The check does not review audio. Python integrations can supply consecutive RGB frames of any fixed dimensions from their own render loop.
+
+```python
+from pupilforge.review import scan
+
+def inspect(rgb_frames):
+    report, sheet = scan(rgb_frames, first=1)  # uint8 arrays, H × W × 3
+    return report["events"], sheet
+```
+
+The scanner keeps a moving three-frame window and bounded evidence thumbnails. It never spools a sequence to disk. The renderer and video decoder have separate caches. Use a settings report from the search step for replay.
 
 ### Check motion
 
@@ -353,7 +379,7 @@ The upper half, next third and bottom sixth are scored independently. Difference
 
 ## Compare steering and braking in one worker
 
-The development checkout adds `drive_search` to `boulevard` and `boulevard-wet`. Rebuild the [native library](native.md) after switching revisions. Use one resident worker per accelerator. NumPy advances the candidate vehicles together in RAM. The HIP path overlaps CPU image processing with GPU tracing. An agent receives a JSON record and a paired image. The action creates no media files.
+Version 0.25 adds `drive_search` to `boulevard` and `boulevard-wet`. Rebuild the [native library](native.md) after switching revisions. Use one resident worker per accelerator. NumPy advances the candidate vehicles together in RAM. The HIP path overlaps CPU image processing with GPU tracing. An agent receives a JSON record and a paired image. The action creates no media files.
 
 Start with a deliberately hard input. In an MCP client call `drive_search` with this object.
 
@@ -375,3 +401,13 @@ python -B -m pupilforge --backend hip --city boulevard drive_search --drive '{"s
 Each round includes the incumbent in 16–1024 samples, with 1–6 rounds. All 192 times use 96 Hz dynamics. The search changes only braking demand (m/s²) and steering correction scale. Entry speed (m/s), starting offset (m), friction on wet asphalt and paint, and deck roughness stay fixed. Counts include repeated settings. `simulation_ms` measures search and scoring. `total_ms` also includes trajectory replay and paired image construction, excluding worker startup, JPEG encoding and transport. These are two rendered takes at selected times, even for thousands of simulated trials.
 
 The bicycle model and spring response are animation approximations. Head motion follows the calculated pitch, roll and heave. The camera path, traffic bounds, hand poses, road profile and blade spray have authored components. No impact dynamics, off-road driving, anatomical solver or independent ground truth for realism is provided. Use full sequences to check for missed events.
+
+To carry the same proposal across processes, run the following in a POSIX shell. The CLI starts a new renderer for each invocation. Use MCP for repeated changes.
+
+```sh
+pupilforge --backend hip --city boulevard drive_search --drive '{"steer":5,"brake":5.8,"grip":0.61}' --report proposal.json --out pair.jpg
+pupilforge --backend hip --city boulevard review --from-report proposal.json --out events.jpg
+pupilforge --backend hip --city boulevard preview --from-report proposal.json --quality full --frames 61 62 63 --out detail.jpg
+```
+
+Check the images and the remaining constraints. To render a selected interval, use `pupilforge --backend hip --city boulevard export --from-report proposal.json --start-frame 56 --frames 24 --output-dir out`. The CLI rejects direct export from an unresolved search report. Replay uses the same backend, scene, revision and settings. Changing Python sources, shaders, sign artwork or the trajectory can require a fresh search. Keep reports from your own trusted jobs. A revision check prevents stale reuse and does not authenticate a file.

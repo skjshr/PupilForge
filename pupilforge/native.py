@@ -84,6 +84,37 @@ def build(out):
     return out
 
 
+def _library_path():
+    path = Path(os.environ.get("PUPILFORGE_NATIVE", ""))
+    if not path.is_absolute() or not path.is_file():
+        raise RuntimeError("Set PUPILFORGE_NATIVE to your absolute library path. "
+                           "Build with python -m pupilforge.native build --out FILE")
+    return path
+
+
+def configured():
+    """Only an explicit host path opts a city into native CPU fallback."""
+    if not os.environ.get("PUPILFORGE_NATIVE"):
+        return False
+    _library_path()
+    return True
+
+
+def worker_count():
+    """Respect the process CPU allowance and an optional lower host limit."""
+    limit = os.environ.get("PUPILFORGE_THREADS", "32")
+    if not (1 <= len(limit) <= 2 and limit.isascii() and limit.isdecimal()
+            and 1 <= int(limit) <= 32):
+        raise ValueError("PUPILFORGE_THREADS must be an integer from 1 to 32")
+    available = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            available = min(available, len(os.sched_getaffinity(0)) or 1)
+        except OSError:
+            pass
+    return min(available, int(limit))
+
+
 def Resident(data):
     return np.ascontiguousarray(data, dtype=np.float32)
 
@@ -94,10 +125,8 @@ class Kernel:
     def __init__(self, source, name=b"metropolis"):
         if name != b"metropolis":
             raise ValueError("The native backend only implements the 3D city kernel")
-        path = Path(os.environ.get("PUPILFORGE_NATIVE", ""))
-        if not path.is_absolute() or not path.is_file():
-            raise RuntimeError("Set PUPILFORGE_NATIVE to your absolute library path. "
-                               "Build with python -m pupilforge.native build --out FILE")
+        path = _library_path()
+        workers = worker_count()
         _, tag = _program(source)
         self._module = ct.CDLL(str(path))
         try:
@@ -114,8 +143,7 @@ class Kernel:
         self._dispatch.restype = None
         self._glass.argtypes = [ct.c_void_p]*6 + [ct.c_int]*2
         self._glass.restype = None
-        workers = min(os.cpu_count() or 1, 32)
-        self.device = f"Native CPU ({workers} workers)"
+        self.device = f"Native CPU ({workers} workers)" if workers > 1 else "Native CPU (1 worker)"
         self._pool = ThreadPoolExecutor(max_workers=workers)
 
     def close(self):

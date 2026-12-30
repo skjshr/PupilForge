@@ -13,7 +13,7 @@ def parser():
     cli.add_argument("--version",action="version",version=f"%(prog)s {__version__}")
     cli.add_argument("--backend",choices=["cpu","auto","hip","native"],default="auto")
     modes=cli.add_mutually_exclusive_group()
-    modes.add_argument("--city",choices=CITY_MODES,help="Trace the expressway or boulevard. Wet views require HIP.")
+    modes.add_argument("--city",choices=CITY_MODES,help="Trace the expressway or boulevard. Requires HIP or a configured native build.")
     modes.add_argument("--dashcam",action="store_true",help="Use the bundled Ljubljana footage")
     modes.add_argument("--plate",help="Trusted local JPEG, PNG or 24 fps MP4")
     modes.add_argument("--procedural",action="store_true",help="Use the synthetic test track")
@@ -43,7 +43,14 @@ def parser():
     drive=cmds.add_parser("drive_search",help="Compare steering and braking trials in a 3D boulevard")
     drive.add_argument("--count",type=int)
     drive.add_argument("--rounds",type=int)
-    for cmd in [preview,opt,drive]:
+    review=cmds.add_parser("review",help="Find transitions, local brightness pulses and extreme exposures in a shot")
+    review.add_argument("--window",nargs=2,type=int,metavar=("FIRST","LAST"),
+                        help="Inclusive frame range, at least three. Default is the entire shot")
+    video_check=cmds.add_parser("review-video",help="Check a local MP4 from any renderer without rendering again")
+    video_check.add_argument("path",type=Path)
+    for cmd in [drive,review,video_check]:
+        cmd.add_argument("--report",type=Path,help="Save a new JSON record of this check")
+    for cmd in [preview,opt,drive,review,video_check]:
         cmd.add_argument("--out",type=Path,help="Create a new JPEG or PNG")
     video=cmds.add_parser("export")
     video.add_argument("--output-dir",type=Path,default=Path("out"))
@@ -52,10 +59,11 @@ def parser():
                        help="3D city export only. Override scene samples per pixel, leaving wet glass unchanged.")
     video.add_argument("--start-frame",type=int,default=1,help="First frame in the source scene (default 1)")
     video.add_argument("--frames",type=int,help="Frame count, default is all frames from --start-frame to the end")
-    video.add_argument("--from-report",type=Path,help="Use a checked optimize JSON report")
-    for cmd in [preview,video,drive]:
+    for cmd in [preview,review,video]:
+        cmd.add_argument("--from-report",type=Path,help="Replay settings from optimize or drive_search")
+    for cmd in [preview,video,drive,review]:
         cmd.add_argument("--drive",type=json.loads,help="Boulevard driving parameters as a JSON object")
-    for cmd in [preview,opt,video,drive]:
+    for cmd in [preview,opt,video,drive,review]:
         cmd.add_argument("--values",type=json.loads,
                          help='JSON controls. City lens 0.92 to 1.23, e.g. {"lens":1.1}. '
                               'Boulevard multipliers (0 to 2, default 1): '+', '.join(BOULEVARD_LOOK))
@@ -92,8 +100,30 @@ def benchmark(engine,count):
     return report
 
 
+def replay(path, command):
+    """Load a small recipe, never paths, output flags or executable callbacks."""
+    with path.open("rb") as stream:
+        body=stream.read(1024*1024+1)
+    if len(body)>1024*1024:
+        raise ValueError("Report is larger than 1 MiB")
+    try:
+        data=json.loads(body)
+    except RecursionError as exc:
+        raise ValueError("Invalid nested report") from exc
+    if not isinstance(data,dict) or not isinstance(data.get("revision"),str):
+        raise ValueError("Expected a validated report with a revision")
+    if data.get("status") in ("checked","baseline retained") and isinstance(data.get("options"),dict):
+        return dict(values=data["options"],revision=data["revision"])
+    if (data.get("status") in ("review","unresolved") and isinstance(data.get("drive"),dict)
+            and isinstance(data.get("values"),dict) and isinstance(data.get("after"),dict)
+            and data.get("glass") in ("clear","wet")):
+        if command=="export" and (data["status"]!="review" or data["after"].get("failures")!={}):
+            raise ValueError("Unresolved motion constraints. Inspect the take before choosing another drive.")
+        return {k:data[k] for k in ("values","revision","drive","glass")}
+    raise ValueError("Expected a validated optimize or drive_search report")
+
+
 def run(args):
-    from .tasks import action
     backend=args.pop("backend")
     plate=args.pop("plate")
     if args.pop("dashcam"):
@@ -107,8 +137,6 @@ def run(args):
         from .server import serve
         serve(backend,plate,directory,city,export_timeout=args.get("export_timeout"))
         return
-    import cv2 as cv
-    from .engine import Engine
     out=args.pop("out",None)
     report=args.pop("report",None)
     if out and out.suffix.lower() not in (".jpg",".jpeg",".png"):
@@ -127,6 +155,29 @@ def run(args):
         from .tasks import _export_count
         _,mode=scene_mode(backend,plate,city)
         _export_count(city_frames(mode),args.get("start_frame",1),args.get("frames"),args["height"])
+    source=args.pop("from_report",None)
+    if source:
+        if any(k in args for k in ("values","drive","revision")):
+            raise ValueError("Use a report or manual settings")
+        args.update(replay(source,name))
+    if name=="review":
+        from . import city_frames
+        from .review import window_bounds
+        window_bounds(args.get("window"),city_frames(city))
+    if name=="review-video":
+        if city or plate:
+            raise ValueError("Use review-video with only the MP4 path and output options")
+        from .review import video
+        meta,image=video(args["path"])
+    else:
+        meta,image=run_engine(backend,plate,city,name,args,directory)
+    emit(meta,image,out,report)
+
+
+def run_engine(backend,plate,city,name,args,directory):
+    import cv2 as cv
+    from .engine import Engine
+    from .tasks import action
     image=None
     with Engine(backend,plate,city) as engine:
         if name=="doctor":
@@ -135,19 +186,16 @@ def run(args):
             meta=benchmark(engine,**args)
         else:
             if name=="export":
-                source=args.pop("from_report",None)
-                if source:
-                    if "values" in args or "revision" in args or "drive" in args:
-                        raise ValueError("Use a report or manual settings")
-                    data=json.loads(source.read_bytes())
-                    if not isinstance(data,dict) or data.get("status") not in ("checked","baseline retained"):
-                        raise ValueError("Expected a validated report")
-                    args.update(values=data.get("options"),revision=data.get("revision"))
                 args.setdefault("values",{})
                 if "drive" in args and "revision" not in args:
                     raise ValueError("Review a simulated preview and pass its --revision")
                 args.setdefault("revision",engine.revision)
             meta,image=action(engine,name,args,directory)
+    return meta,image
+
+
+def emit(meta,image,out,report):
+    import cv2 as cv
     if out and image is not None:
         ok,buf=cv.imencode(out.suffix.lower(),image[:,:,::-1])
         if not ok:

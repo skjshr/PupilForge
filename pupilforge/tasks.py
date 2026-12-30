@@ -72,6 +72,12 @@ def available(writable,max_frame=24,*,city=False,switchable=False):
         preview["if"]=dict(required=["quality"],properties=dict(quality=dict(const="motion")))
         preview["then"]={"not":dict(required=["crop"])}
         preview["else"]=dict(properties=dict(frames=dict(maxItems=6)))
+    tools.append(schema("review",
+        "Scan all consecutive frames in memory. Return the largest transition, a local pulse "
+        "and the most extreme exposure with three-frame evidence. Inspect each event before export.",
+        values, window=dict(type="array",minItems=2,maxItems=2,
+                            items=dict(type="integer",minimum=1,maximum=max_frame),
+                            description="Inclusive [first,last], at least three frames. Default is the whole shot.")))
     if writable:
         tools.append(schema("export", "Write a unique silent MP4 under the host output directory. Pass revision and values from review.",
                             values, ("revision","values"),
@@ -91,7 +97,7 @@ def available(writable,max_frame=24,*,city=False,switchable=False):
             properties={k:dict(type="number",minimum=lo,maximum=hi,default=DEFAULTS[k])
                         for k,(lo,hi) in LIMITS.items()})
         for tool in tools:
-            if tool["name"] in ("preview","export"):
+            if tool["name"] in ("preview","review","export"):
                 tool["inputSchema"]["properties"]["drive"]=drive
         tools.append(schema("drive_search",
             "Batch-test motion in RAM. Render baseline above candidate on matched frames. "
@@ -273,6 +279,9 @@ def action(engine, name, args, directory=None):
     if set(spec["required"])-args.keys() or None in args.values():
         raise ValueError("Missing or null input")
     args=args.copy()
+    if name=="review":
+        from .review import review,window_bounds
+        window_bounds(args.get("window"),engine.max_frame)
     if engine.glass_modes:
         glass=args.pop("glass",engine.default_glass)
         if name=="export":
@@ -304,6 +313,8 @@ def action(engine, name, args, directory=None):
                         raise ValueError("Motion or scene changed. Preview again.")
                     if name=="preview":
                         meta,image=engine.preview(**args)
+                    elif name=="review":
+                        meta,image=review(engine,**args)
                     else:
                         meta,image=encode(engine,directory,**args),None
                     return dict(meta,drive=params,glass=glass),image
@@ -314,6 +325,8 @@ def action(engine, name, args, directory=None):
         raise ValueError("Revision changed. Preview again.")
     if name=="preview":
         return engine.preview(**args)
+    if name=="review":
+        return review(engine,**args)
     if name=="optimize":
         from .search import optimize
         return optimize(engine,**args)

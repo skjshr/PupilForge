@@ -16,9 +16,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Build and install a wheel
+      - name: Build the wheel from the source distribution
         run: |
-          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m pip install 'setuptools>=77'
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          mkdir "$RUNNER_TEMP/source" "$RUNNER_TEMP/wheels"
+          python -c 'import os, setuptools.build_meta as backend; backend.build_sdist(os.environ["RUNNER_TEMP"])'
+          tar -xzf "$RUNNER_TEMP"/pupilforge-*.tar.gz -C "$RUNNER_TEMP/source" --strip-components=1
+          python -m pip wheel --no-build-isolation --no-deps --wheel-dir "$RUNNER_TEMP/wheels" "$RUNNER_TEMP/source"
           python -m pip install "$RUNNER_TEMP"/wheels/pupilforge-*.whl
       - name: Run from outside the checkout
         working-directory: ${{ runner.temp }}
@@ -42,4 +47,4 @@ jobs:
           PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --frames 84 --values '{"lens":1.1}' --out city.jpg
           PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --clay --frames 84 --values '{"lens":1.1}' --out clay.jpg
           PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city boulevard preview --frames 24 98 192 --values '{"lens":1.159}' --out boulevard.jpg
-          PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v
+          PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" python -m unittest discover -s "$RUNNER_TEMP/source/tests" -v
