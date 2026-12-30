@@ -10,6 +10,8 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 Look right into the door mirror. A sedan passes, signals left and crosses into your lane. The queue brakes under the flyover. Watch the high stop lamp reflect off the boot lid and the bonnet. The shot ends just short of contact.
 
+The videos above show City30 from release 0.23.0. The main branch adds [reflective lane markings and wet clearcoat changes](docs/city.md#city31--night-markings-and-clearcoat).
+
 All three silent videos follow the same eight-second path at 24 fps. The third lets you check the car, reflections and street against the bare geometry from the driver's seat. [City30](docs/city.md#city30--shopfronts-and-stop-lamps) uses original 3D models and an analytic road. The separate short windshield example uses a [credited clip](pupilforge/CREDITS.txt).
 
 Render the city with rain and wipers on HIP or [build the native CPU library](docs/native.md). You can [replace the buildings](docs/agents.md#replace-the-buildings-in-python) in a running session. A district change and three previews took [1.54 seconds at the median](docs/benchmark.md#city30--replacing-the-district) on an RX 9070 XT.

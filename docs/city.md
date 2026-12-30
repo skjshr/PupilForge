@@ -2,6 +2,12 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City31 · night markings and clearcoat
+
+On the main branch, [the next lighting pass](https://github.com/skjshr/PupilForge/tree/f72cab0995263f314e1df17e7d023e4d9ea31377) keeps the City30 camera and traffic. Use the [same settings](#city24--wet-pavement-and-car-reflections). At frames 56 and 72, the left divider runs in shorter intervals beneath the exit sign. The beads in the marking return more light when the eye is close to the headlamp axis. The return uses the lamp beam and its visibility. At frames 188 and 192, compare the individual LEDs behind the rear window with their softer reflection on the boot. A film tied to the moving car spreads the reflected ray on upward-facing paint.
+
+The [0.23.0 videos](https://github.com/skjshr/PupilForge/releases/tag/v0.23.0) show City30. For a CPU comparison, [build a separate library](native.md) for each checkout.
+
 ## City30 · shopfronts and stop lamps
 
 ![The car changes lanes at 4.04 seconds and brakes at 7.96 seconds. Each shaded frame is paired with the geometry at the centre of the exposure.](city30.jpg)
