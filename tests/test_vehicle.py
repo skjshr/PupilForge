@@ -7,7 +7,7 @@ import numpy as np
 import pupilforge.native as native
 from pupilforge.engine import Engine
 from pupilforge.geometry import Mesh
-from pupilforge.metropolis import Motorway, _fingerprint, _pack_buildings
+from pupilforge.metropolis import Motorway, _fingerprint, _pack_buildings, _pack_steering
 
 
 def cab(m):
@@ -34,6 +34,11 @@ def lit(m):
     m.panel((8.,14.,7.),(8.,16.,7.),(8.,16.,9.),(8.,14.,9.),sign)
 
 
+def wheel(m,*,braced=False,shift=.02):
+    # Moving this corner leaves the bounding box and relaxed pose unchanged.
+    m.tri((0,0,0),(.1,0,0),(shift if braced else 0,.1,0),m.mat((.2,.1,.1)))
+
+
 def fixture(world):
     m=Mesh()
     cab(m)
@@ -46,10 +51,11 @@ def fixture(world):
     district=Mesh()
     shop(district)
     blocks,world.billboards,world.stock_buildings=_pack_buildings(district,world.radius,world.boulevard)
+    steering,world.grip,world.stock_steering=_pack_steering(wheel)
     world.offsets={}
     buffers=[[],[],[]]
-    for name,model in zip(['inside','blocks','taxi',*[('taxi',a) for a in axles],('gauge',84)],
-                          [parts[0],blocks,*parts,parts[0]]):
+    for name,model in zip(['inside','steering','blocks','taxi',*[('taxi',a) for a in axles],('gauge',84)],
+                          [parts[0],steering,blocks,*parts,parts[0]]):
         world.offsets[name]=tuple(sum(map(len,b)) for b in buffers)
         for buf,part in zip(buffers,model):
             buf.append(part)
@@ -89,6 +95,43 @@ class VehicleTests(unittest.TestCase):
         self.assertEqual(w.offsets,old)
         for src,restored in zip(original,w.arrays):
             np.testing.assert_array_equal(src,restored)
+
+    def test_steering_tracks_braced_edits_and_restores(self):
+        def tighter(m,*,braced=False):
+            wheel(m,braced=braced,shift=.05)
+        e=self.e
+        w=e.world
+        revision,original=e.revision,w.arrays
+        e._full_proof=object()
+        self.assertTrue(e.replace_steering(tighter))
+        self.assertNotEqual(e.revision,revision)
+        self.assertIsNone(e._full_proof)
+        offset=w.offsets['steering'][1]
+        w.grip.apply(w.arrays[1],offset,1.)
+        self.assertAlmostEqual(w.arrays[1][offset,6],.05)
+        self.assertFalse(e.replace_steering(tighter))
+        self.assertEqual(w.grip.weight,1.)
+        self.assertTrue(e.replace_steering(wheel))
+        self.assertEqual(e.revision,revision)
+        for a,b in zip(original,w.arrays):
+            np.testing.assert_array_equal(a,b)
+
+    def test_invalid_steering_keeps_both_poses(self):
+        def outside(m,*,braced=False):
+            wheel(m,braced=braced,shift=.66)
+        def mismatched(m,*,braced=False):
+            wheel(m,braced=braced)
+            if braced:
+                m.box((0,0,0),(.1,.1,.1),0)
+        e=self.e
+        w=e.world
+        original,grip,revision=w.arrays,w.grip,e.revision
+        for bad in (outside,mismatched):
+            with self.assertRaises(ValueError):
+                e.replace_steering(bad)
+            self.assertIs(w.arrays,original)
+            self.assertIs(w.grip,grip)
+            self.assertEqual(e.revision,revision)
 
     def test_buildings_restore_with_vehicle_edit(self):
         e=self.e

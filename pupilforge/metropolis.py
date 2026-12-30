@@ -276,6 +276,24 @@ def _pack_buildings(mesh,radius,boulevard):
     return part,lights,_fingerprint([part,(emitters,)])
 
 
+def _pack_steering(builder):
+    if not callable(builder):
+        raise ValueError('Expected a steering mesh builder')
+    relaxed,pressed=Mesh(),Mesh()
+    for pose,braced in ((relaxed,False),(pressed,True)):
+        builder(pose,braced=braced)
+        # Stage.intersect culls the rotating assembly around the hub.
+        if pose.rotors or not len(pose.points) or np.linalg.norm(pose.points,axis=-1).max()>=.65:
+            raise ValueError('Expected steering geometry within 65 cm of the hub')
+    part,grip=relaxed.pack_motion(pressed)
+    if part[2].ndim!=2 or part[2].shape[1]!=9:
+        raise ValueError('Invalid steering materials')
+    # The packed face buffer holds only the relaxed pose. A change in the
+    # braced pose may still leave every bounding box unchanged.
+    motion=(np.array([grip.start],dtype='<i4'),grip.keys[1])
+    return part,grip,_fingerprint([part,motion])
+
+
 def _pack_vehicle(mesh,axles):
     if list(mesh.rotors)!=axles:
         raise ValueError('Keep the existing two axle positions, radii and order')
@@ -343,6 +361,12 @@ class Motorway:
         for name,builder in static+[
                 ('wiper',blade),('inside',cabin.build),('saloon',sedan.build),
                 ('taxi',taxi.build),('van',van.build),('estate',estate.build)]:
+            self.offsets[name]=tuple(sum(len(arr[i]) for arr in models) for i in range(3))
+            if name=='steering':
+                model,self.grip,self.stock_steering=_pack_steering(builder)
+                models.append(model)
+                self.rotors[name]=[]
+                continue
             mesh=Mesh()
             if name=='inside':
                 builder(mesh,moving=True,boulevard=boulevard)
@@ -363,17 +387,11 @@ class Motorway:
                 builder(mesh,merging=True)
             else:
                 builder(mesh)
-            self.offsets[name]=tuple(sum(len(arr[i]) for arr in models) for i in range(3))
             if name=='track':
                 wrap_deck(mesh,self.radius)
             if name=='blocks':
                 part,self.billboards,self.stock_buildings=_pack_buildings(mesh,self.radius,boulevard)
                 models.append(part)
-            elif name=='steering':
-                pressed=Mesh()
-                cabin.steering(pressed,braced=True)
-                model,self.grip=mesh.pack_motion(pressed)
-                models.append(model)
             elif name=='couple':
                 keys=[Mesh() for _ in range(3)]
                 for phase,pose in enumerate(keys,1):
@@ -415,6 +433,13 @@ class Motorway:
         if not self._replace_parts(['blocks'],[part],stamp,self.stock_buildings,before_commit):
             return False
         self.billboards=lights
+        return True
+
+    def _replace_steering(self,builder,before_commit=None):
+        part,grip,stamp=_pack_steering(builder)
+        if not self._replace_parts(['steering'],[part],stamp,self.stock_steering,before_commit):
+            return False
+        self.grip=grip
         return True
 
     def _replace_vehicle(self,name,builder,before_commit=None):

@@ -2643,3 +2643,77 @@ def build(m):
     bar.box(2.719,3.272,9.416,3.151,.077,.047,reed)
     for x in (1.709,3.173):
         hanging_light(bar,x,2.327,9.966,.307,.343,lantern)
+
+    # A timber screen shades the end of the reception gallery. The two
+    # leaves overlap where the middle pane was slid back. The curtain
+    # bunches up against its stop rather than covering the counter.
+    for z in (8.937,11.396):
+        hotel.box(3.126,2.537,z,5.39,.43,.147,bronze)
+    for x,d in ((.568,2.48),(1.543,2.48),(3.177,2.586),(3.692,2.492),
+                (4.392,2.586),(5.659,2.492)):
+        hotel.box(x,d,10.177,.084,.091,2.431,rosewood)
+    for x,w,d in ((1.041,.963,2.48),(3.791,1.286,2.586),(4.688,2.031,2.492)):
+        hotel.box(x,d,10.972,w,.097,.076,brass)
+        hotel.box(x,d,9.361,w,.088,.766,bronze)
+        hotel.box(x,d,9.773,w,.117,.079,brass)
+    for j in range(8):
+        x=5.582-j*.103
+        hotel.box(x,2.332+.053*(j%2),10.531,.111,.072,1.611,
+                  silk if j%2 else linen)
+    # Pleated reed shade fixed to the outer eave of the private alcove.
+    # Leave the street end high, with a view past the lower hem to the lamps.
+    for x,w,h in ((-4.911,1.105,1.323),(-3.621,1.434,.252),(-2.123,1.486,.464)):
+        hotel.box(x,3.602,11.015-h*.5,w,.048,h,linen if h>1 else reed)
+        hotel.box(x,3.626,11.008-h,w,.082,.071,rosewood)
+        for j in range(int(h/.22)):
+            z=.113+j*.22
+            hotel.box(x,3.637,11.015-z,w,.021,.023,silk)
+        for side in (-1,1):
+            hotel.box(x+side*w*.345,3.639,11.015-h*.5,.026,.028,h,bronze)
+
+    # A recessed vestibule beyond the planting box. One sidelight stays
+    # clear beside the closed woven screen. It shares the reception pier.
+    hotel.box(1.611,1.345,6.861,2.348,.264,1.915,onyx)
+    hotel.panel(1.377,1.497,6.858,1.653,1.669,paper)
+    for x in (.537,1.18,2.193,2.822):
+        hotel.box(x,1.997,6.886,.081,.226,2.064,bronze)
+    hotel.box(1.792,1.562,7.081,.626,.043,.974,reed)
+    for j in range(6):
+        hotel.box(1.551+j*.103,1.594,7.099,.034,.046,.941,rosewood)
+    hotel.box(1.668,1.851,7.853,2.398,1.219,.136,mill)
+    hotel.box(.901,1.956,7.738,.496,.192,.056,strip)
+
+    # The office above the railway has a deep return between the meeting
+    # room and a dark store. One roller blind is still half down. The thin
+    # projecting sash above the desk picks up a strip of reflected sky.
+    rear.box(-1.783,1.827,20.219,8.671,1.151,.165,dark)
+    rear.box(-1.801,2.356,20.197,8.643,.095,.106,zinc)
+    for u,h in ((-4.902,.451),(-2.829,1.456),(-.756,.343),(1.317,2.289)):
+        rear.box(u,1.764,20.119-h*.5,1.984,.059,h,frost if h<2 else steel)
+        rear.box(u,1.826,20.102-h,2.009,.066,.061,mill)
+        rear.box(u-.996,1.921,18.849,.076,.144,2.924,dark)
+    for u in (-4.902,-.756):
+        a,b=u-.955,u+.955
+        for x in (a,b):
+            angle(rear,(x,1.887,19.569),(x,2.236,18.983),.049,steel)
+        rear.box(u,2.236,18.983,1.942,.079,.078,zinc)
+        m.quad(rear.at(a,1.887,19.569),rear.at(b,1.887,19.569),
+               rear.at(b,2.236,18.983),rear.at(a,2.236,18.983),glass)
+    # A narrow lit stair turns the corner under the old sign. Recess the
+    # ceiling fixtures and keep the adjoining office behind opaque panels.
+    rear.box(-1.697,.531,25.384,10.387,.128,3.143,dark)
+    for u,w,light in ((-5.62,2.342,frost),(-3.244,2.215,ceramic),(-.448,3.196,tinted)):
+        rear.panel(u,.621,25.364,w,2.416,light)
+    for z in (24.012,26.719):
+        rear.box(-3.001,1.101,z,7.956,1.336,.158,mill)
+    rear.box(-5.311,.914,26.554,2.183,.319,.069,white)
+    rear.box(-3.514,.983,25.353,1.727,.837,.141,steel)
+    rear.box(-6.739,.967,24.106,.36,.845,.117,mill)
+    for j in range(8):
+        u=-6.43+j*.29
+        rear.box(u,.973,24.17+j*.169,.313,.784,.14,steel)
+    for x in (-6.876,-5.729,-4.487,-3.337,-2.086,-.674):
+        rear.box(x,1.672,25.357,.071,.104,2.668,mill)
+    angle(rear,(-6.581,1.482,25.012),(-4.263,1.482,26.398),.073,mill)
+    for j in (0,3,7):
+        rear.box(-6.43+j*.29,1.482,24.653+j*.169,.052,.053,.912,mill)

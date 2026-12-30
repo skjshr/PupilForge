@@ -948,7 +948,10 @@ struct Stage {
                 float edge=sq(1.f-sat(-dot(s.n,ray)));
                 float up=sat(.57f+.55f*s.n.z);
                 light=light*(.46f+.53f*up)+V{.032f,.016f,.012f}*(edge+.32f);
-                spec=spec*(.95f+.81f*edge);
+                // The cool instrument cluster lights the underside of the fingers.
+                float rim=sat(.42f-.39f*s.n.x+.27f*s.n.y-.43f*s.n.z);
+                light=light+V{.019f,.032f,.054f}*(.23f+.88f*rim);
+                spec=spec*(.95f+.81f*edge)+V{.0017f,.0022f,.0025f}*(rim*edge);
             }
             if(cam[25]<0&&s.k==5){
                 // Light admitted by the windshield and the side apertures
@@ -1110,7 +1113,7 @@ struct Stage {
             float station=y+.31f*x+.13f*coarse;
             float broad=noise(.29f*x+.19f*station+.13f*weave,.23f*station-.26f*x);
             float lip=noise(1.3f*x,.91f*station);
-            poolDepth=sat(.42f+.66f*broad+.25f*lip+.13f*tar+.08f*gravel);
+            poolDepth=sat(.32f+.72f*broad+.28f*lip+.13f*tar+.08f*gravel);
             float runoff=noise(x*1.74f+.23f*weave,y*.15f);
             float refill=sat(.49f+.30f*coarse+.71f*runoff+.12f*noise(x*7.3f,y*.18f));
             // Old wheel paths from different axles overlap and refill.
@@ -1124,7 +1127,7 @@ struct Stage {
         // Water pools on long, shallow depressions alongside the tyre tracks.
         // Small stones protrude through a thin film in the wheel paths.
         float trough=noise(6.1f*x+.85f*weave,y*.21f);
-        float head=.526f-.47f*tracks+.233f*coarse+.113f*tar+.092f*rut+.119f*resurfaced+.162f*apron+.17f*trough;
+        float head=(cam[25]<0?.506f:.526f)-.47f*tracks+.233f*coarse+.113f*tar+.092f*rut+.119f*resurfaced+.162f*apron+.17f*trough;
         float gutter=0, channel=0, wake=0, ridge=0, sheet=0;
         if(cam[25]<0){
             // Water between the tyre runs lies in long shallow depressions.
@@ -1145,7 +1148,7 @@ struct Stage {
             // over metres. The last tyre paths shed water much more locally.
             float basin=noise(flow*1.53f+.12f*trough,y*.125f);
             float grade=noise(flow*.83f,y*.117f);
-            float relief=.58f+.164f*basin+.11f*grade+.080f*trough+.039f*channel;
+            float relief=.527f+.19f*basin+.11f*grade+.080f*trough+.039f*channel;
             sheet=sat((relief+.047f*middle+.35f*gutter-.12f*tracks-.408f)*3.87f);
             head+=.054f+.057f*channel+.092f*bank+.33f*gutter-.033f*tracks+.018f*middle;
             // A submerged wheel path returns as much of the low-angle
@@ -1284,7 +1287,7 @@ struct Stage {
             // ponds. Where they fill, the free surface spans the stones.
             float drift=x+.041f*weave+.005f*tar;
             float rutLevel=noise(2.85f*drift,.056f*y);
-            float level=.34f+1.16f*rutLevel+.29f*apron+.16f*trough+.46f*coat-.16f*chip;
+            float level=.23f+.90f*rutLevel+.29f*apron+.16f*trough+.46f*coat-.16f*chip;
             float pond=sat(level+.21f*channel+.16f*rut)*sat(.48f+.65f*water);
             span=pond*sat(1.22f-.96f*wake-.85f*ridge-.59f*white);
             float roll=.0015f*noise(x+.04f*apron,y*.61f);
@@ -1295,9 +1298,13 @@ struct Stage {
             float churn=.013f*wake+.018f*ridge;
             float across=n.x+.0074f*swash+faceted*(.86f*rx+.42f*a);
             float along=n.y+(.019f-.012f*coat)*crest+faceted*(1.24f*ry+.64f*b);
-            float slope=(1.f-.86f*span)*(1.f-.54f*coat);
+            // The side of a runnel slopes back towards its wet centre.
+            float slope=(1.f-.83f*span)*(1.f-.43f*coat);
+            float shoulders=sat((1.f-span)*water)*sat(1.13f-.8f*coat);
+            across+=shoulders*.028f*channel;
+            along+=shoulders*(.029f*crest+.015f*ry);
             n=unit(V{across*slope+roll+churn*swash,
-                     along*slope+.60f*roll+churn*crest+(.007f+.012f*skim)*span*crest+.0034f*span*ry,1.f});
+                     along*slope+.60f*roll+churn*crest+(.0031f+.0065f*skim)*span*crest+.0025f*span*ry,1.f});
             // Rotate the longitudinal slopes with the tangent of the bend.
             n=turn(n,cosf(theta),-sinf(theta));
         }
@@ -1409,7 +1416,8 @@ struct Stage {
                 float integral=fres*sq(energy)/(.001f+across*along);
                 float spread=.17f+.63f*sat(1.86f-fall*9.1f);
                 V broad=blend(flux,splat(dot(flux,V{.266f,.638f,.096f})),.51f);
-                glitter=glitter+broad*(integral*spread);
+                // A smooth pool already resolves the sign in the traced ray.
+                glitter=glitter+broad*(integral*spread*(.73f-.50f*coat));
                 flux=flux*.94f;
             }
             lambert=lambert+flux*(L.z*(cam[25]<0&&l[7]==1?.47f:1.f));
@@ -1441,7 +1449,7 @@ struct Stage {
                 float a=u-range, b=u+range;
                 float cover=.5f*(b*rsqrtf(b*b+blur*blur)-a*rsqrtf(a*a+blur*blur));
                 float lobe=cover/sq(1.f+sq(v/height));
-                glitter=glitter+flux*(fres*lobe*(.012f-.0071f*coat)/(.00008f+range*height));
+                glitter=glitter+flux*(fres*lobe*(.014f-.006f*coat)/(.00008f+range*height));
                 continue;
             }
             float dx=(halfVector.x-n.x)/across;
@@ -1470,7 +1478,7 @@ struct Stage {
             float farFilm=sat((distance-8.1f)*.091f);
             fill*=(.59f+.084f*puddle+.112f*gutter+.041f*channel+.55f*sheet);
             glitter=glitter*(1.04f+.23f*puddle+.47f*ridge+.17f*sheet);
-            diffuse=diffuse*(.39f-.17f*sheet);
+            diffuse=diffuse*(.57f-.25f*sheet);
             // The fine texture of submerged aggregate has little effect
             // on a shallow ray compared with the wave slopes above it.
             texture+=sat(puddle+.34f*farFilm)*(.95f-texture)*.61f;
@@ -1482,7 +1490,7 @@ struct Stage {
             // A worn marking has a recessed, water-filled centre but a ridge
             // of glass beads at the edges returning the driver's headlights.
             float bead=sat((1.69f-lane)*31.f)*sat(.79f+.38f*tar+.23f*gravel);
-            diffuse=diffuse+V{.53f,.47f,.34f}*(white*bead*sat((31.f-distance)*.082f));
+            diffuse=diffuse+V{.53f,.47f,.34f}*(white*(.47f+.53f*bead)*sat((31.f-distance)*.082f));
             // Worn beads still return light on the exposed ridges of a stripe.
             diffuse=diffuse+V{.202f,.201f,.19f}*(white*sat(1.21f-.93f*wet));
             float film=sat(1.38f-.92f*tracks)*sat(.22f+head);
@@ -1517,7 +1525,7 @@ struct Stage {
             diffuse=diffuse*(1.f-.28f*water)*(.99f+.35f*chip);
             fill*=1.f-(.41f*cut)*sat(.19f+fall*4.f);
             glitter=glitter*(1.f+.23f*chip-.37f*cut);
-            mirror=mirror*V{1.093f,1.149f,1.031f}*(1.f-.05f*farFilm*film)*(1.56f+.14f*sat((distance-5.f)*.12f));
+            mirror=mirror*V{1.093f,1.149f,1.031f}*(1.f-.05f*farFilm*film)*(1.16f+.076f*sat((distance-5.f)*.12f));
         }
         V baseTerm=diffuse*lambert*(1-.65f*fres);
         V reflectTerm=mirror*(fill*fres);
@@ -1536,8 +1544,10 @@ struct Stage {
             // to the full soft body shadow. The specular path already
             // intersects the car, including the tyre in front of a lamp.
             // Return from the beaded face of the raised pavement marker.
+            float fleck=sat(.37f+.70f*gravel+.41f*tar-.59f*water);
+            baseTerm=baseTerm+V{.021f,.022f,.022f}*lambert*(fleck*sat(.85f-.48f*white));
             float beads=white*sat(.56f+.61f*gravel-.25f*trough+.14f*tar);
-            baseTerm=baseTerm+returned*(10.5f*beads*(.78f+.32f*ridge));
+            baseTerm=baseTerm+returned*(10.5f*beads*(.84f+.19f*ridge));
             float retro=stud*sat((49.f-distance)*.052f)*sat((distance-3.4f)*.29f)*sat((ray.y-.78f)*5.f);
             baseTerm=baseTerm+V{.94f,.87f,.65f}*(retro*sat(.67f+.36f*gravel));
             baseTerm=baseTerm*occlusion;
@@ -1546,7 +1556,7 @@ struct Stage {
             float skin=1.f-.89f*sat(filmLoss);
             // A connected sheet favours the traced image over the broad
             // highlight from unresolved facets and the exposed aggregate.
-            reflectTerm=reflectTerm*(.61f+.92f*span);
+            reflectTerm=reflectTerm*(.63f+.73f*span);
             baseTerm=baseTerm*(1.f-.34f*span);
             glintTerm=glintTerm*(1.f-.51f*span);
             reflectTerm=reflectTerm*((.73f+.27f*occlusion)*skin);
@@ -2044,7 +2054,7 @@ struct Stage {
             }
             Hit a=intersect(org,ao,bounce?47.f:scale);
             float occlusion=a.tri==-1?1:.33f+.67f*sat(a.t/scale);
-            if(s.k==40)occlusion=a.tri==-1?1.f:.18f+.82f*sat(a.t*13.f);
+            if(s.k==40)occlusion=a.tri==-1?1.f:.26f+.74f*sat(a.t*16.f);
             if(cam[25]<0&&s.k==18)occlusion=.47f+.53f*occlusion;
             result=s.e+(result-s.e)*occlusion;
             if(bounce&&a.tri>=0){

@@ -242,6 +242,16 @@ class Engine:
             raise RuntimeError('Building replacement requires an open city engine')
         return self._replace_model(self.world._replace_buildings,builder)
 
+    def replace_steering(self,builder):
+        """Replace the boulevard wheel, hand and sleeve between draws.
+
+        A trusted builder(mesh, *, braced=False) must build matching relaxed
+        and braced poses around the hub. Return False if both are unchanged.
+        """
+        if self._closed or self.world is None or not self.world.boulevard:
+            raise RuntimeError('Steering replacement requires an open boulevard engine')
+        return self._replace_model(self.world._replace_steering,builder)
+
     def _replace_model(self,replace,*args):
         invalidate=self.world.kernel.clear_road_previews if self._use_road_cache else None
         if not replace(*args,before_commit=invalidate):
