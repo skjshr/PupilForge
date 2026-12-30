@@ -138,6 +138,7 @@ class Engine:
         self.device_bases=OrderedDict()
         self.anchor=None
         self._full_proof=None
+        self._motion_proof=None
         # Only this stock street program confines the pavement controls to
         # shading after visibility. A replacement shader can change that rule.
         self._use_road_cache=bool(self.backend=='hip' and self.intro_frames and
@@ -187,6 +188,7 @@ class Engine:
 
     def _clear_render_cache(self):
         self._full_proof=None
+        self._motion_proof=None
         self.inputs.clear()
         self.bases.clear()
         self.device_bases.clear()
@@ -472,35 +474,38 @@ class Engine:
             developed=_overlap(pool,glass,lambda n,raw:finish(n,*raw))
             return [image for _,image in developed]
 
-    def _prepare_proofs(self,keep,v):
+    def _prepare_proofs(self,keep,v,height):
         # Stage the next sheet separately. A failed trace or sensor pass
-        # should leave the previous three poses available for another try.
+        # should leave the previous poses available for another try.
+        motion=height==MOTION_HEIGHT
         pose=(self.revision,v['road'],v['lens'],*self._look_key(look_values(v)))
         if not self.clear_city:
             pose+=(v['film'],v['sparkle'],v['reflection'])
-        old=self._full_proof or {}
+        old=(self._motion_proof if motion else self._full_proof) or {}
         proofs={n:old[n] for n in keep if n in old and old[n][0]==pose}
         missing=[n for n in keep if n not in proofs]
-        if self.backend=='hip' and self.world is not None and self.clear_city and len(missing)>1:
+        if self.backend=='hip' and (self.clear_city or motion) and len(missing)>1:
             def finish(n,rgb,lights):
+                if not self.clear_city:
+                    lights=(None,lights[1].copy(),None)
                 return self._develop_proof(n,v,pose,rgb,lights)
 
-            proofs.update(zip(missing,self._preview_batch(missing,1920,v,finish)))
+            proofs.update(zip(missing,self._preview_batch(missing,height,v,finish)))
         return pose,proofs
 
     @staticmethod
     def _develop_proof(n,v,pose,rgb,lights):
         return pose,rgb,lights,(v['ev'],v['density']),sensor.develop(rgb,lights,n,v)
 
-    def _proof(self,n,v,crop,pose,proofs):
+    def _proof(self,n,v,crop,pose,proofs,height):
         grade=(v['ev'],v['density'])
         proof=proofs.get(n)
         if proof is None:
             if self.clear_city:
-                rgb,_,lights,_=self.inputs_for(n,1920,v['road'],v['lens'],**look_values(v))
+                rgb,_,lights,_=self.inputs_for(n,height,v['road'],v['lens'],**look_values(v))
             else:
                 # Avoid pinning the rain kernel's auxiliary layers.
-                rgb,pool=self.hip_linear(n,1920,v)
+                rgb,pool=self.hip_linear(n,height,v)
                 lights=(None,pool[1].copy(),None)
                 del pool
         else:
@@ -587,11 +592,13 @@ class Engine:
         height={'fast':640,'full':1920,'motion':MOTION_HEIGHT}[quality]
         panels=[]
         keep=[]
-        if quality=='full' and self.scene.startswith('city-') and not clay and road_pass is None:
-            # Keep at most three poses from this sheet, 53.4 MiB each.
-            keep=list(dict.fromkeys(frames))[:3]
-            pose,proofs=self._prepare_proofs(keep,opt)
-        if quality=='motion' and self.backend=='hip' and not clay and len(frames)>1:
+        if quality in ('full','motion') and self.scene.startswith('city-') and not clay and road_pass is None:
+            # Retain only the last sheet at each size. Twelve motion poses
+            # total 17.8 MiB, less than half of one full-resolution pose.
+            limit=MOTION_FRAMES if quality=='motion' else 3
+            keep=list(dict.fromkeys(frames))[:limit]
+            pose,proofs=self._prepare_proofs(keep,opt,height)
+        if quality=='motion' and self.backend=='hip' and road_pass is not None and len(frames)>1:
             def finish(n,rgb,lights):
                 return sensor.develop(rgb,lights,n,opt)
 
@@ -603,7 +610,7 @@ class Engine:
                 elif road_pass is not None:
                     im=self._road_image(n,height,opt,road_pass)
                 elif n in keep:
-                    panels.append(self._proof(n,opt,crop,pose,proofs))
+                    panels.append(self._proof(n,opt,crop,pose,proofs,height))
                     continue
                 else:
                     im=self.render(n,opt,height)
@@ -625,10 +632,12 @@ class Engine:
             rows.insert(0,self.anchor[1])
         if quality=='motion':
             proof,info['grid']=motion_contact(rows)
+            if keep:
+                self._motion_proof=proofs
         else:
             proof=contact(rows)
-        if keep:
-            self._full_proof=proofs
+            if keep:
+                self._full_proof=proofs
         if hold:
             self.anchor=(layout,panels,opt.copy(),clay,self.revision,self.scene,road_pass)
         info['ms']=round((perf_counter()-start)*1000,2)

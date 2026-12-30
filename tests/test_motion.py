@@ -56,8 +56,9 @@ class MotionTests(unittest.TestCase):
                 self.assertTrue(e.world.wet)
             order=[8,3,6,3,1]
             _,sheet=action(e,"preview",dict(quality="motion",frames=order))
-            self.assertEqual([c.args[0] for c in e.world.setup.call_args_list],order)
-            self.assertEqual(e.kernel.run.call_count,len(order))
+            unique=list(dict.fromkeys(order))
+            self.assertEqual([c.args[0] for c in e.world.setup.call_args_list],unique)
+            self.assertEqual(e.kernel.run.call_count,len(unique))
             self.assertEqual(sheet.shape,(640,540,3))
             self.assertFalse(sheet[320:,360:].any())
             np.testing.assert_array_equal(sheet[:320,180:360],sheet[320:,:180])
@@ -83,6 +84,7 @@ class MotionTests(unittest.TestCase):
                 # Keep the same trace and sensor, bypass only the HIP scheduler.
                 with patch.object(e,"backend","native"):
                     _,serial=e.preview(**args)
+                e._clear_render_cache()  # Force the overlapped path after the serial control.
                 _,batch=e.preview(**args,hold=True)
                 np.testing.assert_array_equal(batch,serial)
                 with patch.object(sensor,"develop",side_effect=RuntimeError("sensor failure")):
@@ -91,6 +93,32 @@ class MotionTests(unittest.TestCase):
                 _,pair=e.preview(**args,compare=True)
                 np.testing.assert_array_equal(pair,np.vstack([serial,serial]))
                 self.assertFalse(e.inputs or e._full_proof)
+
+    def test_motion_slide_and_regrade_match_fresh_views(self):
+        gpu=SimpleNamespace(Kernel=Mock())
+        with patch.dict(sys.modules,{"pupilforge.gpu":gpu}), Engine("hip",city="wet") as e:
+            e.kernel.run.side_effect=lambda out,packed,*args:packed[:,:,:3].copy()
+            for mode in ("clear","wet"):
+                e.set_glass(mode)
+                first=dict(quality="motion",frames=list(range(1,13)))
+                next_view=dict(first,frames=list(range(2,14)))
+                _,held=e.preview(**first,hold=True)
+                e.world.setup.reset_mock()
+                _,pair=e.preview(**first,values=dict(ev=-.3,density=1.15),compare=True)
+                e.world.setup.assert_not_called()
+                np.testing.assert_array_equal(held,pair[:960])
+                _,slide=e.preview(**next_view)
+                self.assertEqual([c.args[0] for c in e.world.setup.call_args_list],[13])
+                self.assertEqual(set(e._motion_proof),set(next_view["frames"]))
+                e._clear_render_cache()
+                _,fresh=e.preview(**next_view)
+                np.testing.assert_array_equal(slide,fresh)
+                e._clear_render_cache()
+                _,graded=e.preview(**first,values=dict(ev=-.3,density=1.15))
+                np.testing.assert_array_equal(pair[960:],graded)
+                e.world.setup.reset_mock()
+                e.preview(**first,values=dict(film=.8) if mode=="wet" else dict(road=.7))
+                self.assertEqual(e.world.setup.call_count,12)
 
     def test_city_only(self):
         args=parser().parse_args(["--city","boulevard","preview","--quality","motion"])
