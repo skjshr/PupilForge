@@ -2,6 +2,16 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City30 · shopfronts and stop lamps
+
+![The car changes lanes at 4.04 seconds and brakes at 7.96 seconds. Each shaded frame is paired with the geometry at the centre of the exposure.](city30.jpg)
+
+At frame 98, look past the turning indicator to the shop windows. The awnings, projecting bays and recessed entrances break up the rows of windows. Near frame 177 an external staircase crosses two floors. At frame 192 the seats show through the rear window and the high stop lamp reflects off the boot lid. Individual reflector cups change brightness as the car pitches. The occupants remain posed.
+
+The [three videos](https://github.com/skjshr/PupilForge/releases/tag/v0.23.0) were rendered on an RX 9070 XT from [this revision](https://github.com/skjshr/PupilForge/tree/5512af3b1aa255707557ccb92cb4dbc79867772f) with 601,096 packed triangles and an analytic road. Both 1080 × 1920 views use [these settings](#city24--wet-pavement-and-car-reflections) and 32 samples per pixel. To check the entire shot against its geometry, use the [paired camera commands below](#city29--compare-the-drivers-view-with-the-geometry). The left panel uses 24 samples and the clay pass uses four at the centre of the shutter.
+
+The native CPU backend now also renders the windshield, droplets and wipers. [Rebuild the library](native.md) for 0.23.0 and select `--backend native` in place of `--backend hip`. To iterate without rebuilding traffic, [replace the district](agents.md#replace-the-buildings-in-python) from Python.
+
 ## City29 · compare the driver's view with the geometry
 
 ![The sedan signals as it cuts in at frame 98. The same car, guardrail and shop fronts appear in the unshaded view on the right.](city29.jpg)
@@ -21,7 +31,7 @@ Watch the long reflections on the bend at 2.58 seconds. The water film bridges t
 
 ![Crops from the driver's clear view during braking, passing the restaurant and following the sedan.](city28.jpg)
 
-The [clear](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-clear.mp4) and [wet](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-wet.mp4) movies use the [same settings](#city24--wet-pavement-and-car-reflections). The source packs 597,786 triangles, including gauge variants, plus an analytic road. Rebuild the [native library](native.md) when upgrading. Rain requires HIP.
+The [clear](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-clear.mp4) and [wet](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-wet.mp4) movies use the [same settings](#city24--wet-pavement-and-car-reflections). The source packs 597,786 triangles, including gauge variants, plus an analytic road. Rebuild the [native library](native.md) when upgrading. The tagged 0.22.0 build requires HIP for rain. From 0.23.0 the native library also renders wet glass.
 
 - At frame 24 the driver checks the right mirror. The shutter integrates for up to 18.3 ms during the glance and 13.8 ms when facing the road. The sensor readout takes 3.9 ms. Motion comes from sub-frame camera and object transforms.
 - At frame 98 the amber indicator and light from the shop windows move across the turn. The bonnet keeps a fine layer of water in both movies. Clear glass removes the windshield droplets and wipers.
@@ -301,4 +311,4 @@ The optimizer checks a proposed change at 1080 × 1920 after testing two sequenc
 
 The faster candidate ranking approximates the sensor response. Final selection is based on the actual renderer. Clear mode only searches exposure and bloom density. The optimizer holds focal length and road roughness fixed in both modes. Set it manually to compare surface finishes.
 
-The road layout and signs are fictional. There is no route reconstruction, tire or fluid dynamics solver, driver body simulation, or general-purpose scene editor. Other GPU architectures are untested. A native CPU build supports the clear view. Choosing it on an unsupported device returns an error instead of substituting footage.
+The road layout and signs are fictional. There is no route reconstruction, tire or fluid dynamics solver, driver body simulation, or general-purpose scene editor. Other GPU architectures are untested. A native CPU build supports clear and wet views. Choosing it on an unsupported device returns an error instead of substituting footage.

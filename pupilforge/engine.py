@@ -117,7 +117,7 @@ class Engine:
         self.world=None
         if city is not None:
             if not self.kernel and backend!='native':
-                raise ValueError('3D scenes require HIP. For clear views, the optional native CPU build is also supported.')
+                raise ValueError('3D scenes require HIP or the optional native CPU build.')
             from .metropolis import Motorway
             if city in ('boulevard','boulevard-wet'):
                 self.world=Motorway(native=backend=='native',boulevard=True)
@@ -145,7 +145,7 @@ class Engine:
         domain=np.exp2(np.linspace(-14,6,33,dtype='f'))
         self.lut=optics.curve(np.stack(np.meshgrid(domain,domain,domain,indexing='ij'),axis=-1)).ravel()
         self.glass_modes={}
-        if self.world and self.backend=='hip':
+        if self.world:
             self.glass_modes=({'clear':'city-boulevard','wet':'city-boulevard-wet'}
                               if self.intro_frames else {'clear':'city-clear','wet':'city-wet'})
         self.default_glass='clear' if self.clear_city else 'wet'
@@ -192,13 +192,13 @@ class Engine:
         self.device_bases.clear()
 
     def set_glass(self,glass,*,revision=None):
-        """Switch between clear and wet on the same HIP city, between draws.
+        """Switch between clear and wet on the same city, between draws.
 
         Keep the comparison image, meshes and programs. Even after a rain
         adjustment the wipers are geometry, so retrace the next view.
         """
         if self._closed or not self.glass_modes:
-            raise RuntimeError('Glass switching requires an open HIP city engine')
+            raise RuntimeError('Glass switching requires an open city engine')
         if not isinstance(glass,str) or glass not in self.glass_modes:
             raise ValueError("Expected glass 'clear' or 'wet'")
         target=self.glass_modes[glass]
@@ -389,21 +389,28 @@ class Engine:
                 out[:,:,12:15]=lights[1]
                 out[:,:,18]=1.
                 return out
-            if self.kernel:
+            if self.kernel or self.world:
                 v=controls(dict(road=road,lens=lens,film=0,sparkle=0,reflection=0,**look))
-                return self.kernel.run(np.empty((640,360,19),'f'),*self.hip_args(n,640,v,True))
+                return self._run_glass(np.empty((640,360,19),'f'),*self.hip_args(n,640,v,True))
             return optics.cpu_basis(*self.inputs_for(n),self.grid[1],road)
         return cached(self.bases,(n,road,lens,*self._look_key(look)),3,make)
 
     def hip_linear(self,n,h,v):
         return self._trace_glass(h,self.hip_args(n,h,v))
 
+    def _run_glass(self,out,*args):
+        # CPU search consumes a host basis. Keep self.kernel reserved
+        # for HIP so search never sends a native buffer to the GPU.
+        if self.kernel is not None:
+            return self.kernel.run(out,*args)
+        return self.world.kernel.glass(out,*args)
+
     def _trace_glass(self,h,args):
         # Only the fast display and basis paths read the two auxiliary
         # layers. Keep them on the host when developing linear RGB here.
         lights=args[-1]
         irradiance=lights if args[1][22]>0 else lights[0]
-        linear=self.kernel.run(np.empty((h,h*9//16,3),'f'),*args[:-1],irradiance)
+        linear=self._run_glass(np.empty((h,h*9//16,3),'f'),*args[:-1],irradiance)
         if not np.isfinite(linear).all():
             raise ValueError('Nonfinite radiance')
         return linear,lights
@@ -413,7 +420,7 @@ class Engine:
         if self.clear_city:
             rgb,z,lights,cam=self.inputs_for(n,h,v['road'],v['lens'],**look_values(v))
             return sensor.develop(rgb,lights,n,v)
-        if self.kernel:
+        if self.kernel or self.world:
             linear,lights=self.hip_linear(n,h,v)
             if self.world:
                 return sensor.develop(linear,lights,n,v)

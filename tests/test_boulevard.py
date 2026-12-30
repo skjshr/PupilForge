@@ -1,4 +1,5 @@
 """Exercise both street modes without loading a native library or GPU driver."""
+import os
 import sys
 import unittest
 from types import SimpleNamespace
@@ -14,8 +15,26 @@ from pupilforge.tasks import action
 
 
 class BoulevardTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("PUPILFORGE_NATIVE"),"Needs a matching local city library")
+    def test_real_cpu_rain(self):
+        # Load through the same CPU library as the CLI, with no GPU fallback.
+        with patch.dict(sys.modules,{"pupilforge.gpu":None}), Engine("native",city="boulevard-wet") as e:
+            rain,wet=action(e,"preview",dict(frames=[98],hold=True))
+            basis=e.basis(98,1.)
+            self.assertEqual(basis.shape,(640,360,19))
+            self.assertTrue(np.isfinite(basis).all())
+            self.assertGreater(float(basis[:,:,6:9].max()),0.)
+            clear,pair=action(e,"preview",dict(frames=[98],glass="clear",compare=True))
+            self.assertNotEqual(clear["revision"],rain["revision"])
+            np.testing.assert_array_equal(pair[:640],wet)
+            self.assertGreater(np.abs(pair[640:].astype(float)-wet).mean(),.5)
+            # An omitted glass setting should restore the original wet session.
+            again,second=action(e,"preview",dict(frames=[98]))
+            self.assertEqual(again["revision"],rain["revision"])
+            np.testing.assert_array_equal(second,wet)
+
     def test_selection_and_guards(self):
-        for mode,backend in (("boulevard","native"),("boulevard-wet","hip")):
+        for mode,backend in (("boulevard","native"),("boulevard-wet","native"),("boulevard-wet","hip")):
             opts=parser().parse_args(["--backend",backend,"--city",mode,"serve"])
             session=Session(opts.backend,opts.plate,"out",city=opts.city)
             self.assertEqual(session.config[3],mode)
@@ -31,7 +50,7 @@ class BoulevardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Engine(backend,"street.mp4",mode)
         with self.assertRaises(ValueError):
-            Engine("native",city="boulevard-wet")
+            Engine("native",plate="procedural")
         with self.assertRaises(ValueError):
             Engine("cpu",city="boulevard")
 

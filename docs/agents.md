@@ -40,9 +40,9 @@ The expressway (City07) runs for **144 frames**. The commercial district (City28
 | --- | --- | --- |
 | Clear windshield on GPU | `"--backend", "hip", "--city", "clear", "serve"` | Windows, RX 9070 XT at device 0, ROCm 7 with HIPRTC |
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
-| Clear windshield on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
+| 3D city on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on HIP. Try frames 24, 98 and 192 at `"lens": 1.043`. For the [City28 settings](city.md#city24--wet-pavement-and-car-reflections), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on either backend. Try frames 24, 98 and 192 at `"lens": 1.043`. For the [City30 settings](city.md#city24--wet-pavement-and-car-reflections), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -85,7 +85,7 @@ On `boulevard` and `boulevard-wet`, the following values are available in Python
 | `cabin` | Illumination of the cabin trim and instrument hood | Frame 98, lower edge |
 | `clearcoat` | Reflected light in the paint on the cars | Frames 98 and 185, roof and boot |
 
-Compare two road settings with these sequential MCP `preview` calls. In a worker launched with wet glass, the calls temporarily select clear glass. Omit `glass` when using native CPU.
+Compare two road settings with these sequential MCP `preview` calls. In a worker launched with wet glass, the calls temporarily select clear glass.
 
 ```json
 {"frames":[63,98,185],"glass":"clear","values":{"lens":1.098,"pavement":0.65},"hold":true}
@@ -129,7 +129,7 @@ Switching the glass releases the saved views. Hot reloading a modified shader di
 
 ### Switch windshields
 
-In a HIP city worker, send the following two `preview` requests in order. Use the same settings, frames and crop for both. The top row of the second JPEG is the saved clear view. The bottom row shows wet glass and the moving blades.
+In a HIP or native city worker, send the following two `preview` requests in order. Use the same settings, frames and crop for both. The top row of the second JPEG is the saved clear view. The bottom row shows wet glass and the moving blades.
 
 ```json
 {"frames":[24,98,138],"glass":"clear","values":{"lens":1.098,"road":0.88,"ev":0.395,"density":1.205,"pavement":0.92,"glazing":1.33,"cabin":0.75,"clearcoat":1.19},"hold":true}
@@ -141,7 +141,7 @@ In a HIP city worker, send the following two `preview` requests in order. Use th
 
 The worker keeps the meshes, compiled programs and held image. It discards light buffers when the mode changes. Each mode has its own revision. Compare `baseline_scene` with `scene` and `baseline_revision` with `revision`. To export the lower row, pass its `revision` and `values` and use the same `glass` in `export`. The `optimize` tool also takes `glass`. Omitting it on any request selects the worker's original launch mode, even if the previous request changed it.
 
-In Python, `engine.set_glass("wet")` persists for direct calls such as `engine.preview`. Switch back with `engine.set_glass("clear")`. HIP supports both the expressway and the commercial district. The native CPU city renderer supports clear glass only.
+In Python, `engine.set_glass("wet")` persists for direct calls such as `engine.preview`. Switch back with `engine.set_glass("clear")`. Both 3D backends support both glass settings on the expressway and in the commercial district. Rebuild the native library when upgrading from 0.22.
 
 ### Compare lenses
 
@@ -214,7 +214,7 @@ with Engine("hip", city="boulevard") as engine:
 - The builder runs trusted local Python on a fresh `Mesh`. It has no CLI or MCP entry point. Keep a copy of your builder to reproduce the edit after closing the session.
 - Available models are `taxi`, `saloon`, `van`, `estate` and, on the expressway, `truck`. All instances of the chosen model change together. The boulevard saloon uses `lambda mesh: sedan.build(mesh, merging=True)` from `pupilforge.sedan`.
 - Keep the two original axle positions, order, radii and light locations. The motion and external lamps follow the shot. The renderer validates the axle layout and culling bounds. It does not check the lamp locations.
-- Identical packed results return `False`. A changed model returns `True`, updates both HIP glass revisions and clears cached views while preserving the held comparison. Preview again before exporting. A failed build or buffer copy leaves the previous model active.
+- Identical packed results return `False`. A changed model returns `True`, updates both glass revisions and clears cached views while preserving the held comparison. Preview again before exporting. A failed build or buffer copy leaves the previous model active.
 - Budget a second set of scene geometry buffers during the swap. The unchanged ranges are copied on device for HIP. Only the replacement body and wheels cross from host memory. The program, sign atlas and other models' acceleration structures are reused.
 
 ### Replace the buildings in Python

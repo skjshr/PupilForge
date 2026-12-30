@@ -4,21 +4,21 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 ## Night boulevard · the cut-in
 
-[Watch with clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-wet.mp4) · [Exterior lighting and geometry](https://github.com/skjshr/PupilForge/releases/download/v0.22.0/City28-geometry.mp4) · [Render settings](docs/city.md#city28--braking-at-night)
+[Watch with clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.23.0/City30-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.23.0/City30-wet.mp4) · [Lighting and geometry side by side](https://github.com/skjshr/PupilForge/releases/download/v0.23.0/City30-pov-pair.mp4) · [Render settings](docs/city.md#city30--shopfronts-and-stop-lamps)
 
-![The sedan braking close to the driver's bonnet, a restaurant near the flyover and the sedan signalling as it overtakes.](docs/city28.jpg)
+![Two moments from the driver's seat. Each shaded frame is paired with its geometry. A sedan cuts in, then brakes.](docs/city30.jpg)
 
-Look right into the door mirror. The sedan passes on the right, signals left and crosses into your lane. The queue brakes under the flyover. Watch the high stop lamp reflect off the boot lid and the bonnet. The last shot ends just short of contact. Both eight-second POV movies use the same 3D traffic and camera at 24 fps. The four-second [exterior inspection](docs/city.md#follow-a-moving-taxi) pairs the shaded street with the bare geometry at the same instant. All three movies are silent.
+Look right into the door mirror. A sedan passes, signals left and crosses into your lane. The queue brakes under the flyover. Watch the high stop lamp reflect off the boot lid and the bonnet. The shot ends just short of contact.
 
-[Compare the shaded view with the geometry](docs/city.md#city29--compare-the-drivers-view-with-the-geometry) from inside the car. On the main branch, `inspect_boulevard.py --pov-pair` renders both views for the entire drive. The linked movies above are from release 0.22.0.
+All three silent videos follow the same eight-second path at 24 fps. The third lets you check the car, reflections and street against the bare geometry from the driver's seat. [City30](docs/city.md#city30--shopfronts-and-stop-lamps) uses original 3D models and an analytic road. The separate short windshield example uses a [credited clip](pupilforge/CREDITS.txt).
 
-[City28](docs/city.md#city28--braking-at-night) uses original geometry and an analytic road. No dashcam footage is loaded by the city renderer. The separate short windshield example uses a [credited clip](pupilforge/CREDITS.txt).
+Render the city with rain and wipers on HIP or [build the native CPU library](docs/native.md). You can [replace the buildings](docs/agents.md#replace-the-buildings-in-python) in a running session. A district change and three previews took [1.54 seconds at the median](docs/benchmark.md#city30--replacing-the-district) on an RX 9070 XT.
 
 In a trusted Python session you can [replace one traffic model](docs/agents.md#replace-a-traffic-model-in-python) without rebuilding the street. On City26 a taxi change and two small previews took [266 ms at the median](docs/benchmark.md#city26--replacing-a-vehicle) on an RX 9070 XT. A resident HIP worker can also [preview road changes](docs/agents.md#repeat-a-road-adjustment) without retracing every pixel. See the [measurements](docs/benchmark.md#city24--revising-wet-pavement) for the tested setup.
 
-[Check motion](docs/agents.md#check-motion) in a single 12-frame preview. [Change four materials](docs/agents.md#adjust-boulevard-materials) in a running worker without recompiling. [Isolate road reflections](docs/agents.md#inspect-the-road) in a preview with clear glass. With a HIP worker you can [switch between clear and wet glass](docs/agents.md#switch-windshields) without loading the city twice. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
+[Check motion](docs/agents.md#check-motion) in a single 12-frame preview. [Change four materials](docs/agents.md#adjust-boulevard-materials) in a running worker without recompiling. [Isolate road reflections](docs/agents.md#inspect-the-road) in a preview with clear glass. With a HIP or native worker you can [switch between clear and wet glass](docs/agents.md#switch-windshields) without loading the city twice. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
 
-The two portrait clips are silent, 1080 × 1920, 24 fps, eight seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for clear glass.
+The two portrait clips are silent, 1080 × 1920, 24 fps, eight seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for either glass setting.
 
 ```sh
 look='{"lens":1.043,"ev":0.025,"density":1.32,"road":0.88,"pavement":0.92,"glazing":1.09,"cabin":0.75,"clearcoat":1.19}'
@@ -47,12 +47,13 @@ python run.py --city clear preview --clay --frames 12 51 134 --out clay.png
 
 With a resident [MCP worker](docs/agents.md) you can compare focal lengths without a shader rebuild. Hold frames 51, 84 and 144 at `lens: 1`, then compare them at 0.92 for more cockpit or 1.23 for a tighter view of the sedan. The camera traces each view through the same geometry. The optimizer preserves the chosen lens.
 
-The **clear** shot and the clay diagnostic run on HIP or an optional, locally built C++ CPU backend. **Wet** requires HIP. Use optional Pillow and a local Japanese font for Japanese lettering. The city renderer fails explicitly if its backend is unavailable.
+Clear glass, wet glass and the clay diagnostic all run on HIP or the optional, locally built C++ CPU backend. Rebuild the native library after upgrading from 0.22. Use optional Pillow and a local Japanese font for Japanese lettering. The city renderer fails explicitly if its backend is unavailable.
 
 | Goal | Options before the command | Requirements |
 | --- | --- | --- |
 | Inspect the 3D street | `--backend native --city clear` | [Local g++ build](docs/native.md) for this version |
-| Render the street through glass | `--backend hip --city wet` | Supported ROCm device |
+| Render rain on CPU | `--backend native --city boulevard-wet` | [Local g++ build](docs/native.md) for this version |
+| Render rain on GPU | `--backend hip --city wet` | Supported ROCm device |
 | Test optics on footage | `--backend cpu --dashcam` | NumPy and OpenCV |
 | Test optics without footage | `--backend cpu --procedural` | NumPy and OpenCV |
 
@@ -90,7 +91,7 @@ If NumPy and OpenCV are already available, replace `pupilforge` with `python run
 
 Each take is a silent, one-second optical study in 9:16. Plate video is sampled at 607 × 1080 internally and upscaled for full output. The rain and wipers are rendered at the selected resolution. Depth is estimated with a fixed dashboard boundary at 74.1% height. Other camera layouts can show incorrect occlusion. Off-screen light, water flow and blade motion use approximations. The renderer cannot build arbitrary photorealistic worlds.
 
-CPU uses projected droplet footprints and screen-space refraction. HIP traces pupil samples on an inclined pane and uses a 19-channel linear-light basis for search. The two backends have distinct images and scores. Automatic selection falls back to CPU when HIP startup is unavailable. The tested GPU path requires Windows, AMD RX 9070 XT at device 0 and ROCm 7 with HIPRTC. Point `ROCM_BIN` at a trusted SDK bin directory if discovery fails. Force `--backend hip` for diagnostics.
+The portable `--backend cpu` demo uses projected droplet footprints and screen-space refraction. HIP and the native city backend trace pupil samples on an inclined pane and use a 19-channel linear-light basis for search. If HIP startup fails, automatic selection can fall back to the portable demo only for non-city scenes. Select `--backend native` explicitly for 3D on CPU. The tested GPU path requires Windows, AMD RX 9070 XT at device 0 and ROCm 7 with HIPRTC. Point `ROCM_BIN` at a trusted SDK bin directory if discovery fails. Force `--backend hip` for diagnostics.
 
 Search is deterministic within a fixed setup. It follows a lighting brief using brightness, contrast and highlight statistics across the image. It checks detail and extra temporal change on six withheld frames and compares a proposed change at full resolution on frame 6. It can retain the baseline. These checks cannot judge whether a shot looks real. Review both rows and play the take before approving it.
 

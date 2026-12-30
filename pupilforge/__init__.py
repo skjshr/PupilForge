@@ -1,5 +1,5 @@
 """Local 3D driving and wet windshield rendering for agents and people."""
-__version__ = "0.23.0.dev0"
+__version__ = "0.23.0"
 CITY_FRAMES = 144
 BOULEVARD_INTRO = 48
 BOULEVARD_FRAMES = CITY_FRAMES + BOULEVARD_INTRO
@@ -34,6 +34,6 @@ def scene_mode(backend, plate, city):
             raise ValueError("A 3D city cannot be combined with a plate")
         if backend == "cpu":
             raise ValueError("3D scenes require HIP or the optional native CPU build")
-    if backend == "native" and city not in CLEAR_CITY_MODES:
-        raise ValueError("Use --backend native with --city clear or --city boulevard")
+    if backend == "native" and city is None:
+        raise ValueError("Use --backend native with a 3D city")
     return plate, city

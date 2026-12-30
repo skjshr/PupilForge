@@ -76,7 +76,7 @@ class GlassSwitchTests(unittest.TestCase):
     def test_capabilities_and_rejections(self):
         request=dict(jsonrpc="2.0",id=1,method="tools/list")
         for backend,plate,city,enabled in (("hip",None,"wet",True),("hip",None,"boulevard",True),
-                                          ("native",None,"boulevard",False),("cpu",None,None,False),
+                                          ("native",None,"boulevard",True),("cpu",None,None,False),
                                           ("hip","procedural",None,False)):
             with self.subTest(backend=backend,city=city), Engine(backend,plate,city) as e:
                 session=Session(backend,plate,"out",city=city)

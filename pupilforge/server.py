@@ -107,7 +107,7 @@ def response(session,message):
     elif method=="tools/list":
         city=session.config[3]
         out["result"]=dict(tools=available(session.config[2] is not None,city_frames(city),
-                                           city=city is not None,switchable=session.config[0] in ("hip","auto")))
+                                           city=city is not None,switchable=session.config[0] in ("hip","auto","native")))
     elif method=="tools/call":
         out["result"]=session.call(args)
     else:

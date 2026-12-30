@@ -26,6 +26,16 @@ struct Pixel { int x, y; };
 constexpr Pixel blockIdx = {0, 0}, blockDim = {1, 1};
 """
 _ADAPTER = b"""
+static_assert(sizeof(Basis) == 19 * sizeof(float) && alignof(Basis) == alignof(float),
+              "Unexpected glass basis layout");
+PF_EXPORT void pf_glass(float *out, const float *packed, const float *params,
+    const float *spans, const float *beads, const float *irradiance, int start, int stop) {
+    const int width = int(params[0]);
+    for (int y = start; y < stop; ++y)
+        for (int x = 0; x < width; ++x)
+            camera({x,y},out,packed,params,spans,beads,irradiance);
+}
+
 PF_EXPORT void pf_dispatch(float *out, const float *nodes, const float *faces,
     const float *materials, const float *objects, const float *atlas,
     const float *lights, const float *rows, int stride, int samples, int start, int stop) {
@@ -39,14 +49,14 @@ PF_EXPORT void pf_dispatch(float *out, const float *nodes, const float *faces,
 
 
 def _program(source):
-    """Pass CPU pixel coordinates to the original HIP entry point."""
-    common, _, rest = source.replace(b"\r\n", b"\n").partition(b"struct View{")
-    marker = b"// Per-model BLAS"
-    entry = b'extern "C" __global__ void metropolis('
-    if marker not in rest or rest.count(entry) != 1:
-        raise RuntimeError("Unsupported city shader layout")
-    body = rest[rest.index(marker):].replace(entry, b"static inline void metropolis(Pixel threadIdx,")
-    program = _HEADER + common + body + _ADAPTER
+    """Pass CPU pixel coordinates to both original HIP entry points."""
+    body = source.replace(b"\r\n", b"\n")
+    for name in (b"camera", b"metropolis"):
+        entry = b'extern "C" __global__ void ' + name + b'('
+        if body.count(entry) != 1:
+            raise RuntimeError("Unsupported city shader layout")
+        body = body.replace(entry, b"static inline void " + name + b"(Pixel threadIdx,")
+    program = _HEADER + body + _ADAPTER
     return program, hashlib.sha256(program).hexdigest().encode("ascii")
 
 
@@ -97,16 +107,73 @@ class Kernel:
             if version() != tag:
                 raise RuntimeError("Native shader mismatch. Rebuild under a new filename.")
             self._dispatch = self._module.pf_dispatch
+            self._glass = self._module.pf_glass
         except AttributeError as exc:
             raise RuntimeError("Not a PupilForge city library") from exc
         self._dispatch.argtypes = [ct.c_void_p]*8 + [ct.c_int]*4
         self._dispatch.restype = None
+        self._glass.argtypes = [ct.c_void_p]*6 + [ct.c_int]*2
+        self._glass.restype = None
         workers = min(os.cpu_count() or 1, 32)
         self.device = f"Native CPU ({workers} workers)"
         self._pool = ThreadPoolExecutor(max_workers=workers)
 
     def close(self):
         self._pool.shutdown(wait=True)
+
+    def _strips(self, kernel, arrays, *extra):
+        pointers = [a.ctypes.data_as(ct.c_void_p) for a in arrays]
+        height = arrays[0].shape[0]
+
+        # CDLL releases the GIL. Disjoint strips avoid locks and preserve sample order.
+        def strip(start):
+            kernel(*pointers, *extra, start, min(start+4, height))
+
+        for _ in self._pool.map(strip, range(0, height, 4)):
+            pass
+        return arrays[0]
+
+    def glass(self, image, packed, params, spans, beads, irradiance):
+        """Trace the city glass in linear RGB or bake its 19-channel search basis."""
+        if (not isinstance(image, np.ndarray) or image.ndim != 3 or image.dtype != np.float32
+                or not image.flags.carray):
+            raise ValueError("Expected a writable, contiguous float32 glass target")
+        h, w, channels = image.shape
+        # View.at reads a bilinear footprint. Bound the shader's 32-bit index arithmetic.
+        if not (2 <= h <= 8192 and 2 <= w <= 8192):
+            raise ValueError("Invalid glass image dimensions")
+        params = np.asarray(params)
+        if params.ndim != 1 or params.size < 25:
+            raise ValueError("Expected city glass camera parameters")
+        # Pin layout, loop bounds and offsets while the GIL is released. Neither
+        # supported mode uses the interactive display LUT following slot 24.
+        p = np.array(params[:25], dtype=np.float32, copy=True)
+        if (not np.isfinite(p).all() or (p[0], p[1]) != (w, h) or not 0 < p[15] <= 1e6
+                or not 1 <= p[16] <= 4096 or p[16] != int(p[16]) or not 0 <= p[17] <= .01
+                or p[18] not in (-1, -2) or p[22] not in (0, 2)):
+            raise ValueError("Invalid city glass camera or mode")
+        # The trace converts pupil intersections to integer grid coordinates.
+        # Keep the driver clear of both pane planes, even at the pupil edge.
+        x, y, z = p[3:6]
+        if (np.abs(p[3:15]).max() > 4 or .75*(1.12-y)+.47*(.729-z) < .05
+                or (p[18] == -2 and .634-x+.148*(.92-z) < .05)):
+            raise ValueError("Expected a camera inside the city vehicle")
+        bake = p[22] == 2
+        packed, beads, irradiance = (np.require(a, np.float32, ["C", "A"])
+                                     for a in (packed, beads, irradiance))
+        if (channels != (19 if bake else 3) or packed.shape != (h, w, 4)
+                or irradiance.shape != ((3, h, w, 3) if bake else (h, w, 3))
+                or any(np.shares_memory(image, a) for a in (packed, beads, irradiance))):
+            raise ValueError("Unexpected city glass layer layout or overlapping target")
+        if not np.isfinite(packed).all() or not np.isfinite(irradiance).all():
+            raise ValueError("Expected finite city glass inputs")
+        offsets = np.array(spans, dtype=np.float32, copy=True, order="C")
+        if (beads.ndim != 2 or beads.shape[1] != 8 or len(beads) > 2**24
+                or offsets.shape != (256*160+1,) or offsets[0] != 0 or offsets[-1] != len(beads)
+                or not np.all(offsets[1:] >= offsets[:-1]) or not np.all(offsets == np.floor(offsets))
+                or not np.isfinite(beads).all() or not np.all(beads[:, 2:4] > 0)):
+            raise ValueError("Invalid city glass bead grid")
+        return self._strips(self._glass, (image, packed, p, offsets, beads, irradiance))
 
     def accumulate(self, image, *inputs, samples):
         if type(samples) is not int or not 1 <= samples <= 4096 or len(inputs) != 7:
@@ -126,16 +193,7 @@ class Kernel:
         rows = np.tile(cam, (samples, 1))
         rows[:, 21] = np.arange(samples, dtype=np.float32)
         arrays = (out, nodes, faces, mats, objects, atlas, lights, rows)
-        pointers = [a.ctypes.data_as(ct.c_void_p) for a in arrays]
-        height = out.shape[0]
-
-        # CDLL releases the GIL. Disjoint strips avoid locks and preserve sample order.
-        def strip(start):
-            self._dispatch(*pointers, cam.size, samples, start, min(start+4, height))
-
-        for _ in self._pool.map(strip, range(0, height, 4)):
-            pass
-        return out
+        return self._strips(self._dispatch, arrays, cam.size, samples)
 
 
 def main():
