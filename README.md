@@ -10,7 +10,7 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 Look right into the door mirror. A sedan passes, signals left and crosses into your lane. The queue brakes under the flyover. Watch the high stop lamp reflect off the boot lid and the bonnet. The shot ends just short of contact.
 
-The videos above show City30 from release 0.23.0. The main branch renders [City32](docs/city.md#city32--a-changing-grip-and-wet-wheel-paths). It adds [reflective lane markings and wet clearcoat changes](docs/city.md#city31--night-markings-and-clearcoat), changes how standing water reflects signs and lets you [replace the moving hand and wheel](docs/agents.md#replace-the-wheel-and-hand-in-python) without reloading the street.
+The videos above show City30 from release 0.23.0. The main branch renders [City33](docs/city.md#city33--a-walk-around-the-sedan). To inspect the models, run `python inspect_boulevard.py --orbit-pair --out orbit.mp4` from the checkout. The camera moves around the sedan while the traffic clock stays at frame 98. The lower panel shows the same geometry without materials.
 
 All three silent videos follow the same eight-second path at 24 fps. The third lets you check the car, reflections and street against the bare geometry from the driver's seat. [City30](docs/city.md#city30--shopfronts-and-stop-lamps) uses original 3D models and an analytic road. The separate short windshield example uses a [credited clip](pupilforge/CREDITS.txt).
 

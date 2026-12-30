@@ -2,6 +2,23 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City33 · a walk around the sedan
+
+![Three views of the same sedan at frame 98. The lower row shows the matching unshaded geometry.](city33.jpg)
+
+To check what sits behind the silhouette, hold traffic at frame 98 and move the camera around the car. Compare the lower edge of each door with its reflection in the wet road. Watch the building behind the sedan emerge as the eye crosses the rear corner. The two panels use the same lens and pose. The light and shutter samples still span the original exposure.
+
+```sh
+python inspect_boulevard.py --orbit-pair --at .55 --height 720 --samples 24 --out side.png
+python inspect_boulevard.py --orbit-pair --height 720 --samples 24 --out orbit.mp4
+```
+
+Run from a source checkout on HIP, or add `--backend native` after [building the CPU library](native.md). Use a new output path each time. Use `--pov-pair --height 960` in place of `--orbit-pair --height 720` to follow the driver’s head instead.
+
+[This scene](https://github.com/skjshr/PupilForge/tree/4c02aa0012b82e268376cca384a483b8de140b0d) contains 606,894 packed triangles and an analytic road. The two occupants behind the hotel and bookshop windows each have 13 poses. Rewinding a preview rewinds those actions. Standing passengers are visible through the bus windows.
+
+In the [clear-glass drive](#city24--wet-pavement-and-car-reflections), check how the spray leaves the rear tyre during the merge at 4.04 seconds. At 7.96 seconds, the high brake light is visible through the rear glass. Its reflection spreads over the wet boot. On the road, shallow waves break the nearby reflection of a sign while the distant highlights form long streaks.
+
 ## City32 · a changing grip and wet wheel paths
 
 ![City31 on the left and City32 on the right. Crops of the street, the wet road and the driver’s hand were selected from aligned frames.](city32.jpg)

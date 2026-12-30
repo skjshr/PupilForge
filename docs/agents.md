@@ -219,7 +219,7 @@ with Engine("hip", city="boulevard") as engine:
 
 ### Replace the buildings in Python
 
-`replace_buildings` repacks the whole static district. The car, traffic, road, moving pedestrians and sign atlas remain resident. Sign lights are derived from the new panels in road coordinates before the street is bent. Here is a way to compare the street with a version without the street trees, using only trusted Python builders.
+`replace_buildings` repacks the whole static district. The car, traffic, road, moving pedestrians and sign atlas remain resident. A custom district hides the two indoor actors by default. Set `mesh.occupied_rooms = True` only if the original hotel and bookshop are still in place. The stock builder sets this flag. Sign lights are derived from the new panels in road coordinates before the street is bent. Here is a way to compare the street with a version without the street trees, using only trusted Python builders.
 
 ```python
 from pupilforge import arc_approach, arc_left, arc_right, boulevard
@@ -229,6 +229,7 @@ def no_trees(mesh):
     arc_left.build(mesh)
     arc_right.build(mesh)
     arc_approach.build(mesh)
+    mesh.occupied_rooms = True
 
 with Engine("hip", city="boulevard") as engine:
     frames = [86, 98, 177]
