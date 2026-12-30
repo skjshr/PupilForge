@@ -163,13 +163,13 @@ def _scatter(radiance,depth,cam):
         flare=pool.submit(_flare,radiance,depth,cam)
         middle=pool.submit(blur,radiance,h*.007)
         bleed=blur(radiance,h*.00165)
-        cv.addWeighted(bleed,.163 if boulevard else .18,middle.result(),.081 if boulevard else .103,0,dst=bleed)
+        cv.addWeighted(bleed,.127 if boulevard else .18,middle.result(),.049 if boulevard else .103,0,dst=bleed)
         del middle
         scratch=blur(radiance,h*.040)
-        cv.addWeighted(bleed,1.,scratch,.067 if boulevard else .096,0,dst=bleed)
+        cv.addWeighted(bleed,1.,scratch,.047 if boulevard else .096,0,dst=bleed)
         streak,oblique,ghost=flare.result()
     cv.resize(streak,(w,h),dst=scratch)
-    cv.addWeighted(bleed,1.,scratch,.018 if boulevard else .010,0,dst=bleed)
+    cv.addWeighted(bleed,1.,scratch,.011 if boulevard else .010,0,dst=bleed)
     cv.resize(oblique,(w,h),dst=scratch)
     cv.addWeighted(bleed,1.,scratch,.033 if boulevard else .036,0,dst=bleed)
     cv.resize(ghost,(w,h),dst=scratch)
@@ -201,7 +201,8 @@ def atmos(rgb,z,cam,wet=True):
     # world rather than at a fixed pixel when the car and head turn.
     from .metropolis import ego,RADIUS
     radius=cam[18] if len(cam)>18 else RADIUS
-    az=x+cam[12]+ego(float(cam[2])+.46)[0]/radius
+    station=cam[19] if len(cam)>19 else ego(float(cam[2])+.46)[0]
+    az=x+cam[12]+station/radius+(cam[22] if len(cam)>22 else 0.)
     bank=np.exp(-np.square((az+.063)*3.66))
     if radius<0:
         # The lower sky is lit by the shops. Use a coarse gather of incident
@@ -222,7 +223,7 @@ def atmos(rgb,z,cam,wet=True):
         np.maximum(excess,0.,out=excess)
         cloud=cv.GaussianBlur(excess,(0,0),max(1.2,h*.00197),borderType=cv.BORDER_CONSTANT)
         cv.addWeighted(cloud,.58,cv.GaussianBlur(excess,(0,0),max(3.,h*.0053),borderType=cv.BORDER_CONSTANT),.42,0,dst=cloud)
-        cv.multiply(cloud,(.79,.84,1.23),dst=cloud)
+        cv.multiply(cloud,(.71,.72,.92),dst=cloud)
         cv.add(remote,cloud,dst=remote)
     elev*=-.98
     elev+=.91
@@ -246,6 +247,10 @@ def atmos(rgb,z,cam,wet=True):
     cv.add(rgb,smooth,dst=rgb)
     del elev,haze
     if radius<0:
+        # Compensate for overlap in the camera's colour filters
+        # before halation. Preserve neutral greys at every exposure.
+        cv.transform(rgb,_PRIMARY,dst=rgb)
+        np.maximum(rgb,0,out=rgb)
         _near_field(rgb,smooth,z,cam[15])
     else:
         _focus(rgb,smooth,z<1.15,h*.00206,h*.00206,.96)
@@ -286,6 +291,7 @@ def maps(h,width=None):
     return coords,1-.40*r2
 
 
+_PRIMARY=np.float32([[1.086,-.071,-.015],[-.055,1.086,-.031],[-.044,-.056,1.10]])
 _WHITE=(1.,1.042,1.021)
 _STRIP=112
 

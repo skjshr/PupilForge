@@ -387,7 +387,16 @@ class Engine:
                 p[22]=0
         if h>640:
             p[16]=32 if h==1280 else 64
-        drops=rain.wind(self.grid,(n-1)/24) if self.world else self.grid
+        if self.world and p[18]==-2.:
+            from .metropolis import ego, shot_time
+            if len(cam)>=23:
+                speed,travel=map(float,cam[20:22])
+            else:
+                distance,speed=ego(shot_time(n,True))
+                travel=distance-ego(shot_time(1,True))[0]
+            drops=rain.wind(self.grid,(n-1)/24,clock=float(cam[2]),speed=speed,travel=travel)
+        else:
+            drops=rain.wind(self.grid,(n-1)/24) if self.world else self.grid
         packed=cv.cvtColor(rgb,cv.COLOR_RGB2RGBA)
         cv.insertChannel(z,packed,3)
         return packed,p,*drops,pool

@@ -63,10 +63,16 @@ struct Stage {
     D float lateral(V p)const{
         // Signed distance to a circular road, stable near the centre line.
         float R=cam[25];
+        if(R<0){
+            p=turn(p,cam[68],-cam[69]);
+            p.x+=cam[67];
+        }
         return (p.x*(2*R-p.x)-p.y*p.y)/(R+copysignf(sqrtf(sq(R-p.x)+sq(p.y)),R));
     }
     D float azimuth(V p)const{
-        return cam[25]<0?atan2f(-p.y,p.x-cam[25]):atan2f(p.y,cam[25]-p.x);
+        if(cam[25]>=0)return atan2f(p.y,cam[25]-p.x);
+        p=turn(p,cam[68],-cam[69]);
+        return atan2f(-p.y,p.x+cam[67]-cam[25]);
     }
     D Hit intersect(V org,V dir,float far,bool any=false,bool interior=false)const{
         Hit h={far,0,0,-1,-1};
@@ -195,7 +201,7 @@ struct Stage {
             float low=noise(a*1.41f,b*1.76f)+.48f*noise(a*3.44f,b*4.6f)+.24f*noise(a*8,b*9);
             float high=noise(a*.74f-3.f,b*.62f+4.f);
             float scatter=sat(.47f+.34f*low+.24f*high);
-            V ceiling=blend(V{.023f,.023f,.022f},V{.067f,.061f,.049f},scatter);
+            V ceiling=blend(V{.024f,.025f,.023f},V{.087f,.082f,.070f},scatter);
             return ceiling+V{.088f,.077f,.065f}*(band+.58f*lamp)*
                    fmaxf(.18f,.59f+.48f*bank+.71f*scatter+.37f*low);
         }
@@ -638,8 +644,14 @@ struct Stage {
                 // The upper row of hoods aims a few degrees below the horizon.
                 float facing=sat(-dot(r,n)+.116f*r.z);
                 float rolloff=sq(1.f-facing);
-                float louvre=fmaxf(.16f,(k==35?.961f:1.085f)-.52f*rolloff-.71f*sq(r.z-.13f));
+                float louvre=fmaxf(.16f,(k==35?.84f:1.118f)-.52f*rolloff-.71f*sq(r.z-.13f));
                 float drive=.91f+.158f*block+.081f*(panel-.5f);
+                // On the opal backlit panel the moulded red letters
+                // project in front of the white diffuser.
+                if(k==35){
+                    float depth=sat(2.5f*(led.x-1.43f*led.y));
+                    drive*=.87f+1.14f*depth;
+                }
                 // Uneven sealing at cabinet joints and cooler replacement
                 // cabinets break up the white point, even along a bright edge.
                 float seam=1.f-edgeLight*(.31f+.45f*panel);
@@ -785,7 +797,10 @@ struct Stage {
                             }
                         }
                     }
-                    e=e*illuminant*level;
+                    // Bright ground-floor rooms and recessed displays share
+                    // the same fluorescent colour as their lit ceilings.
+                    float shop=cam[25]<0?sat((lateral(p)-5.f)*.27f)*sat((26.f-p.z)*.088f):0.f;
+                    e=e*illuminant*(level*(1.f+1.46f*shop));
                     c=c*.23f;
                     rough=.067f;
                     n=unit(n+V{.013f*(room-.5f),.003f*floor,.009f*(x-.5f)});
@@ -863,7 +878,12 @@ struct Stage {
                         if(shadow>0&&intersect(p+s.n*.002f,dir,sqrtf(d2)-.086f,true).tri>=0)
                             beam*=1.f-.93f*shadow;
                     }
+                    // The curved street exposes the sides of adjacent shops.
+                    // For short paths the area source spans the window reveals.
                     float spill=1.43f+4.66f*sat((p.z+1)*.39f);
+                    float exterior=sat((lateral(p)-6.f)*.30f);
+                    float frontage=exterior*sat((32.f-p.z)*.073f);
+                    spill*=1.f+frontage*(1.09f+1.54f*sat(-s.n.x));
                     beam*=spill*sat(2.6f-d2*.00074f);
                 }
                 if(cabin){
@@ -875,7 +895,7 @@ struct Stage {
                         // that pass low over the scuttle during braking.
                         float forward=p.y-time*cam[26]+(.36f+sat(1.08f-p.z))*dir.y/fmaxf(.19f,dir.z);
                         float aperture=sat((forward-.16f)*2.75f);
-                        beam*=(board?.43f:.55f)*(.21f+.79f*aperture);
+                        beam*=(board?.55f:.86f)*(.21f+.79f*aperture);
                     }
                     if(cam[25]<0&&l[7]==0&&p.y<1.02f){
                         // The scuttle blocks light below the windscreen.
@@ -944,6 +964,14 @@ struct Stage {
                 spec=spec+power*(ndf*sheen*angle);
             }
         }
+        if(cam[25]<0&&p.z>1.3f&&p.z<33.f&&lateral(p)>6.f&&s.k<20){
+            // Multiple returns inside the street canyon soften the
+            // first-bounce shadows but preserve the dark underside of eaves.
+            float below=sat((30.f-p.z)*.062f);
+            float opening=sat(.49f-.42f*s.n.x+.34f*s.n.z);
+            float window=s.k>=10&&s.k<=13?1.f:0.f;
+            light=light+V{.128f,.157f,.19f}*(opening*below*(.23f+.77f*occ)*(1.f-.62f*window));
+        }
         // The high kick-up of the low beams cuts off at the shoulder.
         if(p.z<1.17f && fabsf(lateral(p))>1.9f && fabsf(lateral(p))<4.89f){
             float factor=.48f+.52f*sat(p.z*.92f);
@@ -981,7 +1009,7 @@ struct Stage {
                 // mainly falls on the grain of the horizontal stitched pad.
                 float open=sat(s.n.z*.73f+.22f);
                 float hood=sat((.42f-p.x)*14.f)*sat((p.y-time*cam[26]-.42f)*8.f);
-                light=light*V{1.13f,1.11f,1.071f}*(.91f+.95f*open)+V{.075f,.071f,.061f}*open;
+                light=light*V{1.13f,1.11f,1.071f}*(.91f+.95f*open)+V{.115f,.122f,.123f}*open;
                 light=light*(1.f-.37f*hood+.62f*open*open);
                 spec=spec*(.79f+1.46f*open)*(1.f-.18f*hood);
                 // Narrow grazing lobe from the protective urethane skin,
@@ -992,6 +1020,13 @@ struct Stage {
                 // Under the padded brow the shallow sky aperture admits
                 // little diffuse fill. The leather still catches lamp rims.
                 float visor=sat((.995f-p.y+time*cam[26])*1.35f)*open;
+                // Broad sky illumination on the top pad. The moulded brow
+                // and the edge of the A pillar leave the recessed vents dark.
+                float pad=sat((p.y-time*cam[26]-.51f)*6.8f)*sat((p.z-.78f)*11.f);
+                float skyView=pad*sat((.52f-p.x)*7.7f)*sat(.99f+.34f*s.n.y)*open;
+                light=light+V{.235f,.244f,.259f}*skyView;
+                float sweep=skyView*sq(sat(1.f+dot(s.n,ray)));
+                spec=spec+V{.0042f,.0046f,.0051f}*sweep;
                 light=light*((.84f-.28f*visor)*cam[65]);
                 spec=spec*((.91f-.14f*visor)*cam[65]);
             }
@@ -1197,8 +1232,8 @@ struct Stage {
             // the runs rough. The current axle history cuts the film below.
             float rutCentre=fabsf(track-.048f*apron+.019f*channel);
             float dipped=sat((.352f-.09f*grade-rutCentre)*5.6f);
-            float flood=.36f+.29f*basin+.31f*grade+.26f*weave+.33f*poolDepth;
-            runnel=sat(flood+.76f*dipped+.19f*gutter-.13f*middle-.084f*tar);
+            float flood=.22f+.33f*basin+.36f*grade+.36f*weave+.31f*poolDepth;
+            runnel=sat(flood+.81f*dipped+.19f*gutter-.18f*middle-.084f*tar);
             head+=.44f*runnel*(.92f-head);
             sheet+=.82f*runnel*(.97f-sheet);
             float lag=(cam[30]-y)*.5f;
@@ -1471,7 +1506,7 @@ struct Stage {
                 float along=angular+.170f+rough*2.24f;
                 float energy=1.f/(1.f+sq(u/across)+sq(v/along));
                 float integral=fres*sq(energy)/(.001f+across*along);
-                float spread=.17f+.63f*sat(1.86f-fall*9.1f);
+                float spread=.103f+.413f*sat(1.86f-fall*9.1f);
                 V broad=blend(flux,splat(dot(flux,V{.266f,.638f,.096f})),.51f);
                 // A smooth pool already resolves the sign in the traced ray.
                 glitter=glitter+broad*(integral*spread*(.73f-.50f*coat));
@@ -1623,7 +1658,7 @@ struct Stage {
             // A connected sheet favours the traced image over the broad
             // highlight from unresolved facets and the exposed aggregate.
             float strip=sat(.64f*water+.76f*sheet-.65f*tracks-.48f*ridge);
-            reflectTerm=reflectTerm*((.51f+.59f*span+.57f*strip)*(.79f+1.08f*runnel));
+            reflectTerm=reflectTerm*((.51f+.59f*span+.57f*strip)*(.55f+1.47f*runnel));
             baseTerm=baseTerm*(1.f-.34f*span);
             glintTerm=glintTerm*(1.f-.51f*span);
             reflectTerm=reflectTerm*((.73f+.27f*occlusion)*skin);

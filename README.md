@@ -25,6 +25,8 @@ pupilforge --backend hip --city boulevard-wet preview --frames 24 98 192 --value
 
 ### Iterate with Codex or Claude Code
 
+The development version adds [parallel motion trials and matched visual replay](docs/agents.md#compare-steering-and-braking-in-one-worker) on the boulevard. The videos above were rendered with v0.24.0.
+
 1. [Start one MCP worker](docs/agents.md#use-either-3d-city) with `--city boulevard`. Set `--output-dir` after `serve` to enable MP4 export.
 2. [Check the moving shot](docs/agents.md#check-motion). Move the 12-frame window by one frame and the renderer traces just the new frame. Regrading a held sequence reuses the linear light in RAM. [See the timings and limits](docs/benchmark.md#city35--sliding-a-motion-preview).
 3. [Inspect the road](docs/agents.md#inspect-the-road), [try different materials](docs/agents.md#adjust-boulevard-materials) or [switch the glass](docs/agents.md#switch-windshields). Export [only the last second](docs/agents.md#render-a-short-interval) and [compare it against the longer take](docs/agents.md#compare-two-takes).

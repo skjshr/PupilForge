@@ -199,7 +199,7 @@ D V trace(int x,int y,float *out,const float *a,const float *p,
                     float age=fminf(passage(b[0],b[1],t,pivot,reach),passage(b[0],b[1],t,-.080f,reach));
                     // No wiper crosses the side glass. Only sheltered
                     // droplets survive the slipstream along the door.
-                    float growth=side?(b[6]<.48f?.74f:0.f):sat((age-b[6])*40);
+                    float growth=side?(b[6]>=-1.f&&b[6]<.48f?.74f:0.f):sat((age-b[6])*40);
                     if(s<1-growth||s<best)continue;
                     best=s;
                     float gx=X*(2*b[7]),gy=Y*(2*b[7]*b[2]/b[3]);

@@ -111,7 +111,7 @@ class VariantTests(unittest.TestCase):
     def test_road_preview_reuses_storage_only_for_matching_pose(self):
         kernel=self.kernel(self.source)
         self.assertTrue(any(b"#define PF_ROAD_PREVIEW" in s for s in self.loaded))
-        cam=np.zeros(67,"f")
+        cam=np.zeros(70,"f")
         cam[:2]=5,4
         cam[25]=-248
         cam[17]=.00117

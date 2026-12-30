@@ -40,7 +40,10 @@ def parser():
     opt.add_argument("--focus",choices=["balanced","glass","road"])
     opt.add_argument("--scout",action="store_true")
     opt.add_argument("--report",type=Path,help="Create a new JSON report. Only validated reports can be exported.")
-    for cmd in [preview,opt]:
+    drive=cmds.add_parser("drive_search",help="Compare steering and braking trials in a 3D boulevard")
+    drive.add_argument("--count",type=int)
+    drive.add_argument("--rounds",type=int)
+    for cmd in [preview,opt,drive]:
         cmd.add_argument("--out",type=Path,help="Create a new JPEG or PNG")
     video=cmds.add_parser("export")
     video.add_argument("--output-dir",type=Path,default=Path("out"))
@@ -50,11 +53,14 @@ def parser():
     video.add_argument("--start-frame",type=int,default=1,help="First frame in the source scene (default 1)")
     video.add_argument("--frames",type=int,help="Frame count, default is all frames from --start-frame to the end")
     video.add_argument("--from-report",type=Path,help="Use a checked optimize JSON report")
-    for cmd in [preview,opt,video]:
+    for cmd in [preview,video,drive]:
+        cmd.add_argument("--drive",type=json.loads,help="Boulevard driving parameters as a JSON object")
+    for cmd in [preview,opt,video,drive]:
         cmd.add_argument("--values",type=json.loads,
                          help='JSON controls. City lens 0.92 to 1.23, e.g. {"lens":1.1}. '
                               'Boulevard multipliers (0 to 2, default 1): '+', '.join(BOULEVARD_LOOK))
-        cmd.add_argument("--revision")
+        if cmd is not drive:
+            cmd.add_argument("--revision")
     return cli
 
 
@@ -131,13 +137,15 @@ def run(args):
             if name=="export":
                 source=args.pop("from_report",None)
                 if source:
-                    if "values" in args or "revision" in args:
+                    if "values" in args or "revision" in args or "drive" in args:
                         raise ValueError("Use a report or manual settings")
                     data=json.loads(source.read_bytes())
                     if not isinstance(data,dict) or data.get("status") not in ("checked","baseline retained"):
                         raise ValueError("Expected a validated report")
                     args.update(values=data.get("options"),revision=data.get("revision"))
                 args.setdefault("values",{})
+                if "drive" in args and "revision" not in args:
+                    raise ValueError("Review a simulated preview and pass its --revision")
                 args.setdefault("revision",engine.revision)
             meta,image=action(engine,name,args,directory)
     if out and image is not None:

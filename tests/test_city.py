@@ -15,6 +15,18 @@ from pupilforge.tasks import _stream_frames, available
 
 
 class CityTests(unittest.TestCase):
+    def test_bright_corner_supplies_the_nearby_panel_light(self):
+        from pupilforge.metropolis import screen_emitters, light_boxes
+        atlas=np.zeros((12,512,512),'f')
+        atlas[0,:128,:128]=4.
+        mesh=Mesh()
+        mesh.panel((0.,10.,8.),(8.,10.,8.),(8.,10.,0.),(0.,10.,0.),
+                   mesh.mat((1.,1.,1.),kind=34))
+        lamps=np.array(list(light_boxes(mesh,screen_emitters(atlas))))
+        np.testing.assert_allclose(lamps[0,:6],[1.,10.,7.,64*.193,0.,0.])
+        np.testing.assert_allclose(lamps[-1,:6],[6.,10.,2.,0.,0.,0.])
+
+
     def test_steering_assembly_fits_ray_bounds(self):
         # Include the entire cuff in the broad-phase test used for cabin
         # reflections. Rotation around the hub preserves this radius.

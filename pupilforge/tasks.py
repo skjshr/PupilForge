@@ -35,10 +35,12 @@ REVISION = dict(type="string", description="Reject changes of renderer, backend 
 
 
 def schema(name, desc, values, required=(), **props):
+    if name!="drive_search":
+        props["revision"]=REVISION
     return dict(name=name, description=desc, annotations=dict(
         readOnlyHint=name!="export",destructiveHint=False,openWorldHint=False),
         inputSchema=dict(
-        type="object", properties=dict(values=values, revision=REVISION, **props),
+        type="object", properties=dict(values=values, **props),
         additionalProperties=False, required=list(required)))
 
 
@@ -82,6 +84,21 @@ def available(writable,max_frame=24,*,city=False,switchable=False):
             tools[-1]["inputSchema"]["properties"]["samples"]=dict(
                 type="integer",minimum=1,maximum=128,
                 description="Scene samples per pixel. Omit for the resolution default. Wet glass sampling stays unchanged.")
+    if city and max_frame==BOULEVARD_FRAMES:
+        from .dynamics import DEFAULTS, LIMITS
+        drive=dict(type="object",additionalProperties=False,description=(
+            "Simulated driver. Omit for authored motion. Use the exact drive returned with the reviewed revision."),
+            properties={k:dict(type="number",minimum=lo,maximum=hi,default=DEFAULTS[k])
+                        for k,(lo,hi) in LIMITS.items()})
+        for tool in tools:
+            if tool["name"] in ("preview","export"):
+                tool["inputSchema"]["properties"]["drive"]=drive
+        tools.append(schema("drive_search",
+            "Batch-test motion in RAM. Render baseline above candidate on matched frames. "
+            "Review both. An unresolved result still violates constraints. "
+            "Replay with returned drive, values, revision and glass.",values,drive=drive,
+            count=dict(type="integer",minimum=16,maximum=1024,default=256),
+            rounds=dict(type="integer",minimum=1,maximum=6,default=3)))
     if city and switchable:
         for tool in tools:
             tool["inputSchema"]["properties"]["glass"]=dict(
@@ -271,6 +288,27 @@ def action(engine, name, args, directory=None):
         if "road_pass" in args:
             # Reject invalid inspector requests before evicting a reviewed view.
             engine._check_road_pass(args["road_pass"],args.get("clay",False),glass=="clear")
+        if name=="drive_search" or "drive" in args:
+            from .drive import compare,trial
+            from .tuning import settings
+            settings(args.get("drive"))
+            if name=="preview" and (args.get("hold") or args.get("compare")):
+                raise ValueError("Use drive_search for matched motion comparisons")
+            previous="clear" if engine.clear_city else "wet"
+            engine.set_glass(glass)
+            try:
+                if name=="drive_search":
+                    return compare(engine,**args)
+                with trial(engine,args.pop("drive")) as params:
+                    if args.pop("revision",engine.revision)!=engine.revision:
+                        raise ValueError("Motion or scene changed. Preview again.")
+                    if name=="preview":
+                        meta,image=engine.preview(**args)
+                    else:
+                        meta,image=encode(engine,directory,**args),None
+                    return dict(meta,drive=params,glass=glass),image
+            finally:
+                engine.set_glass(previous)
         engine.set_glass(glass,revision=args.pop("revision",None))
     elif args.pop("revision",engine.revision)!=engine.revision:
         raise ValueError("Revision changed. Preview again.")

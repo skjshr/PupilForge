@@ -224,14 +224,14 @@ class Kernel:
             raise ValueError("Camera dimensions must match a float4 target and include a sample slot")
         # Only metropolis stores a signed road radius at slot 25. Other
         # shaders can use the same single-download path with a custom tail.
-        if self._city_camera and (cam.size < 30 or (cam[25] < 0 and cam.size < 67)):
+        if self._city_camera and (cam.size < 30 or (cam[25] < 0 and cam.size < 70)):
             raise ValueError("Incomplete city camera parameters")
         # Upload all camera rows once. A different device pointer per dispatch
         # avoids tiny host writes and stream barriers between shutter samples.
         rows = np.zeros((samples,(cam.size+7)//8*8),dtype=np.float32)
         rows[:,:cam.size] = cam
         rows[:,21] = np.arange(samples,dtype=np.float32)
-        if self._road_active and cam.size==67 and cam[25]<0 and not cam[23]:
+        if self._road_active and cam.size==70 and cam[25]<0 and not cam[23]:
             size=image.shape[0]*image.shape[1]*17
             if size<=_ROAD_BYTES:
                 return self._road_trace(image,inputs[:-1],rows,size)

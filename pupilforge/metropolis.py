@@ -132,7 +132,30 @@ def joint(s):
     return sin(age*38)*np.exp(-age*13.8)
 
 
-def light_boxes(mesh):
+def screen_emitters(atlas):
+    """Reduce the four linear RGB signs to luminous centres in panel UVs."""
+    samples={}
+    # The atlas starts at the top left of each face. Keep the original
+    # four rays per panel, but move each sample towards brighter artwork.
+    centers=(np.arange(256,dtype='f')+.5)/512.
+    for k,layers in enumerate(atlas.reshape(4,3,512,512),34):
+        points=[]
+        for col in range(2):
+            for row in range(2):
+                tile=layers[:,row*256:(row+1)*256,col*256:(col+1)*256]
+                lum=.2126*tile[0]+.7152*tile[1]+.0722*tile[2]
+                energy=float(lum.sum(dtype='d'))
+                u=v=.25
+                if energy>0.:
+                    u=float(np.dot(lum.sum(axis=0,dtype='d'),centers))/energy
+                    v=float(np.dot(lum.sum(axis=1,dtype='d'),centers))/energy
+                rgb=tile.mean(axis=(1,2),dtype='d')
+                points.append((u+.5*col,v+.5*row,rgb))
+        samples[k]=points
+    return samples
+
+
+def light_boxes(mesh,screens=None):
     """Approximate the spill of each illuminated panel by a soft local emitter."""
     for idx,(tri,width,height,_) in mesh.panels.items():
         if tri!=1:
@@ -147,10 +170,13 @@ def light_boxes(mesh):
             # Four area samples span the illuminated face. Nearby parapets,
             # sheet metal and adjacent facades see different parts of the sign.
             b=mesh.points[idx][1]
-            for u in (.23,.77):
-                for v in (.24,.76):
-                    pos=a+(np.asarray(b)-a)*u+(np.asarray(c)-b)*v
-                    yield (*pos,*(color*area*.193),area**.5*.28,3)
+            if screens is None:
+                points=[(u,v,color) for u in (.23,.77) for v in (.24,.76)]
+            else:
+                points=screens[material[8]]
+            for u,v,power in points:
+                pos=a+(np.asarray(b)-a)*u+(np.asarray(c)-b)*v
+                yield (*pos,*(power*area*.193),area**.5*.28,3)
         else:
             yield (*((np.asarray(a)+c)*.5),*(color*min(47.,area*.61)),area**.5*.58,3)
 
@@ -260,12 +286,12 @@ def _fingerprint(parts):
     return digest.digest()
 
 
-def _pack_buildings(mesh,radius,boulevard):
+def _pack_buildings(mesh,radius,boulevard,screens=None):
     if not len(mesh.points) or mesh.rotors:
         raise ValueError('Expected nonempty static buildings')
     # Lamp positions are in chainage coordinates. Extract before bending
     # the deck and fingerprint their full precision for setup() culling.
-    lights=list(light_boxes(mesh))
+    lights=list(light_boxes(mesh,screens))
     emitters=np.asarray(lights,dtype='<f8')
     if not np.isfinite(emitters).all():
         raise ValueError('Invalid billboard light')
@@ -325,6 +351,8 @@ def _pack_vehicle(mesh,axles):
 
 
 class Motorway:
+    drive=None
+
     def __init__(self,native=False,boulevard=False):
         self.boulevard=boulevard
         self.radius=arc.RADIUS if boulevard else RADIUS
@@ -362,7 +390,11 @@ class Motorway:
         self.rotors={}
         self.stock_vehicles={}
         self.model_edits={}
+        self.screen_lights=None
         if boulevard:
+            from .marquees import atlas as color_atlas
+            screens=color_atlas()
+            self.screen_lights=screen_emitters(screens)
             from . import arc_deck, arc_right, shuttle
             self.indoor={}
             static=[('track',arc_deck.build),('steering',cabin.steering),
@@ -408,7 +440,7 @@ class Motorway:
             if name=='track':
                 wrap_deck(mesh,self.radius)
             if name=='blocks':
-                part,self.billboards,self.stock_buildings=_pack_buildings(mesh,self.radius,boulevard)
+                part,self.billboards,self.stock_buildings=_pack_buildings(mesh,self.radius,boulevard,self.screen_lights)
                 self.occupied_rooms=mesh.occupied_rooms
                 models.append(part)
             elif name=='couple':
@@ -428,8 +460,9 @@ class Motorway:
                 models.append(wheel.pack())
             if vehicle:
                 self.stock_vehicles[name]=_fingerprint(models[-3:])
-        # Build only the pointer and LCD variants used by the shot.
-        for speed in sorted({kmh(shot_time(i+1)) for i in range(CITY_FRAMES)}):
+        # The boulevard supports different approach speeds and braking.
+        speeds=range(145) if boulevard else sorted({kmh(shot_time(i+1)) for i in range(CITY_FRAMES)})
+        for speed in speeds:
             mesh=Mesh()
             cabin.gauge(mesh,speed,boulevard=boulevard)
             self.offsets['gauge',speed]=tuple(sum(len(a[i]) for a in models) for i in range(3))
@@ -438,8 +471,7 @@ class Motorway:
         arrays=[np.concatenate(parts) for parts in zip(*models)]
         atlas=signs.atlas()
         if boulevard:
-            from .marquees import atlas as color_atlas
-            atlas=np.concatenate([atlas,color_atlas()])
+            atlas=np.concatenate([atlas,screens])
         self.art_hash=hashlib.sha256(atlas).digest()
         return arrays,atlas
 
@@ -448,7 +480,7 @@ class Motorway:
             raise ValueError('Expected a building mesh builder')
         mesh=Mesh()
         builder(mesh)
-        part,lights,stamp=_pack_buildings(mesh,self.radius,self.boulevard)
+        part,lights,stamp=_pack_buildings(mesh,self.radius,self.boulevard,getattr(self,"screen_lights",None))
         if not self._replace_parts(['blocks'],[part],stamp,self.stock_buildings,before_commit):
             return False
         self.billboards=lights
@@ -514,13 +546,18 @@ class Motorway:
 
     def setup(self,frame,*,exterior=False):
         t=shot_time(frame,self.boulevard)
-        distance,velocity=ego(t)
+        state=self.drive[frame-1] if self.drive is not None else None
+        distance,velocity=ego(t) if state is None else (state.distance,state.speed)
         radius=self.radius
         objects=[]
         lights=[(*curve(l[0],l[1]-distance,radius),*l[2:]) for l in self.luminaires
                 if -27<l[1]-distance<120]
-        lights.extend((*curve(l[0],l[1]-distance,radius),*l[2:]) for l in self.billboards
-                      if -28<l[1]-distance<94 and l[2]<26)
+        for x,station,z,r,g,b,size,kind in self.billboards:
+            s=station-distance
+            if -28<s<94 and z<26:
+                fade=min((s+28)*.1,(94-s)/14,1.) if self.boulevard else 1.
+                fade=fade*fade*(3.-2.*fade)
+                lights.append((*curve(x,s,radius),z,r*fade,g*fade,b*fade,size,kind))
         # Static lamps have zero velocity. Move vehicle lamps at the same
         # shutter instant as the corresponding body, even at close range.
         lights=[(*lamp,0.,0.) for lamp in lights]
@@ -538,7 +575,7 @@ class Motorway:
                                 -distance/wheel,-velocity/wheel,0.,velocity,0.,-2))
         else:
             place('inside',0,0,velocity)
-            place(('gauge',kmh(t)),0,0,velocity)
+            place(('gauge',round(velocity*3.6)),0,0,velocity)
         # Rotate the fixed world into the car's tangent frame about the
         # common centre of curvature. The glass stays in vehicle coordinates.
         theta=distance/radius
@@ -546,8 +583,8 @@ class Motorway:
         if not exterior:
             place('track',tx,ty,yaw=theta)
         # Independent lane offsets, steering corrections, wheel and body response.
-        for index,state in enumerate(self._traffic(t)):
-            model,paint,lane,s,ds,cross,travel,speed,decel,braking=state
+        for index,traffic in enumerate(self._traffic(t)):
+            model,paint,lane,s,ds,cross,travel,speed,decel,braking=traffic
             wheel_speed=speed
             x,y=curve(lane,s-distance,radius)
             turn=(s-distance)/radius
@@ -624,12 +661,20 @@ class Motorway:
             # Use the same curve for placement and for shutter-time motion.
             angle=steering_angle(t,radius)
             rate=(steering_angle(t+.001,radius)-steering_angle(t-.001,radius))*500
+            if state is not None:
+                angle,rate=state.steering,state.rate
             objects.append((*self.offsets['steering'],*cabin.STEERING_CENTER,
                             angle,rate,0,velocity,0,-5))
         place('blocks',tx,ty,yaw=theta)
         for sign in (-1,1):
             lights.append((-.28+sign*.7,2.34,.68,22.,24.,26.,.158,2,0.,velocity))
-        return np.asarray(objects,'f'),np.asarray(lights,'f'),distance
+        objects,lights=np.asarray(objects,'f'),np.asarray(lights,'f')
+        if state is not None:
+            # Geometry lives in the road tangent frame. Keep the cabin, glass
+            # and ego lights fixed to the car and move the whole street once.
+            from .drive import to_vehicle
+            to_vehicle(objects,lights,state)
+        return objects,lights,distance
 
     def _traffic(self,t):
         if self.boulevard:
@@ -682,6 +727,8 @@ class Motorway:
             probe=ROAD_PASSES.index(road_pass)+1
         if not .92<=lens<=1.23:
             raise ValueError("Lens must be between 0.92 and 1.23")
+        if view is not None and self.drive is not None:
+            raise ValueError("Motion trials require the driver camera")
         if view is not None and (self.wet or not self.boulevard or not isinstance(view,CityView)):
             raise ValueError("CityView requires the boulevard with clear glass")
         cam=view._camera(frame,h) if view is not None else camera(frame,h,self.boulevard)
@@ -693,7 +740,8 @@ class Motorway:
         exterior=view is not None and view.exterior
         objects,lights,y=self.setup(frame,exterior=True) if exterior else self.setup(frame)
         t=shot_time(frame,self.boulevard)
-        velocity=ego(t)[1]
+        state=self.drive[frame-1] if self.drive is not None else None
+        velocity=ego(t)[1] if state is None else state.speed
         if self.boulevard:
             from .arc_staff import phase
             self.walk.apply(self.arrays[1],self.offsets['couple'][1],t/.30)
@@ -704,6 +752,9 @@ class Motorway:
                 self.grip.apply(self.arrays[1],self.offsets['steering'][1],grip_pressure(t))
             motion=(view._motion(velocity,self.radius) if view is not None else
                     shutter_motion(frame,h,velocity,self.radius))
+            if state is not None:
+                from .drive import suspension
+                suspension(cam,motion,state)
             omega=np.cross(motion[:3],cam[12:15])
         else:
             omega=(camera(frame+.02,h)[12:15]-camera(frame-.02,h)[12:15])*600
@@ -722,7 +773,9 @@ class Motorway:
             # pairs cover the previous 24 m, including the current contact.
             rear=min(a for a,_ in self.rotors['saloon'])
             p=np.concatenate((p,np.asarray(arc.rear_track(t,rear),'f'),motion,
-                              np.asarray(look if look is not None else (1.,1.,1.,1.),'f')))
+                              np.asarray(look if look is not None else (1.,1.,1.,1.),'f'),
+                              np.asarray((state.lateral,cos(state.yaw),sin(state.yaw)) if state
+                                         else (0.,1.,0.),'f')))
         w=int(cam[0])
         # Slot 16 is private to the city trace here. The post pass uses the original cam.
         p[16]=probe
@@ -737,4 +790,8 @@ class Motorway:
         # The fourth channel is distance. Copy the lanes without rescaling.
         image=cv.cvtColor(result,cv.COLOR_RGBA2RGB)
         depth=cv.extractChannel(result,3)
-        return image,depth, np.append(cam,np.float32(self.radius)) if self.boulevard else cam
+        if self.boulevard:
+            cam=np.append(cam,np.float32(self.radius))
+            if state is not None:
+                cam=np.append(cam,np.asarray([y,velocity,state.travel,state.yaw],'f'))
+        return image,depth,cam

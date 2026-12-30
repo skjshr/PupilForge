@@ -617,6 +617,66 @@ def build(m):
         if j in (0,4,8,10):
             display(f,9.9,3.69,z+2.576,(22,23,25,20,21)[j%5],roof_at=z)
 
+    # Past the bend a taller office block occupies the gap behind the
+    # foreground shops. Set the mechanical floor back under its landing deck.
+    office_front=Face(m,34.,265.,-.26)
+    office_side=offset(office_front,-11.,-11.5,-pi/2)
+    office_front.box(0,-11.5,35,22.,23.,82.,dark)
+    for face,span in ((office_front,22.),(office_side,23.)):
+        face.panel(0,.071,38.,span,76.,panes[3])
+        for level in (1,4,6,11,14):
+            z=76.-level*FLOOR
+            face.box(0,.174,z,span+.47,.51,.76,steel)
+            if level in (1,6,11):
+                face.panel(span*.17,.27,z+1.43,span*.46,1.89,panes[1])
+        for dx in (-.46,-.33,.18,.44):
+            face.box(span*dx,.164,38.,.485,.729,76.23,dark)
+    office_front.box(2,-12,79.,14.,12.,6.,dark)
+    office_front.panel(2,-5.91,79.4,13.7,3.5,panes[1])
+    for x in (-9,-2,9):
+        for y in (-2,-17):
+            office_front.box(x,y,79.3,.71,.82,6.7,steel)
+    office_front.box(-1,-10,82.96,22.8,19.,.98,steel)
+    office_front.box(-1,-.44,82.96,22.1,.21,.31,cream)
+    for x in (-12,10):
+        office_front.box(x,-1,83.6,.34,.34,.33,ruby)
+    for z in (60.,63.3):
+        office_front.box(.4,.12,z,20.,.63,2.93,black)
+        office_front.panel(.56,.536,z,18.,1.1,panes[2])
+
+    # The service crane sits on the main slab behind the lift room.
+    platform,_=beyond[189]
+    jib=offset(platform,-3.86,-8.84,.23)
+    jib.box(0,0,68.49,5.31,4.99,.92,steel)
+    for side in (-1,1):
+        for x in (-1.24,1.24):
+            jib.box(x,side*1.14,82.49,.326,.329,27.14,steel)
+        for j in range(7):
+            a,b=(-1.24,1.24) if j%2 else (1.24,-1.24)
+            z=68.91+j*3.86
+            m.tube(jib.at(a,side*1.14,z),jib.at(b,side*1.14,z+3.86),.155,steel,4)
+        jib.box(-6.5,side*.928,88.,40.,.284,.293,steel)
+        for j in range(15):
+            a=-26.5+j*8/3
+            low=j%2
+            m.tube(jib.at(a,side*.928*(1-low),88+2*low),
+                   jib.at(a+8/3,side*.928*low,90-2*low),.127,steel,4)
+    jib.box(0,0,96.,2.86,2.62,.245,steel)
+    jib.box(-6.5,0,90,40.,.322,.317,steel)
+    jib.box(0,0,87.82,4.,3.,1.26,dark)
+    jib.box(-2.47,1.09,87.23,1.81,1.32,2.19,steel)
+    jib.panel(-2.47,1.79,87.54,1.68,1.19,glass)
+    jib.box(11.,0,87.12,4.51,2.11,2.56,stone)
+    for x in (-24.,-13.,12.1):
+        m.tube(jib.at(0,0,96),jib.at(x,0,90.),.108,steel,5)
+    for x,z in ((0,96.3),(-26.4,90.25),(13.,90.25)):
+        jib.box(x,0,z,.316,.314,.327,ruby)
+    # The unloaded hoist has been parked a few metres below the trolley.
+    jib.box(-18.,0,87.72,1.74,2.17,.41,steel)
+    for x in (-18.23,-17.77):
+        jib.box(x,0,85.23,.063,.064,4.89,steel)
+    jib.box(-18.,0,82.64,.764,.59,.931,bronze)
+
     # The corner department store catches the last light between the two
     # rooftop advertisements. Its upper floors step in from the retail base.
     decor=Random(521481)
@@ -1044,6 +1104,114 @@ def build(m):
             u=(i-3)*w/7.26
             angle(f,(u-.423,1.02,sill-.495),(u+.267,.162,deck+.117),.067,zinc)
             angle(f,(u-.386,.192,deck+.062),(u+.381,.192,sill-.147),.088,mill)
+
+        if k in (34,35):
+            # A folded aluminium edge returns onto the original sign box.
+            # Leave the front panel, floodlights and ladder rungs clear.
+            for side in (-1,1):
+                x=side*(width+.092)
+                f.box(x,.402,z,.177,.379,2*width/ratio+.231,black)
+                f.box(x,.609,z,.164,.071,2*width/ratio+.226,zinc)
+                f.box(x+side*.091,.359,z,.062,.59,2*width/ratio+.231,steel)
+                for j in range(1,5):
+                    f.box(x,.665,sill+.4*j*width/ratio,.189,.045,.071,mill)
+            f.box(0,.357,top+.248,w+.512,.923,.194,mill)
+            f.box(0,.796,top+.346,w+.571,.137,.056,zinc)
+            f.box(0,1.124,sill-.562,w+.618,.302,.173,mill)
+            f.box(0,1.286,sill-.488,w+.653,.059,.081,zinc)
+            f.box(0,.563,deck+.086,w+.331,.488,.208,black)
+            # Web stiffeners bridge the existing lamp brackets. The two
+            # large end haunches tie the deck back to the parapet.
+            for i in (0,1,3,5,6):
+                u=(i-3.)*w/7.26
+                f.box(u,.831,deck+.284,.079,.716,.389,steel)
+                angle(f,(u,.401,deck+.139),(u,1.193,sill-.589),.092,zinc)
+            for side in (-1,1):
+                u=side*(width-.278)
+                f.box(u,.197,deck+.097,.483,1.672,.264,steel)
+                f.box(u,.468,deck-.151,.69,1.194,.204,mill)
+                angle(f,(u,.323,deck-.156),(u,1.142,sill-.587),.163,zinc)
+        if k==35:
+            # The large white panel terminates against a narrow service
+            # spine. Deep folded bays stagger its vertical joints. Keep
+            # the outer brace and the opposing ladder open to the air.
+            left=-width-.381
+            f.box(left,-.867,z-.186,.337,1.688,top-deck-.741,dark)
+            for j in range(6):
+                center_z=deck+1.093+j*(top-deck-.27)/6
+                f.box(left,-.005,center_z,.393,.108,1.824,steel if j in (0,3,4) else mill)
+                f.box(left,.047,center_z-.942,.439,.186,.104,zinc)
+            f.box(left,-.916,top+.199,.453,1.961,.164,zinc)
+            # A short landing and its rail serve the upper disconnector.
+            f.box(left-.612,-.947,deck+.151,.842,1.897,.173,mill)
+            for out in (-1.826,-.964,-.089):
+                f.box(left-.979,out,deck+.719,.046,.047,1.075,steel)
+            for level in (.762,1.246):
+                f.box(left-.98,-.955,deck+level,.063,1.809,.049,zinc)
+            f.box(left-.478,-.516,deck+.563,.492,.698,.773,steel)
+            f.box(left-.471,-.122,deck+.648,.391,.127,.397,dark)
+            service_loop(f,(left-.603,-.102,deck+.39),(left-.125,-.063,deck+.79),.362,.037)
+            # An aerial is fixed to the rear upright, not to the sign skin.
+            for level in (top-2.436,top-1.106,top+.024):
+                f.box(left,-1.874,level,.334,.573,.124,steel)
+            f.box(left,-2.093,top-.394,.136,.143,4.62,mill)
+            f.box(left,-2.096,top+2.394,.071,.067,1.593,zinc)
+            f.box(left,-2.095,top+1.609,.127,.117,.28,steel)
+            # The west return has a split cover and six outside hinges.
+            # Small gaps expose the dark face of the service spine.
+            for j in range(6):
+                z0=deck+.896+1.926*j
+                f.box(left-.178,-.864,z0,.054,1.547,1.813,
+                      steel if j in (0,1,4) else mill)
+                f.box(left-.219,-.264,z0,.058,.211,.216,zinc)
+                f.box(left-.235,-.818,z0+.871,.107,1.586,.085,steel)
+            # Steel marquee between the gallery ceiling and the corner
+            # office. A recessed hotel entrance arrow is readable when
+            # the projecting blade at the adjoining store is edge-on.
+            f.box(-3.629,1.641,12.471,3.983,.523,.726,dark)
+            f.box(-3.626,1.915,12.849,4.081,.254,.086,zinc)
+            f.box(-3.526,1.921,12.471,3.573,.053,.541,bronze)
+            for i in (-1,1):
+                angle(f,(-5.174,1.997,12.455+i*.209),(-4.879,1.997,12.455),.076,cream)
+                angle(f,(-4.795,1.997,12.455+i*.209),(-4.499,1.997,12.455),.076,cream)
+            for x in (-5.207,-3.604,-1.961):
+                f.box(x,1.021,12.486,.116,1.047,.377,mill)
+            f.box(-3.147,1.984,12.456,2.207,.099,.039,strip)
+            # The underhung drain tray clears the access ladder on the right.
+            for x1,x2,drop in ((-5.167,-2.274,.319),(-2.274,2.581,.37),(2.581,4.777,.282)):
+                service_loop(f,(x1,1.019,deck+.043),(x2,1.019,deck+.043),drop,.048)
+                f.box(x1,.691,deck+.042,.126,.768,.16,steel)
+        if k==34:
+            # Ladder cage bolted to the outside of the watch block. The
+            # lower hoop begins above the first platform. It is visible
+            # edge-on through the gap between the two large panels.
+            x=-width-.612
+            for j in range(6):
+                height=deck+2.824+j*1.479
+                for i in range(6):
+                    a,b=i*pi/6,(i+1)*pi/6
+                    angle(f,(x+.417*cos(a),-.11+.692*sin(a),height),
+                          (x+.417*cos(b),-.11+.692*sin(b),height),.055,zinc)
+                for side in (-1,1):
+                    f.box(x+side*.331,-.102,height,.204,.093,.077,mill)
+            for i in (1,3,5):
+                f.box(x+.417*cos(i*pi/6),-.11+.692*sin(i*pi/6),deck+6.511,
+                      .044,.055,7.46,mill)
+            # Recessed tenant panels occupy the first two floors under
+            # the LED wall. The upright is offset from the ventilation
+            # stack and leaves the upper end of the gutter accessible.
+            for h in (8.659,10.348,12.263):
+                f.box(-5.888,1.886,h,.18,1.632,.13,steel)
+                angle(f,(-5.888,1.412,h-.527),(-5.888,2.534,h),.069,zinc)
+            corner=offset(f,-5.898,2.634,-.404)
+            corner.box(0,-.097,10.581,2.494,.327,4.134,dark)
+            for u in (-1.215,1.215):
+                corner.box(u,.059,10.58,.118,.135,4.137,zinc)
+            for level,kind in ((11.967,23),(10.817,22),(9.661,24)):
+                corner.box(0,.102,level,2.319,.179,1.087,steel)
+                corner.panel(0,.206,level,2.192,.944,signs[kind])
+            corner.box(0,.109,8.866,2.344,.133,.419,dark)
+            corner.box(0,.183,8.855,1.266,.036,.033,rim)
 
     def stained_return(f,u,out,z,w,h):
         # Patchy runoff follows the drip edge and the anchor holes; keep the

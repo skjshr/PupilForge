@@ -350,3 +350,28 @@ python -B compare_takes.py full.mp4 tail.mp4 --after-start 169 --out tail-check.
 Use `--before-start` when A is an excerpt. An omitted start defaults to 1. Supplying either start compares only the overlap and reports absolute scene frame numbers. Both clips must lie within frames 1–192. If the sizes differ, the script downsamples each larger frame to the smaller grid. The reported `xywh` coordinates refer to that grid. Expect differences from filtering and compression. The script does no motion alignment.
 
 The upper half, next third and bottom sixth are scored independently. Differences below a small threshold are suppressed after downsampling. Edge detail helps resolve changes to distant buildings during camera motion. This is a way to locate visible differences. Compression, a moved camera or a change in exposure can dominate the ranking. A higher score says nothing about whether the change looks better.
+
+## Compare steering and braking in one worker
+
+The development checkout adds `drive_search` to `boulevard` and `boulevard-wet`. Rebuild the [native library](native.md) after switching revisions. Use one resident worker per accelerator. NumPy advances the candidate vehicles together in RAM. The HIP path overlaps CPU image processing with GPU tracing. An agent receives a JSON record and a paired image. The action creates no media files.
+
+Start with a deliberately hard input. In an MCP client call `drive_search` with this object.
+
+```json
+{"drive":{"steer":5,"brake":5.8,"grip":0.61},"count":256,"rounds":3,"glass":"clear","values":{"lens":1.043}}
+```
+
+For a one-off CLI check, use a fresh output filename or omit `--out` for JSON only.
+
+```sh
+python -B -m pupilforge --backend hip --city boulevard drive_search --drive '{"steer":5,"brake":5.8,"grip":0.61}' --values '{"lens":1.043}' --out review.jpg
+```
+
+1. Inspect `before.failures`, `after.failures` and `history`. A status of `unresolved` means at least one motion constraint still fails. A status of `review` still needs visual review. Reject newly obstructed views or implausible motion even if the score improves.
+2. Read the top 4 × 3 grid and corresponding bottom grid in row order using `frames`. The top shows the input, the bottom the proposal. Locations include peak excursions, neighbours and independent sample times. `image_review` measures mean absolute 8-bit RGB changes between takes and between consecutive frames within each take. Large changes can indicate a fast glance or a rendering issue. Inspect both. `sensor_fov_deg` is horizontal and vertical pinhole coverage before the sensor warp.
+3. Call `preview` with the **returned** `drive`, `values`, `revision` and `glass`. Add `quality: "full"` and one to three frame numbers. For the original take use `baseline` as `drive` and `baseline_revision` as `revision`. Inspect a contiguous motion window and the other windshield separately. A glass change needs a new preview and revision. Omitting `drive` restores authored motion. Passing `{}` explicitly requests the default simulated drive.
+4. Only after review, pass the four replay fields to `export` in a write-enabled session. Limit output with `start_frame` and `frames`. The revision binds the trajectory, scene and backend. Preserve the returned look separately. Hold/compare and lighting optimization apply to authored motion only.
+
+Each round includes the incumbent in 16–1024 samples, with 1–6 rounds. All 192 times use 96 Hz dynamics. The search changes only braking demand (m/s²) and steering correction scale. Entry speed (m/s), starting offset (m), friction on wet asphalt and paint, and deck roughness stay fixed. Counts include repeated settings. `simulation_ms` measures search and scoring. `total_ms` also includes trajectory replay and paired image construction, excluding worker startup, JPEG encoding and transport. These are two rendered takes at selected times, even for thousands of simulated trials.
+
+The bicycle model and spring response are animation approximations. Head motion follows the calculated pitch, roll and heave. The camera path, traffic bounds, hand poses, road profile and blade spray have authored components. No impact dynamics, off-road driving, anatomical solver or independent ground truth for realism is provided. Use full sequences to check for missed events.

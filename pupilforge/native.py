@@ -180,7 +180,7 @@ class Kernel:
             raise ValueError("Invalid native sample count or city inputs")
         nodes, faces, mats, objects, atlas, lights, cam = map(Resident, inputs)
         if (cam.ndim != 1 or cam.size < 30 or not np.isfinite(cam).all()
-                or (cam[25]<0 and cam.size<67)
+                or (cam[25]<0 and cam.size<70)
                 or image.shape != (cam[1], cam[0], 4)
                 or atlas.shape != (28 if cam[25]<0 else 16, 512, 512)
                 or objects.shape != (cam[18], 12) or lights.shape != (cam[19], 10)
