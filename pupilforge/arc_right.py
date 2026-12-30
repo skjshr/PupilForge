@@ -442,7 +442,7 @@ def build(m):
                 if style in (1,3) and j%3==0:
                     # At the bend only the banquet and lobby floors have
                     # illuminated fascia. Office spandrels stay dark.
-                    lit=style==1 and (y!=196 or j in (3,15))
+                    lit=style==1 and (y!=196 or j in (3,15)) and (y!=103. or j==0)
                     face.box(0,.42,z-.417,width-.092,.18,.072,strip if lit else rim)
                 if j%7==6 and z>2.:
                     for l in range(4):
@@ -681,7 +681,7 @@ def build(m):
             face.panel(0,.829,z+1.581,w-1.21,2.888,showroom if j!=1 else office)
             for i in range(8):
                 face.box((i-3.5)*(w-1.17)/7,.917,z+1.635,.109,.236,3.256,brass)
-            cornice(face,w,1.325,z,ochre,strip if j==1 else gold)
+            cornice(face,w,1.325,z,ochre,(cream,bronze,dark)[j])
             face.box(0,.963,z+.391,w,.267,.335,tinted)
             if j!=1:
                 # Independent circuits. The maintenance floor above the
@@ -710,7 +710,7 @@ def build(m):
         for j in range(5):
             z=17.16+FLOOR*j
             corner.box(0,.059,z,span+.085,.286,.289,ochre)
-            corner.box(0,.152,z-.164,span+.077,.092,.042,gold if j in (0,2,4) else rim)
+            corner.box(0,.152,z-.164,span+.077,.092,.042,gold if j==0 else rim)
             corner.box(0,.125,z+.363,span+.059,.069,.368,tinted)
     # A penthouse restaurant above the service deck. The sign is offset
     # towards the bend to clear the nearer white board in the first shot.
@@ -2071,7 +2071,7 @@ def build(m):
     visitor(return_bar,1.273,.814,31.783,1,charcoal,1.748)
     # The opposite office is still working. A frosted return and a lowered
     # steel blind interrupt the otherwise identical dark windows.
-    tower.box(-2.348,1.092,25.292,4.608,.102,2.52,stairlight)
+    tower.box(-2.348,1.092,25.292,4.608,.102,2.52,milk)
     tower.box(-2.348,1.226,25.247,4.626,.177,.148,steel)
     for u in (-4.641,-3.107,-1.591,-.053):
         tower.box(u,1.194,25.314,.116,.219,2.732,bronze)
@@ -2722,3 +2722,105 @@ def build(m):
     angle(rear,(-6.581,1.482,25.012),(-4.263,1.482,26.398),.073,mill)
     for j in (0,3,7):
         rear.box(-6.43+j*.29,1.482,24.653+j*.169,.052,.053,.912,mill)
+
+    # The top floor is still serving. Two monitors face the road on
+    # the occupied floor. The neighbouring projection blind stays down.
+    for face,w in ((tower,12.936),(western,14.739)):
+        left=-(w-1.17)*.5
+        bay=(w-1.17)/7
+        for index,height in enumerate((1.049,0,.432,2.212,0,0,1.701)):
+            x=left+bay*(index+.5)
+            if face is tower:
+                wall=(showroom,paper,silk,tinted,tinted,tinted,monitor)[index]
+                face.panel(x,1.032,22.173,bay-.124,2.364,wall)
+            elif index in (0,1,5,6):
+                face.panel(x,1.028,22.184,bay-.126,2.409,dark if index<2 else office)
+            if height:
+                face.box(x,1.196,23.418-height*.5,bay-.086,.051,height,
+                         reed if face is tower and index<3 else mill)
+                face.box(x,1.23,23.396-height,bay-.068,.075,.049,nickel)
+            if index in (0,3,5,6):
+                face.box(x-bay*.5,1.284,22.132,.122,.662,2.903,bronze)
+        for z in (20.936,23.527):
+            face.box(0,1.331,z,w-.89,1.021,.119,mill)
+        face.box(0,1.793,21.236,w-.957,.146,.541,tinted)
+        face.box(0,1.878,21.532,w-.917,.081,.088,brass)
+    tower.box(-3.577,1.533,21.727,3.722,.563,.098,rosewood)
+    for u in (-4.993,-3.082,-1.995):
+        tower.box(u,1.563,21.336,.081,.431,.756,steel)
+    for x in (-3.984,-2.457):
+        tower.box(x,1.521,21.907,.119,.134,.279,mill)
+        tower.box(x,1.583,22.139,.782,.134,.414,black)
+        tower.panel(x,1.654,22.151,.71,.352,monitor if x<-3. else dark)
+    for x in (-3.486,-1.782):
+        tower.box(x,1.351,23.426,1.327,.171,.059,cream)
+    # The return of the empty level above is visible through the curved
+    # end. Place the painted backpan in the same facet as the glass.
+    for idx in range(5):
+        theta=-(idx+.5)*pi/10
+        face=offset(tower,-5.97+2.319*sin(theta),-.38+2.319*cos(theta),theta)
+        width=2*2.319*sin(pi/20)/cos(pi/20)-.025
+        face.panel(0,.068,28.711,width,2.216,tinted)
+        face.panel(0,.071,25.485,width,2.201,tinted if idx>1 else office)
+        face.panel(0,.067,22.184,width,2.236,showroom if idx<3 else tinted)
+        if idx in (0,2,3):
+            face.box(0,.103,22.532,width,.068,.043,brass)
+        if idx in (0,1,2):
+            face.box(0,.177,23.706,width+.055,.326,.142,bronze)
+            face.box(0,.31,23.639,width,.062,.042,strip)
+
+    # The travel office below the mountain board has shut its street
+    # door. On the mezzanine a pool of task lights still cuts across the
+    # stock shelves. Leave a dark suite between it and the escalator.
+    front=showroom_face
+    for z in (4.563,7.486):
+        front.box(-.309,1.262,z,14.793,1.679,.153,onyx)
+        front.box(-.309,2.086,z,14.817,.131,.156,steel)
+    for x,w,mat in ((-6.153,2.973,tinted),(-3.331,2.434,milk),(-.97,2.123,office),
+                    (1.899,3.388,onyx),(5.427,3.391,tinted)):
+        front.panel(x,.896,6.029,w,2.721,mat)
+        front.box(x-w*.5,1.641,6.021,.119,1.104,2.866,steel)
+    front.box(-2.27,1.312,5.422,4.268,.432,.118,zinc)
+    front.box(-2.272,1.337,4.967,4.037,.271,.772,steel)
+    for x in (-3.667,-2.229):
+        front.box(x,1.436,5.735,.091,.082,.542,black)
+        front.box(x,1.467,5.985,.766,.103,.436,onyx)
+        front.box(x,1.414,7.319,1.282,.106,.068,white)
+    front.box(-4.174,1.224,6.291,.646,.261,1.885,mill)
+    for j in range(4):
+        front.box(-4.165,1.403,5.59+j*.406,.72,.194,.079,steel)
+    front.box(-3.017,1.917,6.044,.069,.107,2.782,mill)
+    front.box(-2.263,2.018,5.344,4.73,.091,.336,tinted)
+    visitor(front,-1.063,1.806,4.644,1,jacket,1.736)
+    for x,drop in ((-3.879,.339),(-2.534,.827),(-1.036,.472)):
+        front.box(x,2.056,7.342-drop*.5,1.319,.091,drop,ceramic)
+        front.box(x,2.118,7.34-drop,1.342,.061,.059,nickel)
+    # One entrance shutter stops short of the sill, with just a strip of
+    # warm light under the door. A separate canopy hides its winding box.
+    front.box(-5.445,1.836,2.489,3.714,.171,2.427,mill)
+    front.box(-5.446,1.938,1.328,3.659,.04,.067,cream)
+    for j in range(12):
+        front.box(-5.444,1.941,1.471+.177*j,3.672,.089,.082,steel)
+    shade(front,-4.782,3.953,4.933,2.893,onyx,2)
+
+    # Service kitchen behind the escape at the whisky bar. A cool
+    # preparation station opens onto a much warmer dining room above it.
+    bar.box(1.239,1.396,5.669,4.948,.326,2.602,steel)
+    bar.panel(.358,1.586,5.755,2.745,2.196,frost)
+    bar.panel(1.973,1.592,5.868,.449,1.893,milk)
+    bar.box(.428,1.645,6.346,2.719,.078,.108,steel)
+    for u in (-.81,-.331,.668):
+        bar.box(u,1.682,6.124,.029,.034,.375,mill)
+        bar.box(u,1.691,5.895,.243,.049,.111,onyx)
+    bar.box(1.122,1.774,6.804,4.714,.507,.183,dark)
+    bar.box(.672,1.899,6.674,2.361,.163,.066,task)
+    bar.box(.979,1.862,5.122,4.043,.647,.178,zinc)
+    bar.box(.976,2.032,4.771,4.076,.291,.628,onyx)
+    bar.box(2.679,1.861,6.199,1.466,.529,.719,steel)
+    for j in range(3):
+        bar.box(2.711,2.173,6.005+j*.168,1.219,.17,.105,mill)
+    for u in (-1.274,.968,2.112,3.504):
+        bar.box(u,2.011,5.55,.092,.194,2.453,mill)
+    for x,w,h in ((-.606,.423,.339),(.024,.618,.492),(1.557,.427,.369)):
+        bar.box(x,1.946,5.221+h*.5,w,.318,h,black)
+        bar.box(x,1.939,5.231+h,w+.08,.337,.061,nickel)

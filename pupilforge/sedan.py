@@ -360,6 +360,23 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                 skin.append([side_point(y,z) for y in np.linspace(a,b,count)])
             grid(skin, lambda i,j: fascia if stations[i]<.213 else coat)
         for axle in axles:
+            if merging:
+                # Follow the panel cuts into the arch. An independent
+                # semicircle leaves gaps between the stamped edge and liner.
+                k=1 if axle==axles[0] else 3
+                lo=door_rows if k==3 else rows
+                hi=door_rows if k==1 else rows
+                arc=[(openings(z)[k],z) for z in lo if z<=.719]
+                arc+=[(openings(z)[k+1],z) for z in reversed(hi) if z<.719]
+                lip=[side_point(y,z) for y,z in arc]
+                inner=[(s*.58575,y,z) for y,z in arc]
+                ribbon(list(zip(lip,inner)),seam)
+                for a,b in zip(inner,inner[1:]):
+                    m.tri((s*.58575,axle,.14),a,b,seam)
+                grid([[side_point(y+t*(axle-y),z-t*max(0,z-.338),d) for y,z in arc]
+                      for t,d in ((0,0),(.009,.005),(.018,.004),(.022,-.013))],
+                     lambda i,j:(coat,coat,rubber)[i])
+                continue
             arc = [(axle-.381,.155), (axle-.381,.338)]
             arc += [(axle-.381*cos(a),.338+.381*sin(a)) for a in np.linspace(0,pi,21)[1:]]
             arc += [(axle+.381,.155)]
@@ -788,16 +805,33 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
 
     m.box((0, 2.354, .177), (1.300, 4.046, .095), seam)
     # An undertray closes the shell for the grazing reflection from the asphalt.
-    ribbon([(end(u,.140),end(u,.140,True)) for u in widths],seam)
+    if merging:
+        # Trim the pan at the inboard wall. The previous full-width floor
+        # intersected the rotating tyre and showed through the lower spokes.
+        ribbon([(end(u,.140),end(u,.140,True)) for u in widths if abs(u)<=.75],seam)
+        for s in (-1,1):
+            for i in (0,2,4):
+                ys=np.linspace(*openings(.140)[i:i+2],7)
+                if i==2:
+                    ribbon([((s*.58575,y,.14),(s*.781,y,.14)) for y in ys],seam)
+                    continue
+                if i==4:
+                    ys=ys[::-1]
+                edge=[end(s*u,.14,i==4) for u in half if u>=.75]
+                edge.extend((s*.781,y,.14) for y in ys[1:])
+                for a,b in zip(edge,edge[1:]):
+                    m.tri((s*.58575,ys[-1],.14),a,b,seam)
+    else:
+        ribbon([(end(u,.140),end(u,.140,True)) for u in widths],seam)
     if merging:
         # Wheel materials have their own surface class. The dark lower bumper
         # and tailpipe treatment must not cut across a rotating machined face.
         # Only the exposed rubber carries a film. The grooves remain matte
         # while each land can return a soft reflection of the wet asphalt.
-        sidewall=m.mat((.020,.022,.025),.386,kind=1)
-        tread=m.mat((.025,.027,.030),.334,kind=1)
-        shoulder_wet=m.mat((.024,.027,.031),.284,kind=1)
-        channel=m.mat((.005,.006,.007),.71,kind=1)
+        sidewall=m.mat((.016,.017,.019),.412,kind=1)
+        tread=m.mat((.014,.015,.017),.382,kind=1)
+        shoulder_wet=m.mat((.020,.022,.024),.302,kind=1)
+        channel=m.mat((.003,.0035,.004),.79,kind=1)
         painted=m.mat((.117,.128,.138),.335,.64,kind=1)
         turned=m.mat((.254,.269,.278),.238,.78,kind=1)
         inner=m.mat((.031,.035,.041),.426,.49,kind=1)
@@ -824,23 +858,40 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                 vertices.append([((s*(.794+dx),axle+r*c,.336+r*v),
                                   (s*a*inv,b*c*inv,b*v*inv)) for c,v in angles])
             for i,(lo,hi) in enumerate(zip(vertices,vertices[1:])):
+                if phases and i in (3,4,13,14):
+                    # A cut crosses both shoulder lands, sloping out of the
+                    # water channel. Its two walls meet below the contact face.
+                    def edge(k,fraction,depth):
+                        dx,r,_=path[k]
+                        angle=(j+phases[k]+fraction)*2*pi/count
+                        return point(dx,r-depth,angle)
+                    for j in range(count):
+                        a,b=lo[j],hi[j]
+                        c,d=edge(i,.11,0),edge(i+1,.11,0)
+                        p,q=edge(i,.055,.005),edge(i+1,.055,.005)
+                        m.quad(a[0],p,q,b[0],channel)
+                        m.quad(p,c,d,q,channel)
+                        m.quad(c,lo[(j+1)%count][0],hi[(j+1)%count][0],d,tread,
+                               (a[1],lo[(j+1)%count][1],hi[(j+1)%count][1],b[1]))
+                    continue
                 for j in range(count):
                     points,ns=zip(lo[j-1],lo[j],hi[j],hi[j-1])
                     m.quad(*points,path[i][2],ns)
 
         # Curved shoulders transition to a 236 mm section with three water
-        # channels. Offset the strips by a quarter angular step to keep one of
-        # the four lands within 0.06 mm of the ground throughout the rotation.
+        # channels. A two-millimetre allowance at the loaded crown keeps
+        # a finite footprint on the road throughout the rotation.
         profile=[(-.109,.220,sidewall),(-.119,.275,sidewall),
-                 (-.105,.314,shoulder_wet),(-.084,.332,tread),(-.065,.336,tread)]
+                 (-.105,.314,shoulder_wet),(-.084,.333,tread),(-.065,.337,tread)]
         for dx in (-.045,0.,.045):
-            profile.extend(((dx-.004,.336,channel),(dx,.329,channel),
-                            (dx+.004,.336,tread)))
-        profile.extend(((.067,.336,tread),(.092,.331,shoulder_wet),
+            profile.extend(((dx-.0045,.338,channel),(dx,.330,channel),
+                            (dx+.0045,.338,tread)))
+        profile.extend(((.067,.337,tread),(.092,.333,shoulder_wet),
                         (.110,.319,shoulder_wet),(.119,.297,sidewall),
                         (.122,.273,sidewall),(.117,.246,sidewall),
                         (.112,.220,channel),(-.109,.220,channel)))
-        phases=[0.]*6+[.125,.25,.25,.375,.5,.5,.625]+[.75]*8+[0.]
+        phases=[.43,.43,.43,.43,.18,0.,.125,.25,.25,.375,.5,.5,.625,
+                .75,.92,1.18,1.18,1.18,1.18,1.18,1.18,.43]
         lathe(profile,44,phases)
 
         # Rolled rim, drop centre and friction track sit at different depths.
@@ -1347,7 +1398,7 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                   (.821,.346,.161),(.837,.429,.194)),.015),
                 (((.742,.212,.141),(.758,.252,.137),(.767,.292,.138),
                   (.787,.37,.144),(.804,.435,.177)),.036))],
-                lambda i,j:(graphite,carbon,diffuser,graphite)[i])
+                lambda i,j:(wet_plastic,graphite,recess_black,soot)[i])
             for sign in (-1,1):
                 x=.602+sign*.133
                 y=.105+.27*(x-.50)

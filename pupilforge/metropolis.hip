@@ -195,8 +195,8 @@ struct Stage {
             float low=noise(a*1.41f,b*1.76f)+.48f*noise(a*3.44f,b*4.6f)+.24f*noise(a*8,b*9);
             float high=noise(a*.74f-3.f,b*.62f+4.f);
             float scatter=sat(.47f+.34f*low+.24f*high);
-            V ceiling=blend(V{.015f,.016f,.018f},V{.049f,.048f,.042f},scatter);
-            return ceiling+V{.088f,.077f,.065f}*(band+.47f*lamp)*
+            V ceiling=blend(V{.023f,.023f,.022f},V{.067f,.061f,.049f},scatter);
+            return ceiling+V{.088f,.077f,.065f}*(band+.58f*lamp)*
                    fmaxf(.18f,.59f+.48f*bank+.71f*scatter+.37f*low);
         }
         return V{.022f,.027f,.036f}+V{.079f,.059f,.039f}*(band+.49f*lamp)*(.96f+.49f*bank);
@@ -459,10 +459,15 @@ struct Stage {
             float flush=noise(47.f*u,55.f*v);
             float vein=expf(-sq(14.f*(noise(53.f*u,22.f*v)+.17f*freckle)));
             c=c*V{.95f+.098f*flush-.093f*vein,.95f+.055f*flush,.93f-.01f*flush};
-            c=c*(.92f+.119f*freckle+.049f*noise(791.f*u,748.f*v));
+            // A nail reflects the cool spill of the dials across a smooth
+            // plate. The softer surrounding skin absorbs it unevenly.
+            float plate=sat((.55f-rough)*10.f);
+            float patch=noise(u*69.f+.31f*flush,v*112.f-.11f*freckle);
+            c=c*(.86f+.16f*freckle+.070f*noise(791.f*u,748.f*v)+.089f*patch);
+            c=c*blend(V{1.02f,.96f,.943f},V{1.06f,1.09f,1.04f},plate);
             rough=fmaxf(.25f,rough-.117f+.076f*freckle);
             V grain=steer(V{noise(360*u,434*v),freckle,noise(540*u,419*v)},angle);
-            n=unit(n+grain*.048f);
+            n=unit(n+grain*(.061f-.054f*plate));
         }
         if(k==9){
             // Stamped white reflective sheeting, partly shadowed by the plate recess.
@@ -961,7 +966,15 @@ struct Stage {
                 float tangent=sq(sat(1.16f+dot(s.n,ray)));
                 float skin=sat((s.c.x-s.c.y)*6.1f);
                 light=light*V{1.f,.936f,.914f}+V{.056f,.019f,.010f}*(tangent*skin);
-                spec=spec*(.95f+.81f*edge)+V{.0017f,.0022f,.0025f}*(rim*edge);
+                // Keep the light attached to the speedometer during exposure.
+                float panelZ=cam[25]<0?.855f:.879f;
+                V key=unit(V{.128f,.662f+time*cam[26],panelZ}-p);
+                float cover=sat((.36f-s.rough)*13.f);
+                float strip=sat(dot(unit(key-ray),s.n));
+                float sheen=1.f/sq(1.f+(.98f+.2f*cover)*(1.f-strip)*26.f);
+                spec=spec*(.84f+.77f*edge)+V{.0017f,.0022f,.0025f}*(rim*edge);
+                spec=spec+V{.012f,.017f,.021f}*(sheen*(.26f+1.37f*cover));
+                light=light*(.78f+.31f*up)+V{.012f,.019f,.031f}*(.18f+.82f*sat(-s.n.x));
             }
             if(cam[25]<0&&s.k==5){
                 // Light admitted by the windshield and the side apertures
@@ -1142,7 +1155,7 @@ struct Stage {
         // Small stones protrude through a thin film in the wheel paths.
         float trough=noise(6.1f*x+.85f*weave,y*.21f);
         float head=(cam[25]<0?.506f:.526f)-.47f*tracks+.233f*coarse+.113f*tar+.092f*rut+.119f*resurfaced+.162f*apron+.17f*trough;
-        float gutter=0, channel=0, wake=0, ridge=0, sheet=0;
+        float gutter=0, channel=0, wake=0, ridge=0, sheet=0, runnel=0;
         if(cam[25]<0){
             // Water between the tyre runs lies in long shallow depressions.
             // Resolve a rim at each side of a rut rather than averaging the
@@ -1175,10 +1188,19 @@ struct Stage {
             float rivulet=noise(x*5.8f+.13f*trough+.034f*apron,y*.29f);
             float groove=noise(x*21.f+.21f*rivulet,y*.57f);
             float reliefBand=.68f*rivulet+.32f*groove;
-            float level=.39f*(cam[63]-1.f)+.16f*reliefBand;
+            float level=.39f*(cam[63]-1.f)+.13f*reliefBand;
             head+=level;
             sheet=sat(sheet+level*1.45f);
             poolDepth=sat(poolDepth+level);
+            // Water draining along an old tyre run overtops the grit over
+            // many metres. Past traffic leaves the high crown between
+            // the runs rough. The current axle history cuts the film below.
+            float rutCentre=fabsf(track-.048f*apron+.019f*channel);
+            float dipped=sat((.352f-.09f*grade-rutCentre)*5.6f);
+            float flood=.36f+.29f*basin+.31f*grade+.26f*weave+.33f*poolDepth;
+            runnel=sat(flood+.76f*dipped+.19f*gutter-.13f*middle-.084f*tar);
+            head+=.44f*runnel*(.92f-head);
+            sheet+=.82f*runnel*(.97f-sheet);
             float lag=(cam[30]-y)*.5f;
             if(lag>=0.f&&lag<12.f){
                 // Interpolate lateral position and elapsed time at this
@@ -1197,6 +1219,7 @@ struct Stage {
                 head+=(.14f*ridge-.29f*wake)*(1.f-.46f*poolDepth);
             }
         }
+        runnel*=sat(1.f-1.67f*wake-.88f*ridge);
         float puddle=sat(5.6f*(head-.46f));
         float wet=sat(head+.057f);
         bool exitLane=cam[25]>0&&x<0&&y>40.f&&y<155.f;
@@ -1326,6 +1349,13 @@ struct Stage {
             float rippleHeight=sat((-ray.z-.048f)*12.f)*sat(.36f+.58f*water+.34f*span);
             n=unit(V{n.x*(1.f-.31f*flatView)+.014f*rippleHeight*swash,
                      n.y*(1.f-.46f*flatView)+rippleHeight*(.052f*crest+.023f*ry+.016f*swash),n.z});
+            // A flooded run shields most of the broken surface. Resolve
+            // a few isolated cross-waves and the transverse fall of the deck.
+            float quiet=runnel*sat(.12f+.81f*water-.48f*white-.34f*chip);
+            float chop=sat(.42f+.51f*coarse+.27f*trough+.19f*swash);
+            quiet*=1.f-.64f*chop*skim;
+            n=unit(V{n.x*(1.f-.73f*quiet)+quiet*(.31f*crown+.0018f*swash),
+                     n.y*(1.f-.76f*quiet)+quiet*((.004f+.014f*skim)*crest+.005f*ry),n.z});
             // Rotate the longitudinal slopes with the tangent of the bend.
             n=turn(n,cosf(theta),-sinf(theta));
         }
@@ -1369,7 +1399,7 @@ struct Stage {
                 float gap=aftGap>-.06f?aftGap:foreGap;
                 float wake=sat(1.f-gap*.18f)*sat(1.f+gap*6.f);
                 float tread=sat((.228f-fabsf(x-track))*10.f);
-                filmLoss=fmaxf(filmLoss,.94f*tyre+.54f*sat(wake)*tread*(.8f+.39f*trough));
+                filmLoss=fmaxf(filmLoss,.94f*tyre+.42f*sat(wake)*tread*(.8f+.39f*trough));
                 float well=expf(-sq((x-track)*4.94f)-sq(patch*2.56f));
                 // Raised centre tray admits light from behind the car. At
                 // either side the tyres block that light before the bumper
@@ -1384,8 +1414,8 @@ struct Stage {
                 float dz=fmaxf(edge-offset.y,0.f)+fmaxf(offset.y-fore-.22f,0.f);
                 float under=expf(-sq(dz*2.28f)-sq(fmaxf(x-.59f,0.f)*4.21f));
                 float shoulder=expf(-sq((x-track)*5.33f)-sq((offset.y-aft+.27f)*1.69f));
-                occlusion*=(1.f-.85f*under)*(1.f-.99f*tyre)*(1.f-.95f*well)*(1.f-.93f*shoulder);
-                backwash+=(.25f+.64f*gapLight*reach)*expf(-sq(offset.y-.44f)*6.57f-sq(x*1.52f));
+                occlusion*=(1.f-.85f*under)*(1.f-.99f*tyre)*(1.f-.95f*well)*(1.f-.96f*shoulder);
+                backwash+=(.26f+.68f*gapLight*reach)*expf(-sq(offset.y-.44f)*6.57f-sq(x*1.52f));
                 j+=2;
                 continue;
             }
@@ -1581,13 +1611,19 @@ struct Stage {
             // Preserve reflected light in the open gap between the
             // wheels while the road under each tyre receives none.
             V indirect={lambert.x/(1.f+lambert.x),lambert.y/(1.f+lambert.y),lambert.z/(1.f+lambert.z)};
-            bounce=blend(bounce,indirect*(.069f*backwash*texture),.76f)*sqrtf(occlusion);
+            bounce=blend(bounce,indirect*(.089f*backwash*texture),.76f)*sqrtf(occlusion);
             glintTerm=glintTerm*occlusion;
+            // Low ribs of water pushed out beside the rear tread catch
+            // the lamps in their broken, exposed slopes. No light reaches
+            // the centre of a fresh contact patch.
             float skin=1.f-.89f*sat(filmLoss);
+            float shoulder=sat(2.52f*ridge+.23f*wake)*sat(.56f+.51f*channel+.39f*gravel);
+            glintTerm=glintTerm*(1.f+1.39f*shoulder);
+            baseTerm=baseTerm+indirect*(.063f*shoulder*occlusion);
             // A connected sheet favours the traced image over the broad
             // highlight from unresolved facets and the exposed aggregate.
             float strip=sat(.64f*water+.76f*sheet-.65f*tracks-.48f*ridge);
-            reflectTerm=reflectTerm*(.51f+.59f*span+.57f*strip);
+            reflectTerm=reflectTerm*((.51f+.59f*span+.57f*strip)*(.79f+1.08f*runnel));
             baseTerm=baseTerm*(1.f-.34f*span);
             glintTerm=glintTerm*(1.f-.51f*span);
             reflectTerm=reflectTerm*((.73f+.27f*occlusion)*skin);
@@ -1625,7 +1661,7 @@ struct Stage {
         // scatter light differently. Coarser drops settle more quickly.
         float slip=sat(fabsf(obj[10])*.6f);
         // The impact energy driving atomisation drops rapidly on braking.
-        float strength=.15f+.33f*speed+.16f*slip;
+        float strength=.19f+.29f*speed+.16f*slip;
         V rear=origin(obj)+V{-.756f*obj[7],.756f*obj[6],0};
         float across=cam[31]-lateral(rear+V{obj[7],-obj[6],0});
         float step=(end-start)/7.f;
@@ -1658,7 +1694,7 @@ struct Stage {
             // Heavier drops leave the tread shoulder at a shallower angle
             // than the mist. Their dispersal begins at the tyre sidewall.
             float edge=(x-.074f-.068f*trail)/(.085f+.055f*trail);
-            float sheetZ=.024f+(.08f+.052f*atom)*trail-.025f*sq(trail);
+            float sheetZ=.024f+(.066f+.042f*atom)*trail-.025f*sq(trail);
             float fan=expf(-sq(edge)-sq((q.z-sheetZ+.015f*grain)/(.034f+.034f*trail))-.95f*trail);
             // The fine mist is entrained as the car speeds up. Near the
             // contact point the displaced water is still a dense sheet.
@@ -1666,7 +1702,10 @@ struct Stage {
             opacity+=density;
             // The brake and indicator face back. Spray first
             // crosses the lip, then enters the beam behind the corner.
-            float tail=density*expf(-.52f*trail)*sat((trail-.81f)*2.8f);
+            // Light leaving the lower face of the housing reaches a narrow
+            // part of the fan. It is screened behind the bumper.
+            float fall=sat(1.3f-.68f*fabsf(q.x));
+            float tail=density*expf(-.47f*trail)*sat((trail-.80f)*2.13f)*fall;
             lit+=tail;
             signal+=tail*sat(-q.x*2.f);
             // Forward beams graze the plume outside the tyre shadow.
@@ -1680,8 +1719,8 @@ struct Stage {
         float nearField=sat((-o.y-2.37f)*.23f);
         beam*=nearField;
         V illumination=V{.022f,.026f,.029f}+
-            (V{.192f,.221f,.242f}*(beam*scatter)+V{.372f,.023f,.009f}*
-                ((.068f+.88f*brake)*lit)+V{.098f,.019f,.001f}*(cam[29]*signal))*(1.f/(.0001f+opacity));
+            (V{.192f,.221f,.242f}*(beam*scatter)+V{.82f,.041f,.013f}*
+                ((.06f+.94f*brake)*lit)+V{.098f,.019f,.001f}*(cam[29]*signal))*(1.f/(.0001f+opacity));
         return blend(color,illumination,alpha*(.63f+.37f*nearField));
     }
     D V taxiSpray(V color,V eye,V dir,float limit,float jitter)const{
@@ -2126,8 +2165,9 @@ struct Stage {
         if(cam[25]<0&&objects[12*h.inst+11]==-2){
             // A tyre is curved into its contact patch. At the bottom it
             // sees very little sky and its own reflection hides the lamp.
-            float access=sat((p.z-.004f)*12.7f);
-            result=result*(.042f+.958f*access*access*(3.f-2.f*access));
+            float access=sat((p.z-.005f)*9.8f);
+            float tread=sat(1.11f-fabsf(s.n.z));
+            result=result*(.019f+.981f*access*access*(3.f-2.f*access))*(1.f-.3f*tread*(1.f-s.metal));
         }
         return result;
     }
