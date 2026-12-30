@@ -1,6 +1,6 @@
 # Preview motion and breakage
 
-Use `simulate` in [scene mode](studio.md) to propose either rigid motion or a box breaking into pieces. The two rows show the original shot and the proposed shot at the same times. No edit is applied, and no frame sequence is written. The optional proof image and JSON report are the only files created by these examples.
+Use `simulate` in [scene mode](studio.md) to try one motion model at a time. Choose rigid bodies, a breaking box, a floating sphere or inverse kinematics (IK) for a joint chain. The two rows show the original shot and the proposed shot at the same times. No edit is applied, and no frame sequence is written. The optional proof image and JSON report are the only files created by these examples.
 
 ## Tabletop example
 
@@ -64,19 +64,41 @@ Choose a static, unbevelled box with no parent or children. The box holds togeth
 
 - `point` is relative to the unscaled box centre in local metres. Choose a point in or on the box. `impulse` is a world-space vector in N·s.
 - `pieces` accepts 2–64. `mass` describes the whole box in kg. `spread` controls additional velocity variation in m/s. The fragments inherit the material.
-- The fragments collide with one another and the floor using inscribed spheres. Thin or pointed parts can visibly intersect. The result is an animation approximation. It cannot predict real material failure.
+- Floor contact uses the lowest vertices of each rotated fragment. Contact between fragments uses inscribed spheres. Thin or pointed parts can visibly intersect. The result is an animation approximation. It cannot predict real material failure.
+
+## Float a sphere
+
+Save the [pool scene](buoyancy.md) as `pool.json`. Try these frames around the initial splash and rebound.
+
+```sh
+pupilforge --backend native --scene pool.json simulate --buoyancy '{"subject":"ball","water":"pond","mass":2.85,"velocity":[0.42,0,0]}' --substeps 8 --frames 8 12 27 --out float.jpg --report float.json
+```
+
+The sphere must be a root object with a scalar radius. Choose a stationary, unrotated root water surface at unit scale. Set `mass` in kg, `velocity` in m/s, fluid `density` in kg/m³ and dimensionless `drag`. The `water` name inside `buoyancy` identifies the surface. The separate `--water` switch belongs to rigid bodies only.
+
+Check `stats.first_contact` for the entry frame and `stats.max_submerged_fraction` for the deepest immersion. A null contact indicates no entry. Without explicit proof frames the comparison includes the first contact when it falls inside the shot.
+
+## Plant a foot
+
+Save the [two-bone example](ik.md) as `step.json`. The following request fixes the foot during contact and moves it between the two holds.
+
+```sh
+pupilforge --backend native --scene step.json simulate --ik '{"root":"hip","joint":"knee","tip":"foot","pole":[0,-1,0],"targets":[{"frame":1,"position":[0,0,0.05]},{"frame":12,"position":[0,-0.19,0.18]},{"frame":18,"position":[0,-0.42,0.05]}],"contacts":[[1,7],[18,24]],"flexion":[0,145]}' --frames 1 12 24 --out step.jpg --report step.json
+```
+
+Choose a direct parent chain. For mesh joints, set `mesh` to the object that owns the rig. Supply world-space targets in metres from frame 1 and a world-space bend direction in `pole`. Contact intervals include both endpoints. `flexion` is a pair of degree limits. Check `stats.max_slip_m`, `stats.max_error_m` and `stats.clamped_frames`. If a goal is out of reach, adjust the target or root motion and compare again.
 
 ## Use with an agent
 
-Call `describe` first. Send `simulate` the current `revision` and exactly one of `bodies` or `fracture`. The following request uses the worker's current revision for the pane scene.
+Call `describe` first. Send `simulate` the current `revision` and exactly one of `bodies`, `fracture`, `buoyancy` or `ik`. The following request uses the worker's current revision for the pane scene.
 
 ```json
 {"fracture":{"subject":"pane","frame":8,"pieces":8,"seed":7},"frames":[7,11,36]}
 ```
 
-1. Optionally set `frames` to 1–3 one-based indices. This selects the comparison columns only. At 24 fps the solver uses 8 `substeps` per frame by default, adjustable from 1 to 32. The default `gravity` is [0, 0, −9.81] m/s² and `floor` is a world Z coordinate in metres.
-2. Inspect the lower row, `rows[1].rgb_change`, and `stats` (or `stats.physics` for a break). The first 24 reported contact events name the objects. A null second name denotes the floor. Check `max_overlap_m` and `coarse_steps` for possible interpenetration or missed collisions. Increase substeps and review again if necessary. Large image changes alone do not establish quality.
+1. Optionally set `frames` to 1–3 one-based indices. This selects the comparison columns only. At 24 fps the physical solvers use 8 `substeps` per frame by default, adjustable from 1 to 32. IK runs directly on the frame targets. Use `gravity` and `floor` with bodies or fracture only. The default `gravity` is [0, 0, −9.81] m/s² and `floor` is a world Z coordinate in metres.
+2. Inspect the lower row, `rows[1].rgb_change`, and `stats` (or `stats.physics` for a break). For rigid bodies and fragments, the first 24 reported contact events name the objects. A null second name denotes the floor. Check `max_overlap_m` and `coarse_steps` for possible interpenetration or missed collisions. Increase substeps and review again if necessary. Large image changes alone do not establish quality.
 3. To adopt, pass the returned **original** `revision` and `patch` unchanged to `edit`. Check that the new revision equals `candidate_revision`. Keep nulls in fracture patches to remove the original box. A stale revision requires a new simulation.
 4. Call `review` around the event, then inspect individual frames with `preview`. Use `save_scene` or `export` only after inspection on a worker configured with an output directory.
 
-The CLI and MCP action share the same replay limit. `patch_bytes` counts the ASCII JSON patch with ordinary whitespace. The action reserves 4 KiB for the 1 MiB request envelope. For an oversized edit, shorten the shot or reduce the number of moving bodies or fragments. Selecting fewer proof frames does not shrink the motion tracks.
+The CLI and MCP action share the same replay limit. `patch_bytes` counts the ASCII JSON patch with ordinary whitespace. The action reserves 4 KiB for the 1 MiB request envelope. For an oversized edit, shorten the shot or reduce the number of moving parts. Selecting fewer proof frames does not shrink the motion tracks.

@@ -79,6 +79,7 @@ class ReferenceTests(unittest.TestCase):
                     for n in range(length):
                         value = ref.frame(n + 1, 32, 16).mean()
                         self.assertAlmostEqual(value, (n * fps // 24) * 20, delta=6)
+                        self.assertAlmostEqual(ref.capture_time(n + 1), (n * fps // 24) / fps)
                     with self.assertRaises(ValueError):
                         ref.frame(length + 1, 32, 16)
 

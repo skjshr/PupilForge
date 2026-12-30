@@ -37,7 +37,8 @@ def develop(raw, exposure, layer="beauty", samples=8):
     out = (display*255+.5).astype("u1")
     if layer=="beauty" and samples<=64:
         # Avoid blurring across silhouettes. Leave high-sample finals unfiltered.
-        out = cv.bilateralFilter(out,5,65./samples**.27,1.25)
+        from .denoise import filter_rgb
+        out = filter_rgb(out,raw[:,:,3],samples)
     return out
 
 
@@ -110,6 +111,7 @@ class Studio:
                 stage.Stage(self.tracer,scene,self.signature,previous=self.active))
         reused = shot.geometry is self.active.geometry
         self.active = shot
+        self._conform_candidate = None
         return dict(**self.info(),geometry_reused=reused)
 
     def _linear(self,shot,n,height,samples,layer):
@@ -138,19 +140,24 @@ class Studio:
             if pending is not None:
                 yield pending.result()
 
-    def preview(self,frames=None,height=360,samples=8,layer="beauty",revision=None):
+    def preview(self,frames=None,height=360,samples=8,layer="beauty",revision=None,patch=None):
         start = perf_counter()
         self._check(revision)
         _settings(height,samples)
         if layer not in stage.PASSES:
             raise ValueError("Choose " + ", ".join(stage.PASSES))
-        frames = _frames(frames,self.active.frames)
-        if len(frames)*height*self.active.width(height)>18_000_000:
+        shot = self.active if patch is None else self._candidate(patch)
+        frames = _frames(frames,shot.frames)
+        if len(frames)*height*shot.width(height)>18_000_000:
             raise ValueError("Choose fewer frames or a smaller preview height")
-        images = list(self._sequence(self.active,frames,height,samples,layer,True))
+        images = list(self._sequence(shot,frames,height,samples,layer,True))
         sheet = _sheet([images]) if len(images)>1 else images[0]
-        return dict(**self.info(),frames=frames,height=height,samples=samples,layer=layer,
-                    ms=round((perf_counter()-start)*1000,2)),sheet
+        meta = dict(**self.info(),frames=frames,height=height,samples=samples,layer=layer,
+                    ms=round((perf_counter()-start)*1000,2))
+        if patch is not None:
+            meta.update(candidate_revision=shot.revision,triangles=shot.geometry.triangles,
+                        unique_shapes=len(shot.geometry.keys))
+        return meta,sheet
 
     def review(self,window=None,height=192,samples=2,revision=None):
         start = perf_counter()
@@ -201,6 +208,10 @@ class Studio:
                            stream,samples,first)
 
     def close(self):
+        from . import silhouette
+        silhouette.clear(self)
+        self.__dict__.pop('_tracked_reference',None)
+        self._conform_candidate = None
         self.cache.clear()
         self.cache_bytes = 0
         if self.reference is not None:

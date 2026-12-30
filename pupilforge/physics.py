@@ -9,6 +9,25 @@ from .stage import number
 
 _FIELDS = {"mass","velocity","angular_velocity","friction","restitution","size","radius"}
 _UP = np.array([0.,0.,1.])
+# Bound the extra work for a dense cloud or a ball trapped in a narrow gap.
+_HITS_PER_STEP = 8
+_QUERIES_PER_STEP = 128
+_QUERIES_PER_BAKE = 65_536
+_APPROACH_LIMIT = 20
+
+
+def _crossing(distance, speed, acceleration):
+    """First inward root of d + v*t + a*t²/2, or infinity if separating."""
+    if speed >= 0. and acceleration >= 0.:
+        return float("inf")
+    disc = speed*speed - 2.*distance*acceleration
+    if disc <= 0.:
+        return float("inf")
+    # Rationalized quadratic for fast arrivals from a very small distance.
+    root = sqrt(disc)
+    if speed < 0.:
+        return 2.*distance/(root-speed)
+    return (root+speed)/-acceleration
 
 
 def _triple(value, name, low, high):
@@ -121,6 +140,16 @@ class _World:
         a,b = np.triu_indices(count,1)
         keep = self.inv[a]+self.inv[b]>0.
         self.pairs = a[keep],b[keep]
+        # Sphere first for sphere/box pairs. Box/box uses discrete SAT.
+        keep &= ~(self.box[a] & self.box[b])
+        a,b = a[keep],b[keep]
+        self.sweep_pairs = np.where(self.box[a],b,a),np.where(self.box[a],a,b)
+        self.reach = np.linalg.norm(self.half[:-1],axis=1)
+        self.plane_bodies = [i for i in self.dynamic if not self.box[i] and i not in self.vertices]
+        self.ccd_hits = self.ccd_queries = self.ccd_limited_steps = 0
+        self.ccd_held_s = 0.
+        self.accel = np.zeros_like(self.p)
+        self.inertia = np.zeros((count+1,3,3))
         self.contacts = set()
         self.events = []
         self.impacts = self.coarse_steps = 0
@@ -129,7 +158,9 @@ class _World:
     def _support(self,i,normal):
         # Select the centre of the supporting face/edge for aligned contacts.
         axis = self.r[i].T @ normal
-        return self.r[i] @ (self.half[i]*np.sign(axis)*(np.abs(axis)>1.e-6))
+        # Transfer the centre of support continuously across a nearly flat
+        # face. A hard sign switch here rocks resting blocks between corners.
+        return self.r[i] @ (self.half[i]*np.clip(axis/.01,-1.,1.))
 
     def _boxes(self,a,b,delta):
         # The 6 face normals and 9 edge cross products are the separating
@@ -173,7 +204,45 @@ class _World:
         n = d/gap if gap>1.e-12 else np.array([1.,0.,0.])
         return n,depth,self.p[a]-n*self.radius[a]
 
-    def _contact(self,a,b,n,depth,point):
+    def _rest_floor(self,i):
+        """Approximate a slow flat contact by a pressure patch on the plane."""
+        up = self.r[i,2]
+        axis = abs(up).argmax()
+        if abs(up[axis]) < .99995:
+            return False
+        v,w = self.v[i],self.w[i]
+        # Preserve rising motion, real rebounds, fast rocking and tipping.
+        if not -min(.25,2*self.threshold) <= v[2] <= 0.:
+            return False
+        if sqrt(w[:2]@w[:2])*self.reach[i] > .1:
+            return False
+        half = self.half[i]
+        face = np.delete(half,axis)
+        mu = self.friction[i]
+        if mu*half[axis] > min(face) and np.linalg.norm(v[:2]) > .05:
+            return False
+
+        # Align the nearest face by the shortest arc, retaining yaw. Correct
+        # the origin by the lost support height to keep the face flush.
+        column = self.r[i,:,axis]*np.sign(up[axis])
+        x,y,z = column
+        tilt = np.array([[0.,0.,-x],[0.,0.,-y],[x,y,0.]])
+        self.p[i,2] += half[axis]-abs(up)@half
+        self.r[i] += (tilt + (tilt@tilt)/(1.+z)) @ self.r[i]
+        self.inertia[i] = (self.r[i]*self.diag[i]) @ self.r[i].T
+        # Combine sliding and twist in the same Coulomb budget. The mean
+        # square face radius is (hx²+hy²)/3 for a uniform rectangle.
+        r2 = (face@face)/3.
+        slip = sqrt(v[:2]@v[:2]+r2*w[2]*w[2])
+        if slip:
+            fraction = max(0.,1.+mu*v[2]/slip)
+            v[:2] *= fraction
+            w[2] *= fraction
+        v[2] = 0.
+        w[:2] = 0.
+        return True
+
+    def _contact(self,a,b,n,depth,point,*,arrival=False):
         # Relative speed at the contact, including the two spinning surfaces.
         ra = point-self.p[a]
         rb = point-self.p[b] if b>=0 else np.zeros(3)
@@ -182,16 +251,18 @@ class _World:
         speed = float(-n@rel)
         self.depth = max(self.depth,float(depth))
         self.active.add((a,b))
-        if (a,b) not in self.contacts and (a,b) not in self.logged:
+        if arrival or ((a,b) not in self.contacts and (a,b) not in self.logged):
             self.logged.add((a,b))
             self.impacts += 1
             if len(self.events)<24:
-                self.events.append(dict(frame=self.frame,a=self.names[a],
+                self.events.append(dict(frame=self.frame,time_s=float(self.time),a=self.names[a],
                                         b=self.names[b] if b>=0 else None,speed=max(0.,speed)))
         correction = n*(depth/inv)
         self.p[a] += correction*self.inv[a]
         if b>=0:
             self.p[b] -= correction*self.inv[b]
+        elif self.box[a] and self._rest_floor(a):
+            return
         if speed<=0:
             return
 
@@ -208,7 +279,8 @@ class _World:
                 self.w[b] -= v*j
             return j
 
-        bounce = min(self.bounce[a],self.bounce[b]) if speed>self.threshold else 0.
+        threshold = .05 if arrival else self.threshold
+        bounce = min(self.bounce[a],self.bounce[b]) if speed>threshold else 0.
         hit = impulse(n,(1.+bounce)*speed,float("inf"))
         mu = self.friction[a] if b<0 else sqrt(self.friction[a]*self.friction[b])
         if mu>0:
@@ -218,16 +290,161 @@ class _World:
             if slip>1.e-10:
                 impulse(tangent/slip,slip,mu*hit)
 
-    def step(self,g,dt,floor):
-        dyn = self.dynamic
-        # Measure travel before impulses can stop a fast body at contact.
-        travel = dt*(self.v[dyn]+.5*dt*g)
-        self.coarse_steps += int((np.linalg.norm(travel,axis=1)>self.width[dyn]).any())
-        self.p[dyn] += travel
-        self.v[dyn] += dt*g
-        self.r = _advance(self.r,self.w[:-1],dt)
-        self.inertia = np.zeros((len(self.names)+1,3,3))
+    def _sweep_pair(self,a,b,limit):
+        """Find contact with a swept sphere using conservative advancement.
+
+        The nearest point supplies a separating plane. The sphere cannot touch
+        sooner than its accelerated path reaches that plane. For a moving box,
+        bound rotation toward the plane by its maximum corner speed. Recompute
+        the plane at each proposed arrival, including rounded edge/corner hits.
+        """
+        offset = self.p[a]-self.p[b]
+        velocity = self.v[a]-self.v[b]
+        accel = self.accel[a]-self.accel[b]
+        radius = self.radius[a]+self.radius[b]
+        tol = max(1.e-12,1.e-8*radius)
+        box = self.box[b]
+        spin = self.w[b]
+        rotation_bound = sqrt(spin@spin)*self.reach[b] if box else 0.
+        t = 0.
+        for _ in range(_APPROACH_LIMIT):
+            delta = offset + t*(velocity+.5*t*accel)
+            if box:
+                basis = self.r[b]
+                if t and rotation_bound:
+                    basis = _advance(basis[None],spin[None],t)[0]
+                local = basis.T @ delta
+                arm = basis @ local.clip(-self.half[b],self.half[b])
+                delta -= arm
+            distance = sqrt(delta@delta)
+            gap = distance-radius
+            if gap < -tol or distance == 0.:
+                # Overlap at the start belongs to the penetration solver.
+                return None
+            n = delta/distance
+            speed = n@(velocity+t*accel)
+            if gap <= tol:
+                if rotation_bound:
+                    speed -= n@_cross(spin,arm)
+                if speed < -1.e-7:
+                    return t,n
+                # At tangency a new parabola can leave and re-enter a thin
+                # static surface within the very same substep. At rest,
+                # split before gravity alone moves half a radius through it.
+                if not t and not rotation_bound and n@accel < 0.:
+                    pull = -n@accel
+                    if speed > 1.e-7:
+                        t = 2.*speed/pull
+                        if t<=limit:
+                            continue
+                    elif pull*limit*limit > radius:
+                        return sqrt(radius/pull),None
+                return None
+            t += _crossing(gap,speed-rotation_bound,n@accel)
+            if t>limit:
+                return None
+        self.limited = True
+        return None
+
+    def _next_hit(self,dt,floor):
+        first = None
+        if floor is not None:
+            for i in self.plane_bodies:
+                gap = self.p[i,2]-floor-self.radius[i]
+                vz,gz = self.v[i,2],self.accel[i,2]
+                if gap > dt*(abs(vz)+.5*dt*abs(gz)):
+                    continue
+                if gap <= 1.e-12 and abs(vz)<1.e-7:
+                    continue  # Resting support goes to the discrete solver.
+                t = _crossing(max(0.,gap),vz,gz)
+                if t<=dt:
+                    first = t,i,-1,_UP
+                    dt = t
+
+        x,y = self.sweep_pairs
+        if not len(x):
+            return first
+        # Swept AABB. A parabolic arc departs from its chord by at most
+        # |relative acceleration|*dt²/8. Include the rotating box corners.
+        v = self.v[x]-self.v[y]
+        a = self.accel[x]-self.accel[y]
+        half_motion = (.5*dt)*v + (.25*dt*dt)*a
+        width = (self.radius[x]+self.radius[y])[:,None]
+        if self.has_boxes:
+            current = np.abs(self.r) @ self.half[:-1,:,None]
+            swept = self.reach*dt*np.linalg.norm(self.w[:-1],axis=1)
+            width = width + current[y,:,0]+swept[y,None]
+        center = self.p[x]-self.p[y]+half_motion
+        width = width+abs(half_motion)+(.125*dt*dt)*abs(a)
+        candidates = np.flatnonzero((abs(center)<=width).all(axis=1))
+        for index in candidates:
+            if self.ccd_queries >= self.query_limit:
+                self.limited = True
+                break
+            self.ccd_queries += 1
+            i,j = x[index],y[index]
+            result = self._sweep_pair(i,j,dt)
+            if result is not None:
+                dt,n = result
+                first = dt,i,j,n
+        return first
+
+    def _travel(self,dt):
+        if dt:
+            self.p += dt*(self.v[:-1]+(.5*dt)*self.accel)
+            self.v[:-1] += dt*self.accel
+            if self.w.any():
+                self.r = _advance(self.r,self.w[:-1],dt)
         self.inertia[:-1] = (self.r*self.diag[:-1,None,:]) @ self.r.transpose(0,2,1)
+
+    def release(self,frame,floor):
+        # A sweep starts outside its target. Resolve authored overlaps before
+        # fast bodies can cross it, preserving the original release key.
+        self.frame,self.time = frame,(frame-1)/tracks._FPS
+        self.active,self.logged = set(),set()
+        self._travel(0.)
+        self._solve(floor)
+        self.contacts = self.active
+
+    def step(self,dt,floor,start_time):
+        dyn = self.dynamic
+        travel = dt*(self.v[dyn]+.5*dt*self.accel[dyn])
+        self.coarse_steps += int((np.linalg.norm(travel,axis=1)>self.width[dyn]).any())
+        self.active,self.logged = set(),set()
+        self.query_limit = min(_QUERIES_PER_BAKE,self.ccd_queries+_QUERIES_PER_STEP)
+        self.limited = False
+        remaining = dt
+        for _ in range(_HITS_PER_STEP):
+            arrival = self._next_hit(remaining,floor)
+            if arrival is None:
+                break
+            elapsed,i,j,n = arrival
+            self._travel(elapsed)
+            remaining -= elapsed
+            self.time = start_time+(dt-remaining)
+            if n is None:
+                self._solve(floor)
+            else:
+                depth = max(0.,floor+self.radius[i]-self.p[i,2]) if j<0 else 0.
+                self._contact(i,j,n,depth,self.p[i]-n*self.radius[i],arrival=True)
+                self.ccd_hits += 1
+            if remaining <= 1.e-14:
+                break
+        else:
+            self.limited = True
+            # Keep the world synchronized at the last safe hit.
+            # Advancing unchecked here would let a trapped ball escape.
+            self.ccd_held_s += remaining
+            remaining = 0.
+
+        self.ccd_limited_steps += int(self.limited)
+        self._travel(remaining)
+        self.time = start_time+dt
+        self._solve(floor)
+        self.contacts = self.active
+
+    def _solve(self,floor):
+        dyn = self.dynamic
         extent = np.abs(self.r) @ self.half[:-1,:,None]
         extent = extent[:,:,0]+self.radius[:-1,None]
         # Irregular shards use a cheap proxy for pairs. Their lowest vertex
@@ -238,7 +455,6 @@ class _World:
             for i,vertices in self.vertices.items():
                 heights[i] = vertices @ self.r[i,2]
                 bottom[i] = -heights[i].min()
-        self.active,self.logged = set(),set()
         # Repeat for contact chains (e.g. a ball on another ball).
         x,y = self.pairs
         for _ in range(3):
@@ -260,9 +476,12 @@ class _World:
                     else:
                         arm = self._support(i,-_UP) if self.box[i] else -_UP*self.radius[i]
                     self._contact(i,-1,_UP,depth[i],self.p[i]+arm)
+                    if self.box[i]:
+                        # A settling face can change orientation in _contact.
+                        extent[i] = abs(self.r[i]) @ self.half[i]
+                        bottom[i] = extent[i,2]
             if not self.active or all(b<0 for _,b in self.active):
                 break
-        self.contacts = self.active
 
 
 def bake(document, *, bodies, gravity=(0.,0.,-9.81), floor=0., substeps=8, start_frame=1):
@@ -281,13 +500,16 @@ def bake(document, *, bodies, gravity=(0.,0.,-9.81), floor=0., substeps=8, start
     if floor is not None:
         number(floor,-1.e7,1.e7,"floor")
     world = _World(document,bodies,frames,start)
+    world.accel[world.dynamic] = g
+    world.has_boxes = bool(world.box.any())
     dt = 1./(tracks._FPS*substeps)
     world.width = world.half[:-1].min(axis=1)+world.radius[:-1]
     world.threshold = max(.05,1.5*np.linalg.norm(g)*dt)
+    world.release(start_frame,floor)
     for i in range(start+1,frames):
         world.frame = i+1
-        for _ in range(substeps):
-            world.step(g,dt,floor)
+        for step in range(substeps):
+            world.step(dt,floor,((i-1)*substeps+step)*dt)
         world.path[i,:,:3] = world.p
         world.path[i,:,3:6] = _angles(world.r,world.path[i-1,:,3:6])
     if not (abs(world.path[:,:,:6])<=1.e7).all():
@@ -307,5 +529,8 @@ def bake(document, *, bodies, gravity=(0.,0.,-9.81), floor=0., substeps=8, start
     stats = dict(frames=frames,substeps=substeps,start_frame=start_frame,dynamic=len(edits),
                  static=len(bodies)-len(edits),contacts=world.impacts,events=world.events,
                  max_overlap_m=world.depth,coarse_steps=world.coarse_steps,
+                 ccd_hits=world.ccd_hits,ccd_queries=world.ccd_queries,
+                 ccd_limited_steps=world.ccd_limited_steps,
+                 ccd_held_s=float(world.ccd_held_s),
                  ms=round(1000*(perf_counter()-t),2))
     return dict(objects=edits),stats

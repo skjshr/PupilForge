@@ -61,21 +61,78 @@ with a sphere proxy and up to 4096 vertices also uses its lowest transformed
 vertex for plane contacts. This lets a shard land on its tip while pair tests
 still use spheres.
 
+## Fast impacts
+
+Continuous collision detection (CCD) runs automatically in `bake` and
+[`simulate --bodies`](simulation.md). Give a projectile a sphere proxy and
+include its target in `bodies`. The solver corrects initial overlaps before
+motion, preserving the authored release key. Start with separated proxies
+to avoid a visible correction. The solver finds the first impact within a
+substep, applies the impulse there and advances through the remaining time.
+
+| Contact | Detection |
+| --- | --- |
+| Sphere against sphere or oriented box | Swept, including translation and box rotation |
+| Sphere against the floor plane | Swept under constant acceleration |
+| Mesh with vertex-based floor contact | Discrete for the floor, swept sphere for pairs |
+| Box against box or floor | Discrete |
+
+For example, a ball travelling at 96 m/s covers 4 m in one frame. This
+checks a bounce off a 6 mm plate even with one substep per frame.
+
+```python
+from pupilforge.physics import bake
+
+scene = {
+    "frames": 3,
+    "materials": {"steel": {"metal": 0.8}},
+    "objects": {
+        "ball": {"shape": "sphere", "material": "steel", "radius": 0.1,
+                 "position": [0, 0, 1]},
+        "plate": {"shape": "box", "material": "steel", "size": [0.006, 2, 2],
+                  "position": [1, 0, 1]},
+    },
+}
+patch, stats = bake(scene, gravity=[0, 0, 0], floor=None, substeps=1, bodies={
+    "ball": {"velocity": [96, 0, 0], "restitution": 1},
+    "plate": {"mass": 0, "restitution": 1},
+})
+print(round(stats["events"][0]["time_s"], 8))  # 0.00934375
+print(round(patch["objects"]["ball"]["keys"][1]["position"][0], 3))  # -2.206 m
+```
+
+The output still has one key per frame. Both sampled poses lie to the left
+of the plate. Review the event time when both the impact and rebound fit
+between frames.
+
 ## Review and limits
 
 Inspect the first impact and the resting pose. `events` lists the first 24
-contact onsets, including the output frame, object names `a` and `b` (null for
-the plane) and closing `speed` in m/s. `contacts` counts all onsets including
-initial overlaps. `max_overlap_m` measures the deepest penetration before
-correction. `coarse_steps` counts substeps where a body travels faster than
-its smallest proxy half extent per step. Increase substeps when this is high
-or contact times change across runs. A zero count cannot rule out tunnelling.
+contact onsets. Each includes the output frame, `time_s` in seconds since
+frame 1 (even with a later release), object names `a` and `b` (null for the
+plane) and closing `speed` in m/s. Discrete events use the detection time.
+`contacts` counts all detected onsets. `max_overlap_m` measures the deepest
+detected penetration before correction.
+
+- `coarse_steps` counts substeps where predicted travel exceeds a body's
+  smallest proxy half extent. This can be high even for a successful sweep.
+- `ccd_hits` counts swept impacts. `ccd_queries` counts detailed pair checks,
+  excluding the plane. The solver allows 20 advances per pair check, 128
+  checks per substep and 65,536 per bake. Unresolved pairs can tunnel.
+- `ccd_limited_steps` counts substeps that ran into a limit. After eight
+  impact or support splits in one substep, all bodies pause for any time
+  left in that substep. `ccd_held_s` totals the skipped seconds.
+
+If time was skipped, increase `substeps` and compare event times and poses.
+If the total query budget was exhausted, reduce the number of interacting
+bodies or shorten the bake. Zero warnings cannot guarantee every impact.
 
 The solver uses constant gravity, world-axis spin and sequential impulses at
 one representative point per contact. It handles sphere pairs, sphere against
 box and oriented box pairs, with up to three correction passes per substep.
-Slow impacts suppress bounce to help resting contacts. Expect approximations
-for stacks, edge impacts, thin debris and high spin. Collisions are sampled at
-discrete times. The model omits gyroscopic precession, rolling resistance,
+Slow impacts suppress bounce to help resting contacts. A slowly settling box
+can align a nearly horizontal face with the floor. Expect approximations
+for stacks, edge impacts, thin debris and high spin.
+The model omits gyroscopic precession, rolling resistance,
 deformation and fluid forces. Mesh pairs use their proxies even when a corner
 extends beyond one. Keep generous separation between unconnected pieces.

@@ -23,7 +23,7 @@ class PoseProbe:
         self.calls += 1
         w, h = map(int, camera[:2])
         image = np.zeros((h,w,4), "f")
-        image[:,:,:2] = [len(objects)/20, abs(objects[0,5])*.12]
+        image[:,:,:3] = [len(objects)/20, abs(objects[0,5])*.12, np.abs(objects[:,5]).mean()*.2]
         return image
 
     def close(self):
@@ -71,9 +71,37 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual(report["frames"],[7,9,18])
         self.assertEqual(report["stats"]["pieces"],4)
 
+    def test_water_entry_and_replay(self):
+        self.studio.edit(self.studio.revision,patch={"objects":{
+            "pond":dict(shape="water",size=[4,3],resolution=[24,18],depth=1.,material="oak")}})
+        report = self.take(buoyancy={"subject":"ball","water":"pond","mass":8.},substeps=12)
+        self.assertEqual(report["mode"],"buoyancy")
+        self.assertEqual(report["stats"]["substeps"],12)
+        self.assertEqual(report["frames"][1],round(report["stats"]["first_contact"]))
+        self.assertGreater(report["stats"]["max_submerged_fraction"],0.)
+
+    def test_planted_foot_and_replay(self):
+        parts = {"hip":dict(position=[0,.1,.85]),
+                 "knee":dict(position=[0,0,-.43],parent="hip"),
+                 "foot":dict(position=[0,0,-.43],parent="knee")}
+        for obj in parts.values():
+            obj.update(shape="sphere",radius=.04,material="oak")
+        self.studio.edit(self.studio.revision,patch={"objects":parts})
+        report = self.take(ik=dict(root="hip",joint="knee",tip="foot",pole=[0,-1,0],
+                                   contacts=[[1,6]],targets=[
+                                       dict(frame=1,position=[0,0,.05]),
+                                       dict(frame=12,position=[0,-.19,.18])]),
+                           frames=[1,6,12])
+        self.assertEqual(report["mode"],"ik")
+        self.assertLess(report["stats"]["max_slip_m"],1.e-5)
+        self.assertIn("knee",report["patch"]["objects"])
+
     def test_invalid_or_unreplayable_request_never_renders(self):
         body = {"ball":{}}
         for args in ({},dict(bodies=body,fracture={}),dict(fracture={"frame":1}),
+                     dict(ik={},buoyancy={}),dict(ik=[]),dict(buoyancy={}),
+                     dict(bodies=body,buoyancy={}),dict(ik={},water=True),
+                     dict(ik={"root":"foot"}),dict(buoyancy={},floor=-1),
                      dict(fracture=dict(subject="pane",frame=3),start_frame=2),
                      dict(bodies=body,frames=[1,2,3,4]),dict(bodies=body,frames=[0])):
             with self.subTest(args=args), self.assertRaises(ValueError):

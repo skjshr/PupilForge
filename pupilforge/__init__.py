@@ -1,5 +1,5 @@
 """Local 3D scene rendering and visual iteration for agents and people."""
-__version__ = "0.27.0"
+__version__ = "0.28.0"
 CITY_FRAMES = 144
 BOULEVARD_INTRO = 48
 BOULEVARD_FRAMES = CITY_FRAMES + BOULEVARD_INTRO

@@ -87,6 +87,115 @@ class PhysicsTests(unittest.TestCase):
             bottom = (vertices @ rotation[2]).min()*1.5 + key["position"][2]
             self.assertGreaterEqual(bottom, -1.e-8)
 
+    def test_high_speed_opposing_balls_exchange_velocity_between_frames(self):
+        doc = dict(scene(a=BALL, b=dict(BALL, position=[1, 0, 1])), frames=3)
+        patch, stats = physics.bake(doc, gravity=ZERO, floor=None, substeps=1, bodies={
+            "a": {"velocity": [96, 0, 0], "restitution": 1},
+            "b": {"velocity": [-96, 0, 0], "restitution": 1},
+        })
+        self.assertEqual(stats["ccd_hits"], 1)
+        self.assertEqual(stats["ccd_limited_steps"], 0)
+        self.assertAlmostEqual(stats["events"][0]["time_s"], .8/192.)
+        for name, x in [("a", -3.2), ("b", 4.2)]:
+            self.assertAlmostEqual(patch["objects"][name]["keys"][1]["position"][0], x)
+
+    def test_slight_overlap_is_resolved_before_launch(self):
+        # The ball starts 10 micrometres inside the facing surface. An inward
+        # launch reflects, while an outward launch keeps its original speed.
+        ball = dict(BALL, position=[.89701, 0, 1])
+        wall = dict(shape="box", size=[.006, 2, 2], position=[1, 0, 1])
+        doc = dict(scene(a=ball, b=wall), frames=4)
+        for vx, outgoing in [(96, -48), (-96, -96)]:
+            patch, stats = physics.bake(doc, gravity=ZERO, floor=None, start_frame=2, bodies={
+                "a": {"velocity": [vx, 0, 0], "restitution": .5},
+                "b": {"mass": 0, "restitution": 1},
+            })
+            keys = patch["objects"]["a"]["keys"]
+            self.assertEqual(keys[1]["position"], ball["position"])
+            self.assertAlmostEqual(keys[2]["position"][0], .897+outgoing/24)
+            self.assertAlmostEqual(stats["max_overlap_m"], .00001)
+            self.assertEqual(stats["contacts"], 1)
+            self.assertEqual(stats["events"][0]["frame"], 2)
+            self.assertAlmostEqual(stats["events"][0]["time_s"], 1/24)
+
+    def test_thin_rotated_plate_and_rounded_corner_miss(self):
+        wall = dict(shape="box", size=[.006, 2, 2], position=[1, 0, 1])
+        bodies = {"a": {"velocity": [96, 0, 0], "restitution": 1, "friction": 0},
+                  "b": {"mass": 0, "restitution": 1}}
+        doc = dict(scene(a=BALL, b=dict(wall, rotation=[0, 0, 45])), frames=3)
+        patch, stats = physics.bake(doc, gravity=ZERO, floor=None, substeps=1, bodies=bodies)
+        at_hit = 1-.103*np.sqrt(2)
+        xyz = patch["objects"]["a"]["keys"][1]["position"]
+        np.testing.assert_allclose(xyz, [at_hit, at_hit-4, 1], atol=1.e-9)
+        self.assertEqual(stats["contacts"], 1)
+        # Both coordinates enter the inflated AABB but miss the rounded tip.
+        doc["objects"] = dict(a=dict(BALL, position=[0, 1.08, 2.08]), b=wall)
+        patch, stats = physics.bake(doc, gravity=ZERO, floor=None, substeps=1, bodies=bodies)
+        self.assertEqual(stats["contacts"], 0)
+        self.assertEqual(patch["objects"]["a"]["keys"][1]["position"][0], 4)
+
+    def test_translating_and_spinning_thin_plate(self):
+        wall = dict(shape="box", size=[.006, 2, 2], position=[1, 0, 1])
+        doc = dict(scene(a=BALL, b=wall), frames=3)
+        bodies = {"a": {"velocity": [96, 0, 0], "restitution": 1, "friction": 0},
+                  "b": {"velocity": [-24, 0, 0], "mass": 100, "restitution": 1,
+                        "angular_velocity": [0, 0, 200]}}
+        patch, stats = physics.bake(doc, gravity=ZERO, floor=None, substeps=1, bodies=bodies)
+        self.assertEqual(stats["ccd_hits"], 1)
+        # At contact the relative X separation projected on the rotating
+        # plate normal must equal its half-thickness plus the ball radius.
+        t = stats["events"][0]["time_s"]
+        self.assertAlmostEqual((1-120*t)*np.cos(np.radians(200*t)), .103)
+        self.assertLess(patch["objects"]["a"]["keys"][1]["position"][0], 0.)
+
+    def test_millimetre_ball_returns_and_rests_on_thin_support(self):
+        ball = dict(BALL, radius=.001, position=[0, 0, .002])
+        doc = dict(scene(a=ball, b=dict(shape="box", size=[1, 1, .002])), frames=3)
+        patch, stats = physics.bake(doc, floor=None, substeps=1, bodies={
+            "a": {"velocity": [0, 0, .12], "restitution": 0}, "b": {"mass": 0},
+        })
+        self.assertAlmostEqual(stats["events"][0]["time_s"], .24/9.81)
+        self.assertEqual(stats["ccd_limited_steps"], 0)
+        for k in patch["objects"]["a"]["keys"]:
+            self.assertAlmostEqual(k["position"][2], .002)
+
+    def test_accelerated_plane_hit_and_remainder(self):
+        doc = dict(scene(a=BALL), frames=7)
+        patch, stats = physics.bake(doc, substeps=1, start_frame=5,
+                                    bodies={"a": {"velocity": [0, 0, -96], "restitution": .6}})
+        speed = np.sqrt(96**2+2*9.81*.9)
+        t = 1.8/(96+speed)
+        remaining = 1/24-t
+        self.assertAlmostEqual(stats["events"][0]["time_s"], t+4/24)
+        self.assertAlmostEqual(stats["events"][0]["speed"], speed)
+        self.assertAlmostEqual(patch["objects"]["a"]["keys"][5]["position"][2],
+                               .1+.6*speed*remaining-4.905*remaining**2)
+        self.assertLess(stats["max_overlap_m"], 1.e-9)
+
+    def test_ricochet_limit_reports_held_time(self):
+        wall = dict(shape="box", size=[.006, 2, 2], position=[0, 0, 1])
+        doc = dict(scene(a=dict(BALL, position=[.2, 0, 1]), b=wall,
+                         c=dict(wall, position=[.4, 0, 1])), frames=3)
+        bodies = {"a": {"velocity": [96, 0, 0], "restitution": 1},
+                  "b": {"mass": 0, "restitution": 1}, "c": {"mass": 0, "restitution": 1}}
+        patch, stats = physics.bake(doc, gravity=ZERO, floor=None, substeps=1, bodies=bodies)
+        self.assertGreater(stats["ccd_limited_steps"], 0)
+        self.assertGreater(stats["ccd_held_s"], 0.)
+        for key in patch["objects"]["a"]["keys"]:
+            self.assertTrue(.103-1.e-8 <= key["position"][0] <= .297+1.e-8)
+        _, refined = physics.bake(doc, gravity=ZERO, floor=None, substeps=8, bodies=bodies)
+        self.assertEqual(refined["ccd_limited_steps"], 0)
+        self.assertEqual(refined["ccd_held_s"], 0.)
+
+    def test_spinning_box_settles_on_its_face(self):
+        block = dict(shape="box", size=[.3, .25, .2], position=[1, 0, 1], rotation=[10, 20, 30])
+        patch, _ = physics.bake(dict(scene(a=block), frames=96),
+                                bodies={"a": {"angular_velocity": [60, 0, 30]}})
+        keys = patch["objects"]["a"]["keys"]
+        self.assertAlmostEqual(keys[-1]["position"][2], .1)
+        for field in ("position", "rotation"):
+            np.testing.assert_allclose(keys[-12][field], keys[-1][field], atol=1.e-7)
+
     def test_invalid_or_ambiguous_bodies(self):
         for body in ({"mass": 0}, {"mass": -1}, {"friction": float("nan")},
                      {"radius": .3, "size": [1]*3}, {"speed": 2}, {"velocity": [True]*3}):

@@ -2,7 +2,7 @@
 
 PupilForge is a local 3D renderer for agents and artists. Start with a brief in Codex or Claude Code. The agent builds a scene from objects, materials, lights and animation tracks, then inspects the rendered frames and revises the shot in one worker. The same renderer runs from Python, a CLI or a stdio MCP server.
 
-[Download v0.27.0](https://github.com/skjshr/PupilForge/releases/tag/v0.27.0) · [Run a scene](docs/studio.md) · [Scene JSON](docs/scene-format.md) · [Agent setup](docs/agents.md) · [Contributing](CONTRIBUTING.md)
+[Download v0.28.0](https://github.com/skjshr/PupilForge/releases/tag/v0.28.0) · [Run a scene](docs/studio.md) · [Scene JSON](docs/scene-format.md) · [Agent setup](docs/agents.md) · [Contributing](CONTRIBUTING.md)
 
 ![A brass lens on a repair bench and a satellite above a planet, rendered from two independent scene files.](docs/studio.jpg)
 
@@ -10,7 +10,13 @@ PupilForge is a local 3D renderer for agents and artists. Start with a brief in 
 
 ## Iterate against a real reference
 
-Start one [reference session](docs/matching.md) to compare a 3D scene with a local photograph or video. The agent can trace a visible discrepancy back to the objects and materials involved, test changes to the scene and recheck other times before committing an edit. PupilForge reports image differences. The reviewing agent still needs to judge realism.
+For motion, use [conform](docs/conform.md) with a short local video. It tracks a visible subject, tests changes to the 3D scene and withholds alternating observations to check the result. An agent can inspect the proposed geometry, motion and floor contact before applying anything. The optional comparison MP4 includes the original footage.
+
+```sh
+pupilforge --backend native --scene model.json --reference motion.mp4 serve
+```
+
+For light, colour and composition, start one [reference session](docs/matching.md) to compare a 3D scene with a local photograph or video. The agent can trace a visible discrepancy back to the objects and materials involved, test changes to the scene and recheck other times before committing an edit. PupilForge reports image differences. The reviewing agent still needs to judge realism.
 
 ```sh
 pupilforge --backend native --scene model.json --reference photo.jpg serve
@@ -30,7 +36,7 @@ pupilforge --backend native --scene orbit review --out events.jpg
 pupilforge --backend native --scene new serve
 ```
 
-The [agent workflow](docs/studio.md#direct-a-shot-with-an-agent) includes replacing a scene in RAM, loading host-provided OBJ meshes and textures, comparing edits, fitting the camera to visible geometry, searching lighting and checking motion. The agent supplies the scene design and judges the pictures. Realism still depends on assets, animation and lighting. Version 0.27 adds simulation and deformation tools. It still needs authored rigs, collision shapes and scene design. **Rebuild the native scene tracer when upgrading from 0.26.**
+The [agent workflow](docs/studio.md#direct-a-shot-with-an-agent) includes replacing a scene in RAM, loading host-provided OBJ meshes and textures, comparing edits, fitting the camera to visible geometry, searching lighting and checking motion. The agent supplies the scene design and judges the pictures. Realism still depends on assets, animation and lighting. See [inverse kinematics](docs/ik.md), [buoyancy](docs/buoyancy.md) and [continuous contact limits](docs/physics.md) for supported constraints. Supply your own rigs and collision shapes. **Rebuild the native scene tracer when upgrading from 0.26.**
 
 ## Check a render without a compiler
 

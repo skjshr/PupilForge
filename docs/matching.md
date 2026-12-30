@@ -1,5 +1,7 @@
 # Match a render against a photo or video
 
+For shape, motion and floor contact, run [conform](conform.md) before grading the shot.
+
 Use a trusted local reference you have permission to share with the reviewing client. Start the worker with `--scene` and `--reference` **before** `serve`. The client can change the 3D scene and propose alternatives. Only the host selects the media path. The reference is never composited into the scene.
 
 **Privacy.** The comparison image includes pixels from the reference. A connected agent may send that image to its model provider. Run from the CLI without an agent for local-only comparison. Keep the proof and the JSON report private if the reference or scene is private. The report contains reference metadata, a short content identifier and proposed edits, including any geometry they introduce.

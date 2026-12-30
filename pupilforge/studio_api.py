@@ -28,12 +28,13 @@ def tools(writable,has_reference=False):
     obj = dict(type="object")
     add("describe","Read the scene, coordinate system, controls and current revision. "
         "Request document=true to inspect or retain the JSON for replay.",document=dict(type="boolean"))
+    saved = {"candidate_revision":rev} if has_reference else {}
     add("edit","Commit a JSON merge patch or replace the whole scene in this worker. "
         "Null removes a key. Arrays replace whole arrays. Requires current revision. "
         "Agent requests can reuse loaded assets but cannot open new files.",
-        ("revision",),revision=rev,patch=obj,scene=obj)
+        ("revision",),revision=rev,patch=obj,scene=obj,**saved)
     add("preview","Render matching times from this scene. Inspect geometry and lighting separately.",
-        frames=_array(frame,1,6),layer=dict(type="string",enum=list(PASSES)),**query)
+        frames=_array(frame,1,6),layer=dict(type="string",enum=list(PASSES)),**query,**saved)
     add("compare","Preview JSON merge patches separately. First row is original. Apply a chosen "
         "patch with edit. This action keeps the original scene.",("patches",),
         patches=_array(obj,1,6),frames=_array(frame,1,4),**dict(query,height=_range(32,720)))
@@ -53,12 +54,27 @@ def tools(writable,has_reference=False):
     add("review","Inspect every time in this shot or inclusive [first,last] window. "
         "Give at least three frames. Check the returned evidence for missed defects.",
         window=_array(frame,2,2),**query)
-    add("simulate","Preview rigid motion or triggered fragmentation. Supply either bodies "
+    add("simulate","Choose one mode: ik (joint targets), buoyancy (sphere and water), bodies "
         "(object names to mass, velocity, restitution, friction) or fracture "
         "(subject, frame, optional point, impulse and pieces). Apply the returned patch with edit.",
-        bodies=obj,fracture=obj,water=dict(type="boolean",description="Generate ripples at sphere crossings."),frames=_array(frame,1,3),revision=rev,start_frame=frame,
+        bodies=obj,fracture=obj,ik=obj,buoyancy=obj,water=dict(type="boolean",description="Generate ripples at sphere crossings."),frames=_array(frame,1,3),revision=rev,start_frame=frame,
         substeps=_range(1,32),floor=dict(type="number"),gravity=_array(dict(type="number"),3,3))
     if has_reference:
+        add("conform","Fit one visible 3D object to a fixed-camera video over 8 to 48 frames. "
+            "The first-frame roi is [x,y,w,h] in the centre-cropped reference, normalized from top left. "
+            "Default uses the rendered bounds. Tracked mode proposes 3D shape and motion changes. "
+            "Use grounded for a box or ellipsoid in continuous contact with a flat floor. "
+            "Use ballistic only for a freely moving sphere with a known camera, gravity and floor. "
+            "Carve tests an inferred mesh for a rigid box. Stabilize handles small handheld jitter. "
+            "Use compact=true to keep large patches here. Preview or edit with both revision and "
+            "candidate_revision. Inspect confidence, withheld frames, physics and proof first.",
+            ("subject",),subject=dict(type="string"),stabilize=dict(type="boolean"),
+            full=dict(type="boolean"),carve=dict(type="boolean"),compact=dict(type="boolean"),
+            roi=_array(dict(type="number",minimum=0,maximum=1),4,4),
+            window=_array(frame,2,2),reference_start=_range(1,10000000),rounds=_range(0,6),
+            mode=dict(type="string",enum=["tracked","ballistic","grounded"]),floor=dict(type="number"),
+            max_accel=dict(type="number",minimum=.001,maximum=1.e9),
+            gravity=dict(type="number",minimum=.01,maximum=100),patches=_array(obj,1,6),revision=rev)
         add("match","Diagnose a shot against the host photo or video. Rows show reference, original, "
             "proposal and residual. Use aligned only for matching views. Inspect the worst region, "
             "send optional alternative patches and re-run. Zero rounds only measures. Accept with edit.",
@@ -117,6 +133,16 @@ def action(studio,name,args,directory=None):
         raise ValueError("Missing or null scene argument")
     if name=="describe":
         return describe(studio,**args),None
+    if name in ("edit","preview") and "candidate_revision" in args:
+        saved = getattr(studio,"_conform_candidate",None)
+        if (not saved or args.get("revision")!=studio.revision or
+                (args["revision"],args["candidate_revision"])!=saved[:2]):
+            raise ValueError("No matching proposal for this scene. Run conform again.")
+        if "patch" in args or "scene" in args:
+            raise ValueError("Choose one candidate or a manual edit")
+        args = dict(args)
+        args.pop("candidate_revision")
+        args["patch"] = json.loads(saved[2])
     if name=="edit":
         return studio.edit(**args),None
     if name=="save_scene":
@@ -124,6 +150,25 @@ def action(studio,name,args,directory=None):
         return save(studio,dest,args["revision"]),None
     if name=="export":
         return studio.export(directory,**args),None
+    if name=="conform":
+        from .conform import conform
+        args = dict(args)
+        compact = args.pop("compact",False)
+        if type(compact) is not bool:
+            raise ValueError("Expected boolean compact")
+        meta,picture = conform(studio,**args)
+        studio._conform_candidate = None
+        if meta["patch"]:
+            studio._conform_candidate = (meta["revision"],meta["candidate_revision"],
+                                         _canonical(meta["patch"]))
+        if compact:
+            meta.pop("patch")
+            for report in (meta["before"],meta["after"],*(meta["validation"] or {}).values()):
+                if isinstance(report,dict):
+                    report.pop("per_frame",None)
+            for row in meta["history"]:
+                row["attempts"] = len(row.pop("trials"))
+        return meta,picture
     if name=="match":
         from .matching import match
         return match(studio,**args)
@@ -171,4 +216,9 @@ def cli(backend,scene,name,args,directory,out,reference=None):
             return save(studio,out,args.pop("revision",studio.revision)),None
         if name=="export":
             args.setdefault("revision",studio.revision)
-        return action(studio,name,args,directory)
+        proof = args.pop("proof_video",None)
+        meta,image = action(studio,name,args,directory)
+        if proof is not None:
+            from . import replay
+            meta["proof_video"] = replay.write(studio,meta,proof)
+        return meta,image

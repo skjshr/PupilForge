@@ -79,6 +79,22 @@ def parser():
     compose.add_argument("--fill",type=float,help="Largest subject span as a fraction of frame width or height")
     compose.add_argument("--out",type=Path)
     compose.add_argument("--report",type=Path)
+    fit=cmds.add_parser("conform",help="Fit a 3D subject to an observed video silhouette and its motion")
+    fit.add_argument("--subject",required=True)
+    fit.add_argument("--full",action="store_true",help="Measure up to 1080p using a larger RAM budget")
+    fit.add_argument("--carve",action="store_true",help="Refine a box into an indexed mesh from silhouettes")
+    fit.add_argument("--proof-video",type=Path,help="Optional local comparison MP4 including reference frames")
+    fit.add_argument("--stabilize",action="store_true",help="Compensate small camera motion while tracking")
+    fit.add_argument("--roi",type=float,nargs=4,metavar=("X","Y","WIDTH","HEIGHT"))
+    fit.add_argument("--window",type=int,nargs=2,metavar=("FIRST","LAST"))
+    fit.add_argument("--reference-start",type=int)
+    fit.add_argument("--mode",choices=["tracked","ballistic","grounded"])
+    fit.add_argument("--gravity",type=float)
+    fit.add_argument("--max-accel",type=float,help="Peak centre acceleration in m/s^2")
+    fit.add_argument("--floor",type=float)
+    fit.add_argument("--rounds",type=int)
+    fit.add_argument("--revision")
+    fit.add_argument("--patches",type=json.loads)
     match=cmds.add_parser("match",help="Compare with the host reference and iteratively test scene changes")
     match.add_argument("--aligned",action="store_true",help="Match location as well as appearance")
     match.add_argument("--rounds",type=int,help="0 for analysis only, up to 8 rounds")
@@ -88,12 +104,14 @@ def parser():
     choice=sim.add_mutually_exclusive_group(required=True)
     choice.add_argument("--bodies",type=json.loads)
     choice.add_argument("--fracture",type=json.loads)
+    choice.add_argument("--buoyancy",type=json.loads)
+    choice.add_argument("--ik",type=json.loads)
     sim.add_argument("--gravity",type=float,nargs=3)
     sim.add_argument("--water",action="store_true",default=None)
     sim.add_argument("--floor",type=float)
     sim.add_argument("--substeps",type=int)
     sim.add_argument("--start-frame",type=int)
-    for cmd in (match,sim):
+    for cmd in (match,sim,fit):
         cmd.add_argument("--out",type=Path)
         cmd.add_argument("--report",type=Path)
     describe=cmds.add_parser("describe",help="Inspect a general 3D scene")
@@ -180,10 +198,10 @@ def run(args):
     scene=args.pop("scene",None)
     reference=args.pop("reference",None)
     name=args.pop("command")
-    if reference is not None and (scene is None or name not in ("match","describe","doctor","serve")):
-        raise ValueError("Use --reference with --scene and match, describe, doctor or serve")
-    if name=="match" and reference is None:
-        raise ValueError("Set --scene and --reference before match")
+    if reference is not None and (scene is None or name not in ("conform","match","describe","doctor","serve")):
+        raise ValueError("Use --reference with --scene and conform, match, describe, doctor or serve")
+    if name in ("conform","match") and reference is None:
+        raise ValueError("Set --scene and --reference before comparing")
     directory=args.pop("output_dir",None)
     if name=="serve":
         from .server import serve
@@ -199,7 +217,10 @@ def run(args):
         raise ValueError("Choose a JSON report path")
     # Avoid an expensive render on a known collision. Exclusive opens below
     # also protect existing files if another process wins the race.
-    for path in (out,report):
+    proof=args.get("proof_video")
+    if proof and proof.suffix.lower()!=".mp4":
+        raise ValueError("Choose a new MP4 proof path")
+    for path in (out,report,proof):
         if path and (path.exists() or path.is_symlink()):
             raise FileExistsError(f"Output already exists: {path}")
     args={key:value for key,value in args.items() if value is not None}
@@ -208,7 +229,7 @@ def run(args):
         meta,image=cli(backend,scene,name,args,directory,out,reference=reference)
         emit(meta,image,out,report)
         return
-    if name in ("describe","apply","compare","compose","match","simulate"):
+    if name in ("describe","apply","compare","compose","match","conform","simulate"):
         raise ValueError("This command requires --scene")
     if name=="export":
         # Reject invalid ranges before loading the scene or compiling HIP.

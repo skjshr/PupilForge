@@ -87,6 +87,12 @@ class Reference:
                 "width": self._width, "height": self._height,
                 "fps": self._fps, "frames": self._frames, "id": self._id}
 
+    def capture_time(self, n):
+        """Exposure time of the actual source sample decoded for scene frame n."""
+        if self._frames is None or type(n) is not int or not 1<=n<=self._frames:
+            raise ValueError("Expected a reference video frame")
+        return int((n-1)*self._step) / self._fps
+
     def _decode(self, index):
         cap = self._cap
         if cap is None or index == self._index:

@@ -199,14 +199,21 @@ def encode(engine, directory, values, frames=None, height=640, *, samples=None, 
     return write_movie(directory,engine.info(),values,frames,height*9//16,height,stream,samples,start_frame)
 
 
-def write_movie(directory,info,values,frames,width,height,stream,samples,start_frame):
+def write_movie(directory,info,values,frames,width,height,stream,samples,start_frame,*,filename=None):
     """Consume RGB frames from either renderer and publish one verified MP4."""
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg:
         raise ValueError("Install FFmpeg with libx264 to export")
     directory=Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    dest=directory/("take-"+uuid.uuid4().hex+".mp4")
+    if filename is None:
+        filename="take-"+uuid.uuid4().hex+".mp4"
+    elif (not isinstance(filename,str) or Path(filename).name!=filename
+          or Path(filename).suffix.lower()!=".mp4"):
+        raise ValueError("Expected an MP4 filename within the output directory")
+    dest=directory/filename
+    if dest.exists() or dest.is_symlink():
+        raise FileExistsError(f"Output already exists: {dest}")
     start=perf_counter()
     cmd=[ffmpeg,"-nostdin","-v","error","-n","-f","rawvideo","-pix_fmt","rgb24",
          "-video_size",f"{width}x{height}","-framerate","24","-i","pipe:0",
