@@ -1,12 +1,28 @@
 # PupilForge
 
-PupilForge is a local POV renderer with a Python API, a CLI and a stdio MCP server. A single worker keeps geometry in memory while an agent tests lighting and vehicle motion, finds frames worth reviewing and exports selected intervals.
+PupilForge is a local 3D renderer for agents and artists. Start with a brief in Codex or Claude Code. The agent builds a scene from objects, materials, lights and animation tracks, then inspects the rendered frames and revises the shot in one worker. The same renderer runs from Python, a CLI or a stdio MCP server.
 
-[Download v0.25.0](https://github.com/skjshr/PupilForge/releases/tag/v0.25.0) · [Agent setup](docs/agents.md) · [CPU city build](docs/native.md) · [Examples and limits](docs/city.md) · [Contributing](CONTRIBUTING.md)
+[Download v0.26.0](https://github.com/skjshr/PupilForge/releases/tag/v0.26.0) · [Run a scene](docs/studio.md) · [Scene JSON](docs/scene-format.md) · [Agent setup](docs/agents.md) · [Contributing](CONTRIBUTING.md)
 
-## Start with a shot
+![A brass lens on a repair bench and a satellite above a planet, rendered from two independent scene files.](docs/studio.jpg)
 
-In a fresh Python 3.10–3.12 environment, install the wheel from the release or run `python -m pip install .` from the checkout. The following checks need NumPy and OpenCV. They run locally without an account, a GPU or a model download.
+[Camera workshop](pupilforge/scenes/workbench.json) and [orbital debris](pupilforge/scenes/orbit.json) are editable scene files. Both frames above use the lighting proposal from `optimize`. They use no footage, background plates or external models.
+
+## Build a shot
+
+Install the wheel in a Python 3.10–3.12 environment or run `python -m pip install .` from the checkout. [Set up the CPU tracer](docs/studio.md#run-on-cpu) with a C++14 compiler, or select `--backend hip` on the [tested Radeon setup](docs/studio.md#run-on-gpu). Use one of the examples, a local JSON file or `new` for a minimal starting scene.
+
+```sh
+pupilforge --backend native --scene workbench preview --frames 1 36 72 --out bench.jpg
+pupilforge --backend native --scene orbit review --out events.jpg
+pupilforge --backend native --scene new serve
+```
+
+The [agent workflow](docs/studio.md#direct-a-shot-with-an-agent) includes replacing a scene in RAM, loading host-provided OBJ meshes and textures, comparing edits, fitting the camera to visible geometry, searching lighting and checking motion. The agent supplies the scene design and judges the pictures. Realism still depends on assets, animation and lighting. The renderer has no general physics or character simulation.
+
+## Check a render without a compiler
+
+The following checks need NumPy and OpenCV. They run locally without an account, a GPU or a model download.
 
 ```sh
 pupilforge --backend cpu doctor
@@ -25,7 +41,7 @@ The first example scans a 24-frame procedural test track. Each row of the proof 
 | Test steering and braking | [Run parallel motion trials](docs/agents.md#compare-steering-and-braking-in-one-worker) in the 3D boulevard and replay one proposal. |
 | Check another renderer's output | Pass an RGB8 frame iterator to [`pupilforge.review.scan`](docs/agents.md#inspect-a-whole-shot) or use `review-video`. |
 
-The 3D renderer ships with two driving environments. Use the [native build](docs/native.md) on CPU or the tested Windows HIP configuration. Version 0.25 changes the city shader layout. **Rebuild the native library when upgrading.** There is no arbitrary scene importer or automatic certification of realism.
+The older driving environments have their own physics, shaders and [CPU library](docs/native.md). Keep using `--city` for those shots. Use `--scene` and the [scene tracer](docs/studio.md) for new worlds.
 
 ## Night boulevard · the cut-in
 
@@ -88,7 +104,7 @@ Clear glass, wet glass and the clay diagnostic all run on HIP or the optional, l
 | Test optics on footage | `--backend cpu --dashcam` | NumPy and OpenCV |
 | Test optics without footage | `--backend cpu --procedural` | NumPy and OpenCV |
 
-**Choosing a scene.** Footage is opt-in for both CLI and MCP. With no scene flag, explicit `hip` or `native` selects the clear expressway. Portable `cpu` and `auto` select the simpler procedural track. Select `--city clear` for the expressway or `--city boulevard` for the left bend through the commercial district. In Python, use `Engine("hip", city="clear")` for the street and pass a trusted path via `plate=` for footage.
+**Choosing a scene.** For scene files, use [Studio](docs/studio.md). Footage is opt-in for both CLI and MCP. With no scene flag, explicit `hip` or `native` selects the clear expressway. Portable `cpu` and `auto` select the simpler procedural track. Select `--city clear` for the expressway or `--city boulevard` for the left bend through the commercial district. In Python, use `Engine("hip", city="clear")` for the street and pass a trusted path via `plate=` for footage.
 
 ## Earlier demo · dashcam compositing (CPU or HIP)
 

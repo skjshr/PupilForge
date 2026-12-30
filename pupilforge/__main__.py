@@ -14,6 +14,7 @@ def parser():
     cli.add_argument("--backend",choices=["cpu","auto","hip","native"],default="auto")
     modes=cli.add_mutually_exclusive_group()
     modes.add_argument("--city",choices=CITY_MODES,help="Trace the expressway or boulevard. Requires HIP or a configured native build.")
+    modes.add_argument("--scene",help="General 3D mode. Choose a JSON path, new, workbench or orbit")
     modes.add_argument("--dashcam",action="store_true",help="Use the bundled Ljubljana footage")
     modes.add_argument("--plate",help="Trusted local JPEG, PNG or 24 fps MP4")
     modes.add_argument("--procedural",action="store_true",help="Use the synthetic test track")
@@ -38,7 +39,7 @@ def parser():
     opt=cmds.add_parser("optimize")
     opt.add_argument("--count",type=int)
     opt.add_argument("--focus",choices=["balanced","glass","road"])
-    opt.add_argument("--scout",action="store_true")
+    opt.add_argument("--scout",action="store_true",default=None)
     opt.add_argument("--report",type=Path,help="Create a new JSON report. Only validated reports can be exported.")
     drive=cmds.add_parser("drive_search",help="Compare steering and braking trials in a 3D boulevard")
     drive.add_argument("--count",type=int)
@@ -55,12 +56,12 @@ def parser():
     video=cmds.add_parser("export")
     video.add_argument("--output-dir",type=Path,default=Path("out"))
     video.add_argument("--height",type=int,default=640)
-    video.add_argument("--samples",type=int,metavar="1..128",
-                       help="3D city export only. Override scene samples per pixel, leaving wet glass unchanged.")
+    video.add_argument("--samples",type=int,metavar="SPP",
+                       help="Scene or 3D city export. Override samples per pixel, leaving wet glass unchanged.")
     video.add_argument("--start-frame",type=int,default=1,help="First frame in the source scene (default 1)")
     video.add_argument("--frames",type=int,help="Frame count, default is all frames from --start-frame to the end")
     for cmd in [preview,review,video]:
-        cmd.add_argument("--from-report",type=Path,help="Replay settings from optimize or drive_search")
+        cmd.add_argument("--from-report",type=Path,help="Replay settings from compose, optimize or drive_search")
     for cmd in [preview,video,drive,review]:
         cmd.add_argument("--drive",type=json.loads,help="Boulevard driving parameters as a JSON object")
     for cmd in [preview,opt,video,drive,review]:
@@ -69,6 +70,33 @@ def parser():
                               'Boulevard multipliers (0 to 2, default 1): '+', '.join(BOULEVARD_LOOK))
         if cmd is not drive:
             cmd.add_argument("--revision")
+    compare=cmds.add_parser("compare",help="Compare scene patches with matching views")
+    compare.add_argument("--patches",type=json.loads,required=True,help="JSON array of 1 to 6 independent changes")
+    compare.add_argument("--out",type=Path)
+    compose=cmds.add_parser("compose",help="Check subject visibility and propose camera changes")
+    compose.add_argument("--subjects",nargs="+",required=True,help="Object names to frame together")
+    compose.add_argument("--fill",type=float,help="Largest subject span as a fraction of frame width or height")
+    compose.add_argument("--out",type=Path)
+    compose.add_argument("--report",type=Path)
+    describe=cmds.add_parser("describe",help="Inspect a general 3D scene")
+    describe.add_argument("--document",action="store_true")
+    apply=cmds.add_parser("apply",help="Write a new self-contained scene with a selected edit")
+    apply.add_argument("--out",required=True,type=Path)
+    apply.add_argument("--from-report",type=Path)
+    apply.add_argument("--revision")
+    preview.add_argument("--layer",choices=("beauty","clay","normal","depth","albedo","id"))
+    for cmd in [preview,review,compare]:
+        cmd.add_argument("--height",type=int,help="Scene output height in pixels")
+        cmd.add_argument("--samples",type=int,help="Samples per pixel in scene mode")
+    for cmd in [compare,compose,opt]:
+        cmd.add_argument("--frames",type=int,nargs="+")
+        if cmd is not opt:
+            cmd.add_argument("--revision")
+    opt.add_argument("--lights",nargs="*",help="Static scene lights to fit")
+    opt.add_argument("--targets",type=json.loads,help="Scene targets as normalized rectangles and sRGB colours")
+    opt.add_argument("--rounds",type=int)
+    for cmd in [apply,preview,review,video]:
+        cmd.add_argument("--patch",type=json.loads,help="One in-memory scene merge patch")
     return cli
 
 
@@ -131,15 +159,18 @@ def run(args):
     if args.pop("procedural"):
         plate="procedural"
     city=args.pop('city')
+    scene=args.pop("scene",None)
     name=args.pop("command")
     directory=args.pop("output_dir",None)
     if name=="serve":
         from .server import serve
-        serve(backend,plate,directory,city,export_timeout=args.get("export_timeout"))
+        serve(backend,plate,directory,city,export_timeout=args.get("export_timeout"),scene=scene)
         return
     out=args.pop("out",None)
     report=args.pop("report",None)
-    if out and out.suffix.lower() not in (".jpg",".jpeg",".png"):
+    if name=="apply" and out.suffix.lower()!=".json":
+        raise ValueError("Expected a JSON scene output")
+    if name!="apply" and out and out.suffix.lower() not in (".jpg",".jpeg",".png"):
         raise ValueError("Choose a JPEG or PNG path")
     if report and report.suffix.lower()!=".json":
         raise ValueError("Choose a JSON report path")
@@ -149,6 +180,13 @@ def run(args):
         if path and (path.exists() or path.is_symlink()):
             raise FileExistsError(f"Output already exists: {path}")
     args={key:value for key,value in args.items() if value is not None}
+    if scene is not None:
+        from .studio_api import cli
+        meta,image=cli(backend,scene,name,args,directory,out)
+        emit(meta,image,out,report)
+        return
+    if name in ("describe","apply","compare","compose"):
+        raise ValueError("This command requires --scene")
     if name=="export":
         # Reject invalid ranges before loading the scene or compiling HIP.
         from . import city_frames, scene_mode

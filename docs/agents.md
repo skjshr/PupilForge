@@ -1,5 +1,7 @@
 # Use from Codex or Claude Code
 
+For a new 3D world, follow the [scene workflow](studio.md#direct-a-shot-with-an-agent). It exposes a separate set of tools for building geometry, framing subjects, comparing scene edits and fitting lights. The rest of this page covers the procedural track, driving simulations and footage.
+
 Use the same Python environment for the CLI and the stdio server. From the checkout, run `python -B run.py --backend cpu doctor` first. The examples below start the short procedural track. Replace both absolute paths. For an installed package, replace `"/absolute/path/to/PupilForge/run.py"` in the argument list with `"-m", "pupilforge"`. Keep global flags before `serve`.
 
 ### Codex

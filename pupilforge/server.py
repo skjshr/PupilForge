@@ -16,7 +16,7 @@ def failure(reason):
     return dict(content=[dict(type="text",text=reason)],isError=True)
 
 
-def worker(conn,backend,plate,directory,city):
+def worker(conn,backend,plate,directory,city,scene=None):
     # Keep native libraries and diagnostics off the JSON-RPC channel too.
     os.dup2(sys.stderr.fileno(),sys.stdout.fileno())
     from .engine import Engine
@@ -28,17 +28,28 @@ def worker(conn,backend,plate,directory,city):
             except (EOFError,OSError):
                 break
             try:
-                if engine is None:
-                    engine=Engine(backend,plate,city)
-                output=result(engine,json.loads(request),directory)
+                call=json.loads(request)
+                if scene is not None:
+                    from .studio import Studio
+                    from .studio_api import action
+                    from .tasks import response_content
+                    if engine is None:
+                        engine=Studio(scene,backend)
+                    output=response_content(*action(engine,call["name"],call.get("arguments",{}),directory))
+                else:
+                    if engine is None:
+                        engine=Engine(backend,plate,city)
+                    output=result(engine,call,directory)
                 data=json.dumps(output,allow_nan=False).encode()
-            except (ValueError,OverflowError) as exc:
+            except (ValueError,OverflowError,RecursionError) as exc:
                 data=json.dumps(failure(str(exc)[:280])).encode()
             except Exception as exc:
                 # Errors can include host paths or driver logs. Give the client
                 # an actionable recovery step without echoing those details.
                 if isinstance(exc,MemoryError):
                     reason="Out of memory. Retry with fewer frames or a smaller height."
+                elif engine is None and scene is not None:
+                    reason="Scene startup failed. Check the document, HIP or PUPILFORGE_TRACER with doctor."
                 elif engine is None and backend=="native":
                     reason="Native startup failed. Check PUPILFORGE_NATIVE and rebuild for this version."
                 elif engine is None:
@@ -59,10 +70,14 @@ def worker(conn,backend,plate,directory,city):
 
 
 class Session:
-    def __init__(self,backend,plate,directory,timeout=None,city=None,*,export_timeout=None):
-        plate,city=scene_mode(backend,plate,city)
+    def __init__(self,backend,plate,directory,timeout=None,city=None,*,export_timeout=None,scene=None):
+        self.scene=scene
+        if scene is None:
+            plate,city=scene_mode(backend,plate,city)
+        elif plate is not None or city is not None:
+            raise ValueError("Scene mode is independent of city and plate modes")
         self.config=(backend,plate,directory,city)
-        self.timeout=(300 if city else 150) if timeout is None else timeout
+        self.timeout=(300 if city or scene is not None else 150) if timeout is None else timeout
         if export_timeout is not None:
             if directory is None:
                 raise ValueError("--export-timeout requires --output-dir")
@@ -89,7 +104,7 @@ class Session:
             try:
                 parent,child=ctx.Pipe()
                 try:
-                    process=ctx.Process(target=worker,args=(child,*self.config),daemon=True)
+                    process=ctx.Process(target=worker,args=(child,*self.config,self.scene),daemon=True)
                     process.start()
                 except (OSError,RuntimeError):
                     parent.close()
@@ -113,6 +128,9 @@ class Session:
 
 def _tools(session):
     backend,_,directory,city=session.config
+    if session.scene is not None:
+        from .studio_api import tools
+        return tools(directory is not None)
     return available(directory is not None,city_frames(city),
                      city=city is not None,switchable=backend in ("hip","auto","native"))
 
@@ -153,14 +171,15 @@ def response(session,message):
     return out
 
 
-def serve(backend,plate,directory,city=None,*,export_timeout=None):
-    session=Session(backend,plate,directory,city=city,export_timeout=export_timeout)
+def serve(backend,plate,directory,city=None,*,export_timeout=None,scene=None):
+    session=Session(backend,plate,directory,city=city,export_timeout=export_timeout,scene=scene)
+    limit=1024*1024 if scene is not None else LIMIT
     try:
-        while line:=sys.stdin.buffer.readline(LIMIT+1):
+        while line:=sys.stdin.buffer.readline(limit+1):
             try:
-                if len(line)>LIMIT:
+                if len(line)>limit:
                     while line and not line.endswith(b"\n"):
-                        line=sys.stdin.buffer.readline(LIMIT+1)
+                        line=sys.stdin.buffer.readline(limit+1)
                     raise ValueError("Request too long")
                 reply=response(session,json.loads(line))
             except (ValueError,RecursionError):

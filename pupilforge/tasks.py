@@ -194,12 +194,18 @@ def encode(engine, directory, values, frames=None, height=640, *, samples=None, 
         _check_samples(engine,samples)
     frames=_export_count(engine.max_frame,start_frame,frames,height)
     values=engine.settings(values)
+    def stream(pipe):
+        _stream_frames(engine,pipe,values,frames,height,samples=samples,start_frame=start_frame)
+    return write_movie(directory,engine.info(),values,frames,height*9//16,height,stream,samples,start_frame)
+
+
+def write_movie(directory,info,values,frames,width,height,stream,samples,start_frame):
+    """Consume RGB frames from either renderer and publish one verified MP4."""
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg:
         raise ValueError("Install FFmpeg with libx264 to export")
     directory=Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    width=height*9//16
     dest=directory/("take-"+uuid.uuid4().hex+".mp4")
     start=perf_counter()
     cmd=[ffmpeg,"-nostdin","-v","error","-n","-f","rawvideo","-pix_fmt","rgb24",
@@ -208,8 +214,8 @@ def encode(engine, directory, values, frames=None, height=640, *, samples=None, 
          "-c:v","libx264","-threads","4","-preset","veryfast","-crf","15",
          "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709",
          # Reserve space for the small index up front. No second pass over the payload.
-         "-moov_size","16384"]
-    if engine.scene=="ljubljana":
+         "-moov_size",str(max(16384,4096+frames*32))]
+    if info.get("scene")=="ljubljana":
         cmd+=["-metadata","comment=Adapted with rain from On the Road: Foggy Ljubljana by Renato Lozinšek. CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ https://commons.wikimedia.org/wiki/File:On_the_Road-_Foggy_Ljubljana.webm"]
     with tempfile.TemporaryDirectory(dir=directory,prefix=".pupilforge-") as workspace:
         if os.name!="nt":
@@ -225,7 +231,7 @@ def encode(engine, directory, values, frames=None, height=640, *, samples=None, 
         pending=Path(workspace)/"render.partial.mp4"
         cmd+=["-f","mp4",str(pending)]
         with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL) as process:
-            _stream_frames(engine,process.stdin,values,frames,height,samples=samples,start_frame=start_frame)
+            stream(process.stdin)
             process.stdin.close()
             if process.wait():
                 raise RuntimeError("Encoding failed. Check libx264 support.")
@@ -234,7 +240,7 @@ def encode(engine, directory, values, frames=None, height=640, *, samples=None, 
         with pending.open("rb") as stream:
             while block:=stream.read(1024*1024):
                 digest.update(block)
-        report=dict(**engine.info(),file=dest.name,values=values,width=width,height=height,
+        report=dict(**info,file=dest.name,values=values,width=width,height=height,
                     start_frame=start_frame,frames=frames,fps=24,sha256=digest.hexdigest())
         if samples is not None:
             report["samples"]=samples
@@ -336,6 +342,11 @@ def action(engine, name, args, directory=None):
 def result(engine, params, directory):
     import cv2 as cv
     meta,image=action(engine,params.get("name"),params.get("arguments",{}),directory)
+    return response_content(meta,image)
+
+
+def response_content(meta,image):
+    import cv2 as cv
     content=[dict(type="text",text=json.dumps(meta,allow_nan=False))]
     if image is not None:
         ok,buf=cv.imencode(".jpg",image[:,:,::-1],[cv.IMWRITE_JPEG_QUALITY,91])

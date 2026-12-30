@@ -8,7 +8,7 @@ Include the version or commit, operating system, backend, scene, frame numbers, 
 
 ## Verify your change
 
-Run `python -B -m unittest discover -s tests -v` from the checkout. Optional native tests use a matching library at `PUPILFORGE_NATIVE`. GPU tests run only with `PUPILFORGE_TEST_HIP=1` on a supported machine. Indicate which paths were skipped.
+Run `python -B -m unittest discover -s tests -v` from the checkout. Optional native tests use [`PUPILFORGE_TRACER`](docs/studio.md) for general scenes or `PUPILFORGE_NATIVE` for the cities. Set both to cover both renderers. GPU tests run only with `PUPILFORGE_TEST_HIP=1` on a supported machine. Indicate which paths were skipped.
 
 - For renderer changes, compare the same frames, projection and sample count. Check an interval with `review` and inspect the event frames at full size.
 - For agent changes, verify a fresh stdio session, a rejected request, the following valid request and read-only operation. Keep file paths under host control.

@@ -35,7 +35,8 @@ jobs:
           from pupilforge.signs import atlas
           assert version("pupilforge") == pupilforge.__version__
           root = files("pupilforge")
-          for asset in ("camera.hip", "search.hip", "metropolis.hip", "CREDITS.txt", "ljubljana.mp4"):
+          for asset in ("camera.hip", "search.hip", "metropolis.hip", "CREDITS.txt", "ljubljana.mp4",
+                        "trace.hip", "patterns.hip", "scenes/workbench.json", "scenes/orbit.json"):
               assert root.joinpath(asset).is_file(), asset
           layers = atlas()
           assert layers.shape == (16, 512, 512)
@@ -43,6 +44,9 @@ jobs:
           PY
           pupilforge --backend cpu doctor
           pupilforge --backend cpu preview --frames 10 --out sample.jpg
+          python -m pupilforge.tracer build --out "$RUNNER_TEMP/tracer.so"
+          export PUPILFORGE_TRACER="$RUNNER_TEMP/tracer.so"
+          pupilforge --backend native --scene workbench preview --height 96 --samples 2 --frames 12 --out custom.jpg
           python -m pupilforge.native build --out "$RUNNER_TEMP/scene.so"
           PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --frames 84 --values '{"lens":1.1}' --out city.jpg
           PUPILFORGE_NATIVE="$RUNNER_TEMP/scene.so" pupilforge --backend native --city clear preview --clay --frames 84 --values '{"lens":1.1}' --out clay.jpg

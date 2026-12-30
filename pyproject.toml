@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "pupilforge"
 dynamic = ["version"]
-description = "Local 3D driving and wet windshield rendering with a CLI and stdio MCP server"
+description = "Local scene path tracing, animation and visual review with a CLI and stdio MCP server"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0 AND CC-BY-3.0"
@@ -28,4 +28,4 @@ packages = ["pupilforge"]
 version = {attr = "pupilforge.__version__"}
 
 [tool.setuptools.package-data]
-pupilforge = ["*.hip", "ljubljana.mp4", "CREDITS.txt"]
+pupilforge = ["*.hip", "scenes/*.json", "ljubljana.mp4", "CREDITS.txt"]
