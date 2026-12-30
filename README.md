@@ -10,7 +10,7 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 Look right into the door mirror. A sedan passes, signals left and crosses into your lane. The queue brakes under the flyover. Watch the high stop lamp reflect off the boot lid and the bonnet. The shot ends just short of contact.
 
-The videos above show City30 from release 0.23.0. The main branch adds [reflective lane markings and wet clearcoat changes](docs/city.md#city31--night-markings-and-clearcoat).
+The videos above show City30 from release 0.23.0. The main branch renders [City32](docs/city.md#city32--a-changing-grip-and-wet-wheel-paths). It adds [reflective lane markings and wet clearcoat changes](docs/city.md#city31--night-markings-and-clearcoat), changes how standing water reflects signs and lets you [replace the moving hand and wheel](docs/agents.md#replace-the-wheel-and-hand-in-python) without reloading the street.
 
 All three silent videos follow the same eight-second path at 24 fps. The third lets you check the car, reflections and street against the bare geometry from the driver's seat. [City30](docs/city.md#city30--shopfronts-and-stop-lamps) uses original 3D models and an analytic road. The separate short windshield example uses a [credited clip](pupilforge/CREDITS.txt).
 
@@ -18,7 +18,7 @@ Render the city with rain and wipers on HIP or [build the native CPU library](do
 
 In a trusted Python session you can [replace one traffic model](docs/agents.md#replace-a-traffic-model-in-python) without rebuilding the street. On City26 a taxi change and two small previews took [266 ms at the median](docs/benchmark.md#city26--replacing-a-vehicle) on an RX 9070 XT. A resident HIP worker can also [preview road changes](docs/agents.md#repeat-a-road-adjustment) without retracing every pixel. See the [measurements](docs/benchmark.md#city24--revising-wet-pavement) for the tested setup.
 
-[Check motion](docs/agents.md#check-motion) in a single 12-frame preview. [Change four materials](docs/agents.md#adjust-boulevard-materials) in a running worker without recompiling. [Isolate road reflections](docs/agents.md#inspect-the-road) in a preview with clear glass. With a HIP or native worker you can [switch between clear and wet glass](docs/agents.md#switch-windshields) without loading the city twice. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
+[Compare two exported takes](docs/agents.md#compare-two-takes) using one sheet of changed regions. [Check motion](docs/agents.md#check-motion) in a single 12-frame preview. [Change four materials](docs/agents.md#adjust-boulevard-materials) in a running worker without recompiling. [Isolate road reflections](docs/agents.md#inspect-the-road) in a preview with clear glass. With a HIP or native worker you can [switch between clear and wet glass](docs/agents.md#switch-windshields) without loading the city twice. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
 
 The two portrait clips are silent, 1080 × 1920, 24 fps, eight seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for either glass setting.
 

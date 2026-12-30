@@ -1,5 +1,17 @@
 # What was measured
 
+## City32 · replacing the wheel and hand
+
+One resident HIP session on Windows with an RX 9070 XT alternated the [City31](https://github.com/skjshr/PupilForge/tree/327179b4727c8d936f0e8a9ec7eafb69eb9b3e61) and [City32](https://github.com/skjshr/PupilForge/tree/f5daf956e0a86ebd5fa7965fccf30df130f6214d) steering assemblies four times each. Each [replacement](agents.md#replace-the-wheel-and-hand-in-python) rebuilt the relaxed and braced meshes and transferred the new model. The test rendered frames 165, 184 and 192 through clear glass using the [boulevard settings](city.md#city24--wet-pavement-and-car-reflections). All four returns restored the offsets, revision and RGB bytes of all three frames.
+
+| Eight alternating updates | Median |
+| --- | ---: |
+| Build and replace both poses | 520 ms |
+| Three 360 × 640 previews, together | 223 ms |
+| Elapsed time for an update and the three views | 743 ms |
+
+Totals ranged from 637 to 1,331 ms under local load, including concurrent tests. This measures Python calls in a warm process. It excludes startup, compilation, file encoding, model inference and client transport. No frame sequence is required.
+
 ## City30 · replacing the district
 
 In one warm Windows HIP session on an RX 9070 XT, the right side of the street alternated between the City29 and City30 builders three times each. Every call to [replace_buildings](agents.md#replace-the-buildings-in-python) rebuilt all static city blocks and their sign lights. The rest of the City30 scene stayed loaded. The source packed 598,236 triangles with the earlier district and 601,096 after restoration.

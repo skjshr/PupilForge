@@ -243,7 +243,7 @@ with Engine("hip", city="boulevard") as engine:
     assert (check == baseline).all()
 ```
 
-Use the matching native library and `Engine("native", city="boulevard")` for CPU. Call on the rendering thread. Both model replacement methods keep the comparison image and invalidate cached views on success. A swap needs space for a second set of scene buffers. The script above keeps the images in RAM. Export the chosen revision after previewing it again. See [local timings](benchmark.md#city30--replacing-the-district).
+Use the matching native library and `Engine("native", city="boulevard")` for CPU. Call on the rendering thread. All model replacement methods keep the comparison image and invalidate cached views on success. A swap needs space for a second set of scene buffers. The script above keeps the images in RAM. Export the chosen revision after previewing it again. See [local timings](benchmark.md#city30--replacing-the-district).
 
 ### Edit a city shader in Python
 
@@ -273,3 +273,49 @@ Tool arguments cannot select paths or execute code. Trust the host command, SDK,
 Limit exports to avoid filling the disk. The worker streams a single MP4 into a temporary folder in the output directory, verifies the decoded count, size and rate, then publishes a unique filename on the same volume. Check the reported SHA-256. A timeout or hard interruption can leave a hidden `.pupilforge-*` folder. Use a local filesystem with hard-link support on Linux or macOS.
 
 Codex CLI was exercised through preview, optimize and a short MP4 export. Claude Code configuration is supplied for testing. Its signed-in end-to-end run is still unverified.
+
+### Replace the wheel and hand in Python
+
+On the boulevard, `replace_steering` swaps the hand, jacket and wheel between draws. Try changing the surface roughness on the hand while keeping both poses. Inspect the returned RGB array `pair` with the original above the edit.
+
+```python
+from pupilforge import cabin
+from pupilforge.engine import Engine
+
+def matte_hand(mesh, *, braced=False):
+    cabin.steering(mesh, braced=braced)
+    for i, surface in enumerate(mesh.materials):
+        if surface[-1] == 40:
+            mesh.materials[i] = (*surface[:3], 0.84, *surface[4:])
+
+with Engine("hip", city="boulevard") as engine:
+    frames = [165, 184, 192]
+    original, image = engine.preview(frames, hold=True)
+    try:
+        engine.replace_steering(matte_hand)
+        changed, pair = engine.preview(frames, compare=True)
+        assert changed["revision"] != original["revision"]
+    finally:
+        engine.replace_steering(cabin.steering)
+    restored, check = engine.preview(frames)
+    assert restored["revision"] == original["revision"]
+    assert (check == image).all()
+```
+
+Pass a trusted Python builder. The engine calls it on two fresh meshes, first with `braced=False` and then with `braced=True`. Keep the same triangle order, materials and UV mapping between the two poses. The hand must move between them. All vertices must stay within 65 cm of the wheel hub. The next draw applies the grip pressure for the requested frame. Replacing an identical model returns `False`.
+
+Call the method from the rendering thread. HIP and the [native backend](native.md) support this on both boulevard windshields. The CLI and MCP interfaces do not accept Python builders. See the [grip timings](benchmark.md#city32--replacing-the-wheel-and-hand).
+
+### Compare two takes
+
+After a material or model edit, compare the same shot rendered twice. In a source checkout, pass two trusted portrait exports and an unused output path.
+
+```sh
+python -B compare_takes.py before.mp4 after.mp4 --out review.jpg
+```
+
+The [example sheet](city.md#city32--a-changing-grip-and-wet-wheel-paths) shows A on the left and B on the right. The script decodes both movies sequentially, holds the best crops in memory and writes one JPG or PNG. It prints JSON to stdout. Each record gives a one-based frame, a zero-based crop in original pixels as `[x, y, width, height]` and a score. Use the frame number to check adjacent frames before adopting an edit.
+
+Both inputs must have the same timing, dimensions and frame count. Use 24 fps, 1–192 frames and a height of 640, 1280 or 1920 pixels. The script expects matching camera paths and edits starting on the same frame. It does no motion alignment.
+
+The upper half, next third and bottom sixth are scored independently. Differences below a small threshold are suppressed after downsampling. Edge detail helps resolve changes to distant buildings during camera motion. This is a way to locate visible differences. Compression, a moved camera or a change in exposure can dominate the ranking. A higher score says nothing about whether the change looks better.

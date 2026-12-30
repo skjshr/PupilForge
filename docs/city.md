@@ -2,9 +2,21 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City32 · a changing grip and wet wheel paths
+
+![City31 on the left and City32 on the right. Crops of the street, the wet road and the driver’s hand were selected from aligned frames.](city32.jpg)
+
+This [automated comparison](agents.md#compare-two-takes) scanned the 192 frames from each clear-glass export. It picked frames 106, 50 and 179 for the top, middle and lower parts of the image. The changes at the sliding door in the top row are subtle.
+
+At 2.58 seconds, compare the exit lane with the suspended signs. The boulevard now has shallower pools and a wider transition from exposed aggregate to a connected water film. The rough asphalt catches scattered light. Smooth patches return a narrower image of the signs, with less extra light from the broad reflection of the same source.
+
+Look beyond the sedan to the partly open sliding door and blind at 4.38 seconds. Near 7.33 seconds the side windows reveal a staircase. At the final stop the skin between the thumb and index finger folds over the wheel. The dashboard gives the underside of the grip a cool fill.
+
+[This revision](https://github.com/skjshr/PupilForge/tree/f5daf956e0a86ebd5fa7965fccf30df130f6214d) has 602,652 packed triangles plus the analytic road. Use the [boulevard settings](#city24--wet-pavement-and-car-reflections) for this eight-second shot. [Swap the steering assembly](agents.md#replace-the-wheel-and-hand-in-python) to try other hand poses in the running scene. Rebuild the native library for CPU when changing the shader.
+
 ## City31 · night markings and clearcoat
 
-On the main branch, [the next lighting pass](https://github.com/skjshr/PupilForge/tree/f72cab0995263f314e1df17e7d023e4d9ea31377) keeps the City30 camera and traffic. Use the [same settings](#city24--wet-pavement-and-car-reflections). At frames 56 and 72, the left divider runs in shorter intervals beneath the exit sign. The beads in the marking return more light when the eye is close to the headlamp axis. The return uses the lamp beam and its visibility. At frames 188 and 192, compare the individual LEDs behind the rear window with their softer reflection on the boot. A film tied to the moving car spreads the reflected ray on upward-facing paint.
+[The City31 lighting pass](https://github.com/skjshr/PupilForge/tree/f72cab0995263f314e1df17e7d023e4d9ea31377) keeps the City30 camera and traffic. Use the [same settings](#city24--wet-pavement-and-car-reflections). At frames 56 and 72, the left divider runs in shorter intervals beneath the exit sign. The beads in the marking return more light when the eye is close to the headlamp axis. The return uses the lamp beam and its visibility. At frames 188 and 192, compare the individual LEDs behind the rear window with their softer reflection on the boot. A film tied to the moving car spreads the reflected ray on upward-facing paint.
 
 The [0.23.0 videos](https://github.com/skjshr/PupilForge/releases/tag/v0.23.0) show City30. For a CPU comparison, [build a separate library](native.md) for each checkout.
 
