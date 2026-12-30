@@ -44,8 +44,9 @@ def write(studio,meta,dest):
     times = range(meta["window"][0],meta["window"][1]+1)
     clock = dict(zip(times,meta.get("capture_frames",[])))
     if clock:
-        base = conform._at_capture(base,subject,clock)
-        selected = conform._at_capture(selected,subject,clock) if meta["patch"] else base
+        timing = (subject,clock,meta["physics"]["floor"],meta["physics"]["gravity"])
+        base = conform._at_capture(base,*timing)
+        selected = conform._at_capture(selected,*timing) if meta["patch"] else base
     tracking = meta["tracking"]
     height,_,obs,_ = conform._observations(studio,base,subject,times,start,tracking["roi"],
                                            bool(tracking["stabilization"]),meta.get("full",False))

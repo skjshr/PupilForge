@@ -160,7 +160,29 @@ def _diagnose(meta):
     return dict(issues=sorted(issues,key=lambda r:r["peak"],reverse=True),warnings=notes)
 
 
-def _at_capture(shot,subject,clock):
+def _rebound_height(z,lo,u,contact,gravity):
+    """Interpolate a sampled sphere across one impact, in metres.
+
+    Continue the incoming arc forward and the outgoing arc backward. Their
+    intersection must be near the known contact plane. Otherwise the samples
+    may describe another force, an authored trajectory or multiple contacts.
+    """
+    hi = np.minimum(lo+1,len(z)-1)
+    chord = z[lo]*(1.-u)+z[hi]*u
+    g = gravity/(24.*24.)
+    incoming = z[lo]-z[np.maximum(0,lo-1)]-.5*g
+    outgoing = z[np.minimum(hi+1,len(z)-1)]-z[hi]+.5*g
+    impulse = outgoing-incoming+g
+    cross = (z[lo]-z[hi]+outgoing+.5*g)/np.maximum(impulse,1.e-9)
+    low = z[lo]+cross*(incoming-.5*g*cross)
+    event = ((lo>0)&(hi+1<len(z))&(incoming<0)&(outgoing>0)&(cross>=0)&(cross<=1)
+             &(np.abs(low-contact)<max(.0005,.02*g)))
+    falling = z[lo]+u*(incoming-.5*g*u)
+    rising = z[hi]-(1.-u)*(outgoing+.5*g*(1.-u))
+    return np.where(event,np.maximum(contact,np.maximum(falling,rising)),chord)
+
+
+def _at_capture(shot,subject,clock,floor=0.,gravity=9.81):
     """Inspect an isolated ball at exposure times without retiming authored keys."""
     if not clock:
         return shot
@@ -178,8 +200,10 @@ def _at_capture(shot,subject,clock):
     view.poses = shot.poses[:ids[-1]+1].copy()
     p = shot.poses[:,slot,3:6]
     view.poses[ids,slot,3:6] = p[lo]*(1.-u)+p[hi]*u
+    radius = shot.document["objects"][subject]["radius"]*shot.poses[0,slot,18]
+    view.poses[ids,slot,5] = _rebound_height(p[:,2].astype(float),lo,u[:,0],floor+radius,gravity)
     view.radiance_key = sha256(shot.radiance_key+slot.to_bytes(4,"little")+
-                               ids.tobytes()+stamps.tobytes()).digest()
+                               ids.tobytes()+view.poses[ids,slot,3:6].tobytes()).digest()
     return view
 
 
@@ -240,7 +264,7 @@ def _search(studio,subject,times,truth,train,height,mode,rounds,extras,floor,gra
     h = min(height,max(252,round(height*16/span)))
     targets = [cv.resize(truth[i].view("u1"),(base.width(h),h),
                          interpolation=cv.INTER_NEAREST_EXACT).view(bool) for i in train]
-    actual = silhouette.masks(studio,_at_capture(current,subject,clock),subject,frames,h)
+    actual = silhouette.masks(studio,_at_capture(current,subject,clock,floor,gravity),subject,frames,h)
     score = contours.evaluate(frames,actual,targets,clock=clock)
     seen = {base.revision}
     history,checkpoints = [],[]
@@ -283,7 +307,7 @@ def _search(studio,subject,times,truth,train,height,mode,rounds,extras,floor,gra
                 if p.get("max_penetration_m",0)>limit:
                     trial["rejected"] = "floor penetration"
                     continue
-            masks = silhouette.masks(studio,_at_capture(shot,subject,clock),subject,frames,h)
+            masks = silhouette.masks(studio,_at_capture(shot,subject,clock,floor,gravity),subject,frames,h)
             if not all(m.any() for m in masks):
                 trial["rejected"] = "missing subject"
                 continue
@@ -379,7 +403,7 @@ def conform(studio, *, subject, roi=None, window=None, reference_start=None, rou
                                                    floor=floor,gravity=gravity,max_accel=max_accel))
     sufficient = (len(test)>=3 and len(valid)>=len(times)*.75 and valid[0]==0
                   and valid[-1]==len(times)-1 and max(np.diff(valid))<=3)
-    display_base = _at_capture(base,subject,clock)
+    display_base = _at_capture(base,subject,clock,floor,gravity)
     if sufficient:
         frames = [times[i] for i in valid]
 
@@ -401,7 +425,7 @@ def conform(studio, *, subject, roi=None, window=None, reference_start=None, rou
         # again on the withheld scores, even when the last gate rejects the edit.
         for step,delta in reversed(checkpoints):
             shot = studio._candidate(delta)
-            aligned = _at_capture(shot,subject,clock)
+            aligned = _at_capture(shot,subject,clock,floor,gravity)
             check = dict(zip(train,silhouette.masks(studio,aligned,subject,meta["train_frames"],height)))
             trained = _score(check,truth,times,train,clock)
             if not _passes(train_before,trained):
@@ -426,7 +450,7 @@ def conform(studio, *, subject, roi=None, window=None, reference_start=None, rou
     events = [r["frame"] for r in meta["physics"]["after"].get("rebounds",[])]
     focus = [first,last,worst,*events,*tracking_info["dropped"],times[len(times)//2],times[len(times)//3]]
     chosen = sorted(list(dict.fromkeys(f for f in focus if f is not None))[:4])
-    display = display_base if selected is base else _at_capture(selected,subject,clock)
+    display = display_base if selected is base else _at_capture(selected,subject,clock,floor,gravity)
     pic = _proof(studio,display_base,display,subject,times,start,obs,[n-first for n in chosen],height)
     meta.update(studio.info(),frames=chosen,patch=patch,candidate_revision=selected.revision,
                 trials=sum(len(r["trials"]) for r in meta["history"]),

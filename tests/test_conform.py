@@ -93,6 +93,20 @@ class ConformTests(unittest.TestCase):
         np.testing.assert_allclose(view.poses[:,0,3],[-.91,-.83,-.75],atol=1e-6)
         self.assertNotEqual(shot.radiance_key,view.radiance_key)
 
+    def test_fractional_bounce_reaches_floor_between_two_visible_poses(self):
+        from pupilforge.conform import _rebound_height
+        # Impact at frame index 1.4. Different incoming and outgoing speeds.
+        dt = np.arange(4)-1.4
+        z = .1+np.where(dt<0,-.2,.14)*dt-.5*9.81*(dt/24)**2
+        times = np.array([.3,.4,.6])
+        actual = _rebound_height(z,np.ones(3,int),times,.1,9.81)
+        shifted = times-.4
+        expected = .1+np.where(shifted<0,-.2,.14)*shifted-.5*9.81*(shifted/24)**2
+        np.testing.assert_allclose(actual,expected,atol=1.e-7)
+        # An unrelated reversal away from the floor must not snap to it.
+        original = _rebound_height(z+1,np.ones(3,int),times,.1,9.81)
+        np.testing.assert_allclose(original,1+z[1]*(1-times)+z[2]*times)
+
     def test_short_reference_limits_default_window(self):
         meta,_ = self.fit(reference_start=2,rounds=0)
         self.assertEqual(meta["window"],[1,11])
