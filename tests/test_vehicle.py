@@ -155,6 +155,19 @@ class VehicleTests(unittest.TestCase):
         for a,b in zip(original,w.arrays):
             np.testing.assert_array_equal(a,b)
 
+    def test_building_swap_hides_actors_in_removed_rooms(self):
+        e=self.e
+        def occupied(mesh):
+            shop(mesh)
+            mesh.occupied_rooms=True
+        rev=e.revision
+        self.assertTrue(e.replace_buildings(occupied))
+        self.assertTrue(e.world.occupied_rooms)
+        self.assertNotEqual(e.revision,rev)
+        self.assertTrue(e.replace_buildings(shop))
+        self.assertFalse(e.world.occupied_rooms)
+        self.assertEqual(e.revision,rev)
+
     def test_failed_building_update_does_not_publish_lights(self):
         e=self.e
         w=e.world

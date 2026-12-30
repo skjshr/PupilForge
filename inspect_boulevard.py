@@ -113,6 +113,12 @@ def inspection(world, u, args):
         lit = sensor.develop(*sensor.atmos(*raw, wet=False), n, TAXI_LOOK)
         clay = world.clay_image(n, h, lens=lens, spp=min(args.samples, 4))
         return np.hstack((lit, np.full((h, 8, 3), 14, 'u1'), clay))
+    if args.orbit_pair:
+        # Keep the same eye, shutter clock and lens map for the two panels.
+        # The clay pass needs fewer samples because it skips the wet BRDF.
+        top = render(world, u, args.height, args.samples)
+        bottom = render(world, u, args.height, min(args.samples, 4), clay=True)
+        return np.vstack((top, np.full((8, top.shape[1], 3), 14, 'u1'), bottom))
     if not args.taxi_pair:
         return render(world, u, args.height, args.samples, args.clay)
     n = FIRST + round(u * (PASS_FRAMES-1))
@@ -137,7 +143,8 @@ def movie(world, dest, args):
         width, height = 2 * (args.height * 9 // 16) + 8, args.height
         frames = BOULEVARD_FRAMES
     else:
-        width, height = args.height * 16 // 9, args.height
+        width = args.height * 16 // 9
+        height = 2 * args.height + 8 if args.orbit_pair else args.height
         frames = 192
     with tempfile.TemporaryDirectory(dir=dest.parent) as work:
         temp = Path(work) / "pending.mp4"
@@ -172,6 +179,8 @@ def main():
     mode.add_argument("--clay", action="store_true", help="Render bare geometry")
     mode.add_argument("--taxi-pair", action="store_true",
                       help="Follow the moving taxi with lit and clay views stacked vertically")
+    mode.add_argument("--orbit-pair", action="store_true",
+                      help="Move around the sedan at frame 98, with bare geometry below the lit view")
     mode.add_argument("--pov-pair", action="store_true",
                       help="Show the driver's lit view and bare geometry side by side")
     p.add_argument("--at", type=float, help="Render one PNG at a path position from 0 to 1")

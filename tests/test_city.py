@@ -44,6 +44,22 @@ class CityTests(unittest.TestCase):
                 self.assertGreater(np.max(np.abs(faces[:,:3]-rest[:,:3])),.01)
         np.testing.assert_array_equal(faces,rest)
 
+    def test_indoor_actions_stop_on_the_counter_and_rewind(self):
+        from pupilforge import arc_staff
+        from pupilforge.boulevard import RADIUS as radius
+        from pupilforge.metropolis import _pack_staff
+        for room,top in [('service',9.729),('bookshop',7.826)]:
+            (_,faces,_),poses=_pack_staff(room,radius)
+            rest=faces.copy()
+            poses.apply(faces,0,arc_staff.phase(192,room))
+            # The lacquer tray is rigid and comes to rest on the top
+            # of the corresponding ledge, without looping back.
+            on_top=(abs(faces[:,2]-top)<.001) & (abs(faces[:,11])>.999)
+            self.assertTrue(np.any(np.linalg.norm(faces[on_top,3:6],axis=1)>.25))
+            self.assertGreater(np.max(np.abs(faces[:,:3]-rest[:,:3])),1.)
+            poses.apply(faces,0,arc_staff.phase(1,room))
+            np.testing.assert_array_equal(faces,rest)
+
     def test_walking_pair_rewinds_and_keeps_feet_on_the_pavement(self):
         from pupilforge.arc_right import couple
         from pupilforge.boulevard import RADIUS as radius

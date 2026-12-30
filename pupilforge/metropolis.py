@@ -273,7 +273,19 @@ def _pack_buildings(mesh,radius,boulevard):
     part=mesh.pack(spatial=boulevard)
     if not len(part[1]) or part[2].ndim!=2 or part[2].shape[1]!=9:
         raise ValueError('Invalid building materials or faces')
-    return part,lights,_fingerprint([part,(emitters,)])
+    occupancy=np.array([mesh.occupied_rooms],dtype=np.uint8)
+    return part,lights,_fingerprint([part,(emitters,occupancy)])
+
+
+def _pack_staff(room,radius):
+    from . import arc_staff
+    keys=[]
+    for key in range(13):
+        pose=Mesh()
+        arc_staff.build(pose,room,key)
+        wrap_deck(pose,radius)
+        keys.append(pose)
+    return keys[0].pack_motion(*keys[1:])
 
 
 def _pack_steering(builder):
@@ -352,9 +364,10 @@ class Motorway:
         self.model_edits={}
         if boulevard:
             from . import arc_deck, arc_right, shuttle
+            self.indoor={}
             static=[('track',arc_deck.build),('steering',cabin.steering),
                     ('blocks',arc.buildings),('shuttle',shuttle.build),
-                    ('couple',arc_right.couple)]
+                    ('couple',arc_right.couple),('service',None),('bookshop',None)]
         else:
             static=[('track',highway.build),('blocks',city.build),('bridge',railway.build),
                     ('commuter',commuter.build),('truck',truck.build)]
@@ -362,6 +375,11 @@ class Motorway:
                 ('wiper',blade),('inside',cabin.build),('saloon',sedan.build),
                 ('taxi',taxi.build),('van',van.build),('estate',estate.build)]:
             self.offsets[name]=tuple(sum(len(arr[i]) for arr in models) for i in range(3))
+            if name in ('service','bookshop'):
+                model,self.indoor[name]=_pack_staff(name,self.radius)
+                models.append(model)
+                self.rotors[name]=[]
+                continue
             if name=='steering':
                 model,self.grip,self.stock_steering=_pack_steering(builder)
                 models.append(model)
@@ -391,6 +409,7 @@ class Motorway:
                 wrap_deck(mesh,self.radius)
             if name=='blocks':
                 part,self.billboards,self.stock_buildings=_pack_buildings(mesh,self.radius,boulevard)
+                self.occupied_rooms=mesh.occupied_rooms
                 models.append(part)
             elif name=='couple':
                 keys=[Mesh() for _ in range(3)]
@@ -433,6 +452,7 @@ class Motorway:
         if not self._replace_parts(['blocks'],[part],stamp,self.stock_buildings,before_commit):
             return False
         self.billboards=lights
+        self.occupied_rooms=mesh.occupied_rooms
         return True
 
     def _replace_steering(self,builder,before_commit=None):
@@ -576,6 +596,9 @@ class Motorway:
             place('shuttle',bx,by,vy,-4,angle,slope,z,vx)
             x,y,z,yaw,vx,vy=pedestrians(t,distance,radius)
             place('couple',x,y,vy,yaw=yaw,lift=z,lateral=vx)
+            if self.occupied_rooms:
+                for room in self.indoor:
+                    place(room,tx,ty,yaw=theta)
         else:
             # A rigid crossing in the instantaneous vehicle frame.
             bx,by=curve(0,railway.CHAINAGE-distance)
@@ -672,7 +695,11 @@ class Motorway:
         t=shot_time(frame,self.boulevard)
         velocity=ego(t)[1]
         if self.boulevard:
+            from .arc_staff import phase
             self.walk.apply(self.arrays[1],self.offsets['couple'][1],t/.30)
+            if self.occupied_rooms:
+                for room,poses in self.indoor.items():
+                    poses.apply(self.arrays[1],self.offsets[room][1],phase(frame,room))
             if not exterior:
                 self.grip.apply(self.arrays[1],self.offsets['steering'][1],grip_pressure(t))
             motion=(view._motion(velocity,self.radius) if view is not None else

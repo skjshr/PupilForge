@@ -50,6 +50,7 @@ class Mesh:
         self.normals={}
         self.panels={}
         self.rotors={}
+        self.occupied_rooms=False
 
     def mat(self,color,rough=.5,metal=0.,emit=(0,0,0),kind=0):
         i=len(self.materials)

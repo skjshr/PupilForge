@@ -832,8 +832,12 @@ def build(m):
                             f.box(u+(k-5.5)*.212,-2.15,h+.04+b/2,
                                   r.uniform(.087,.208),.208,b,
                                   r.choice((oak,slate,curtain,bronze,linen)))
-                    f.box(u,-.76,z+.801,2.92,.64,1.03,oak)
-                    f.box(u,-.76,z+1.37,3.02,.73,.104,zinc)
+                    # The worktop is 93 cm above the finished floor.
+                    f.box(u,-.76,z+.703,2.92,.64,.834,oak)
+                    f.box(u,-.76,z+1.174,3.02,.73,.104,zinc)
+                    if col==2:
+                        glow=m.mat((.64,.52,.31),.72,emit=(.63,.36,.154))
+                        f.panel(u,-2.405,z+1.948,3.12,1.96,glow)
                     if col!=1:
                         x=u+(.62 if col==0 else -.73)
                         f.box(x,-1.24,z+2.73,.025,.024,.61,shadow)
@@ -1246,6 +1250,88 @@ def build(m):
             for t in (-.37,.31):
                 f.box(w*t,.413,z+1.62,.177,.43,2.96,bronze)
                 f.box(w*t,.652,z+2.34,.142,.142,.421,linen)
+
+    # The upper lounge faces a different way from the workroom. Its
+    # timber screen turns across one end of the window, behind the slab.
+    lounge_slat=m.mat((.192,.071,.039),.63,emit=(.052,.017,.006))
+    for f,w,stories,depth in fitout:
+        u=w/2-w/round(w/3.1)/2
+        z=4*FLOOR
+        for i in range(6):
+            f.box(u-1.392+.19*i,-.369,z+1.628,.113,.23,2.816,lounge_slat)
+        f.box(u+.621,-1.79,z+1.76,1.434,.077,1.996,plaster)
+        pendant(f,u-.126,-.56,z+2.918,.587,.197,lantern)
+        # Stacked Roman shade above the single reader. The workroom and
+        # desk above keep their full view down the street.
+        for i in range(3):
+            f.box(u-.25,-.343+.049*i,FLOOR+2.751-i*.154,
+                  2.458,.173,.19,plaster if i==1 else curtain)
+
+    # The service gallery shelters the call centre. Its retractable
+    # fabric blinds are anchored to the fascia and drop different lengths
+    # outside the bronze mullions. Leave the two figures above in the clear.
+    canvas=m.mat((.019,.056,.055),.73,emit=(.002,.007,.006))
+    edge_tape=m.mat((.212,.218,.184),.62,emit=(.026,.025,.017))
+    for f,w,k,j in landings:
+        if j!=2 or k not in (11,12,13):
+            continue
+        z=FLOOR*j
+        reach,drop={11:(.53,.55),12:(1.31,.846),13:(.254,.279)}[k]
+        top,tip=.376,.376+reach
+        for s in (-1,1):
+            u=s*(w/2-.087)
+            m.tube(f.at(u,top,z-.787),f.at(u,tip,z-drop),.046,nickel,6)
+        # A shallow sag and a short folded hem catch light from the offices.
+        h=w/2-.069
+        for a,b in ((0.,.57),(.57,1.)):
+            p=top+a*reach
+            q=top+b*reach
+            lo=z-a*drop-.198*a*(1-a)
+            hi=z-b*drop-.198*b*(1-b)
+            m.quad(f.at(-h,p,lo),f.at(h,p,lo),f.at(h,q,hi),f.at(-h,q,hi),canvas)
+        f.box(0,tip,z-drop-.087,h*2,.061,.174,canvas)
+        f.box(0,tip,z-drop-.166,h*2,.076,.039,edge_tape)
+        if k==11:
+            # One stacked blackout screen, with light escaping near the jamb.
+            f.box(-.69,.391,z-1.428,2.89,.076,2.57,cladding)
+            for i in range(9):
+                f.box(-.785,.47,z-.331-.257*i,2.718,.115,.106,fin_back)
+            f.box(.738,.461,z-1.501,.096,.22,2.518,bronze)
+            f.panel(.888,.418,z-1.519,.174,2.31,linen)
+        elif k==13:
+            # Exterior return on the upper office. Three opening lights
+            # make a single dark recess in the bank of fixed high panes.
+            for i in range(3):
+                x=w*(1.5-i)/7
+                h=FLOOR*3+1.79
+                f.panel(x,.103,h-.077,w/7-.042,1.663,recess)
+                m.quad(f.at(x-w/14,.172,h+.741),f.at(x+w/14,.172,h+.741),
+                       f.at(x+w/14,.65,h-.229),f.at(x-w/14,.65,h-.229),smoke)
+                f.box(x,.65,h-.254,w/7,.092,.073,zinc)
+
+    # Short split curtains under the kitchen soffit. The last pair is
+    # gathered up by the host's station, with a bare return on the end bay.
+    madder=m.mat((.174,.024,.019),.78,emit=(.052,.006,.002))
+    for f,w,z,k,n,half in dining_rooms:
+        if n!=6 or half or k not in (10,11):
+            continue
+        f.box(0,1.345,z+2.76,w-.14,.087,.065,oak)
+        count=6 if k==10 else 3
+        for i in range(count):
+            x=(i+.5)*.616-w*.5+.148
+            length=(.707,.758,.726,.704,.459,.419)[i]
+            if k==11:
+                length=.468+.11*i
+            # The cloth turns back in a soft fold at the pole. Angle the
+            # two hanging planes separately to catch the spilled light.
+            for side in (-1,1):
+                m.quad(f.at(x,1.31,z+2.764),f.at(x+.295*side,1.36,z+2.764),
+                       f.at(x+.286*side,1.36,z+2.75-length+.028*side),
+                       f.at(x,1.245+.057*cos(i*2),z+2.749-length),madder)
+        if k==11:
+            f.box(w*.291,1.33,z+2.29,w*.283,.098,.993,oak)
+            for a in (-.093,0,.093):
+                f.box(w*(.291+a),1.393,z+2.314,w*.077,.059,.742,linen)
 
     # The narrow shops beyond the overpass have different setbacks, roof
     # services and floor uses. The bookshop keeps its occupied rooms below

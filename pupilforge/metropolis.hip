@@ -1303,8 +1303,15 @@ struct Stage {
             float shoulders=sat((1.f-span)*water)*sat(1.13f-.8f*coat);
             across+=shoulders*.028f*channel;
             along+=shoulders*(.029f*crest+.015f*ry);
-            n=unit(V{across*slope+roll+churn*swash,
-                     along*slope+.60f*roll+churn*crest+(.0031f+.0065f*skim)*span*crest+.0025f*span*ry,1.f});
+            n=V{across*slope+roll+churn*swash,
+                     along*slope+.60f*roll+churn*crest+(.0031f+.0065f*skim)*span*crest+.0025f*span*ry,1.f};
+            // Distant wheel paths compress many crests into a narrow stripe.
+            // Close to the eye the same sheet exposes individual wave fronts
+            // moving across the full width of a reflected sign.
+            float flatView=sat((.165f+ray.z)*10.f)*sat(.15f+.94f*water-.5f*tracks);
+            float rippleHeight=sat((-ray.z-.048f)*12.f)*sat(.36f+.58f*water+.34f*span);
+            n=unit(V{n.x*(1.f-.31f*flatView)+.014f*rippleHeight*swash,
+                     n.y*(1.f-.46f*flatView)+rippleHeight*(.052f*crest+.023f*ry+.016f*swash),n.z});
             // Rotate the longitudinal slopes with the tangent of the bend.
             n=turn(n,cosf(theta),-sinf(theta));
         }
@@ -1556,7 +1563,8 @@ struct Stage {
             float skin=1.f-.89f*sat(filmLoss);
             // A connected sheet favours the traced image over the broad
             // highlight from unresolved facets and the exposed aggregate.
-            reflectTerm=reflectTerm*(.63f+.73f*span);
+            float strip=sat(.64f*water+.76f*sheet-.65f*tracks-.48f*ridge);
+            reflectTerm=reflectTerm*(.51f+.59f*span+.57f*strip);
             baseTerm=baseTerm*(1.f-.34f*span);
             glintTerm=glintTerm*(1.f-.51f*span);
             reflectTerm=reflectTerm*((.73f+.27f*occlusion)*skin);
@@ -1616,7 +1624,7 @@ struct Stage {
             float wind=noise(q.x*2.2f,drift*1.43f);
             float x=fabsf(q.x-.64f*offset)-.794f-(.047f+.037f*atom)*trail+.079f*wind;
             float height=.012f+(.083f+.085f*atom)*trail-.017f*sq(trail);
-            float dx=x/(.105f+.107f*trail);
+            float dx=x/(.105f+.084f*trail);
             float dz=(q.z-height+.086f*wind)/(.064f+.155f*trail);
             if(fabsf(dx)>3.f||fabsf(dz)>3.f)continue;
             float water=sat(.83f+.35f*noise(q.x*1.93f,(cam[30]-trail)*.55f));
@@ -1624,10 +1632,14 @@ struct Stage {
             float turbulence=noise(q.x*7.3f+q.z*4.7f,drift*2.2f+q.z*6.1f);
             float body=sat(.68f+.44f*wind+.57f*grain+.35f*turbulence);
             float fine=expf(-1.11f*sq(dx)-.89f*sq(dz)-.45f*trail);
-            float fan=expf(-sq(dx*1.37f)-sq((q.z-.03f-.157f*trail)/(.06f+.057f*trail))-1.49f*trail);
+            // Heavier drops leave the tread shoulder at a shallower angle
+            // than the mist. Their dispersal begins at the tyre sidewall.
+            float edge=(x-.074f-.068f*trail)/(.085f+.055f*trail);
+            float sheetZ=.024f+(.08f+.052f*atom)*trail-.025f*sq(trail);
+            float fan=expf(-sq(edge)-sq((q.z-sheetZ+.015f*grain)/(.034f+.034f*trail))-.95f*trail);
             // The fine mist is entrained as the car speeds up. Near the
             // contact point the displaced water is still a dense sheet.
-            float density=water*body*atom*(fine*(.83f+.52f*atom)+fan*1.47f)*sat(6.34f-trail);
+            float density=water*body*atom*(fine*(.32f+.26f*atom)+fan*4.24f)*sat(6.34f-trail);
             opacity+=density;
             // The brake and indicator face back. Spray first
             // crosses the lip, then enters the beam behind the corner.
@@ -1635,7 +1647,7 @@ struct Stage {
             lit+=tail;
             signal+=tail*sat(-q.x*2.f);
             // Forward beams graze the plume outside the tyre shadow.
-            scatter+=density*sat(.55f-.7f*wind+.33f*grain)*sat((trail-.21f)*1.2f);
+            scatter+=(density+2.17f*fan*water*body*atom)*sat(.55f-.7f*wind+.33f*grain)*sat((trail-.07f)*1.91f);
         }
         float alpha=1.f-expf(-strength*opacity*step);
         float brake=2*(obj[11]-(int)obj[11]);
@@ -1866,7 +1878,12 @@ struct Stage {
                 V body=rollX(turn(p-origin(obj),obj[6],-obj[7]),-obj[8]);
                 float film=sat(.64f+.39f*noise(26.f*body.x,9.f*body.y)
                                    +.23f*noise(63.f*body.x,41.f*body.y));
-                width+=.052f*sat((s.n.z-.53f)*2.6f)*sat((18.f-h.t)*.125f)*film;
+                // Large droplets on the shallow boot deck distort the reflected
+                // shelf light. The vertical body and direct emitters stay sharp.
+                float top=sat((s.n.z-.53f)*2.6f)*sat((18.f-h.t)*.125f);
+                float run=top*sat((1.24f-body.y)*2.f);
+                width+=(.052f*top+.086f*run)*film;
+                r=unit(r+s.n*(run*.037f*noise(105.f*body.x,37.f*body.y)));
             }
             V mirror=secondary(org,r,width,rx,ry,carMirror);
             if(cam[25]<0&&s.k==18&&h.t<66.f){

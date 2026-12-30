@@ -180,11 +180,11 @@ def build(mesh):
         m.ball(p(.048,.215,1.532),(.119,.112,.147),hair,8,5)
         m.ball(p(.156,.296,1.38),(.127,.207,.083),dim,8,4)
 
-    def parked(face,u,z,i,load=False):
+    def parked(face,u,z,i,load=False,braking=False):
         # Taller vans and compact hatchbacks have shorter overhangs, deeper
         # glazing and vertical lamp clusters. Only the side row reveals tyres.
         paint = paints[(i*3+1)%5] if i%4 else paints[0]
-        tall = i%3==0
+        tall = i%3==0 or braking
         hatch = i%2==1 or load
         roof = 1.84 if tall else 1.578 if hatch else 1.451
         retreat = .213 if tall else .461 if hatch else .888
@@ -215,8 +215,18 @@ def build(mesh):
                 loading(face,u,v,z,paint)
             else:
                 face.box(u,v-retreat+.026,z+roof-.068,1.429,.174,.081,paint)
-                face.panel(u,v-retreat+.123,z+roof-.073,.517,.032,tail)
+                lit = m.mat((.33,.009,.002),.2,.22,emit=(1.36,.023,.006)) if braking else tail
+                face.panel(u,v-retreat+.123,z+roof-.073,.517,.039,lit)
                 face.box(u,v-.062,z+.891,1.489,.07,.043,zinc)
+                if braking:
+                    # A tall hatch, brake lamps running up the two D-pillars.
+                    for s in (-1,1):
+                        a = face.at(u+s*.739,v-.032,z+.964)
+                        b = face.at(u+s*.694,v-.126,z+1.425)
+                        m.tube(a,b,.041,lit,6)
+                        face.panel(u+s*.605,v-.029,z+.99,.289,.077,lit)
+                    # Interior reflection of the neighbouring fluorescent batten.
+                    face.panel(u-.234,v-.159,z+1.483,.539,.033,soffit)
                 if tall or hatch:
                     m.tube(face.at(u,v-.106,z+.96),face.at(u+.448,v-.152,z+1.021),.019,seal,4)
             if tall and i%2:
@@ -323,7 +333,18 @@ def build(mesh):
                 return
             back = (-.634,-.664,-.501)[j]
             side.box(7.991,-3.141,z+1.37,5.29,4.853,2.75,web)
-            side.panel(8.033,back,z+1.393,5.127,2.623,teal if j!=1 else soffit)
+            side.panel(8.033,back,z+1.393,5.127,2.623,teal if j==1 else enamel)
+            side.panel(9.337,back+.023,z+.842,2.472,.225,strip[j])
+            side.box(9.938,back+.061,z+1.375,.183,.141,2.711,web)
+            side.box(8.614,back+.101,z+2.403,1.33,.192,.134,iron)
+            side.panel(8.614,back+.204,z+2.382,1.204,.059,soffit if j!=1 else ambered)
+            # Feed and return lines drop behind the fire cabinet at the stair.
+            for dx,c in ((0,oxide),(.153,zinc)):
+                x = 8.262+dx
+                m.tube(side.at(x,-.443,z+.023),side.at(x,-.443,z+2.324),.052,c,6)
+                m.tube(side.at(-5.41,-.846,z+2.277+dx),side.at(5.421,-.846,z+2.277+dx),.046,c,6)
+            for x in (-4.68,-1.915,1.336,4.093):
+                side.box(x,-.846,z+2.464,.046,.151,.51,zinc)
             side.box(7.213,-.637,z+1.104,1.253,.312,2.197,iron)
             side.panel(7.213,-.471,z+1.114,1.071,2.103,enamel)
             side.panel(7.529,-.459,z+1.47,.208,.727,ambered if j==1 else dim)
@@ -381,7 +402,7 @@ def build(mesh):
             service(j,z)
             for k,car in enumerate(((0,7,5,0,6,2),(7,0,3,5,4,0),(0,0,4,0,0,7),(0,6,0,4,0,0))[j]):
                 if car:
-                    parked(side,(k-3.5)*2.75,z,car,load=(j,k)==(1,4))
+                    parked(side,(k-3.5)*2.75,z,car,load=(j,k)==(1,4),braking=(j,k)==(1,3))
             front.box(0,.102,z-.08,21.26,.437,.331,cream)
             front.box(0,.232,z+.432,21.,.176,.806,stone)
             front.box(0,.283,z+.882,21.126,.198,.093,zinc)

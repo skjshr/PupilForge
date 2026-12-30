@@ -196,6 +196,8 @@ def buildings(mesh):
     arc_right.build(mesh)
     arc_approach.build(mesh)
     arc_trees.build(mesh)
+    # Custom districts have no actors unless the matching rooms are present.
+    mesh.occupied_rooms=True
 
 
 def luminaires(m):

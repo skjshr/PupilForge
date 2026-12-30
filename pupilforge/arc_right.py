@@ -1999,12 +1999,17 @@ def build(m):
         hotel.box(x,1.793,11.398,width,.112,.096,copper)
         hotel.box(x,1.667,11.413,width-.244,.122,.043,strip)
     # A timber alcove cuts the first two sofa bays off from the lobby.
-    # The two art panels at the rear are lit by the same shaded wall wash.
+    # Backlit paper behind the server, with a small inset textile.
+    shoji=m.mat((.59,.46,.33),.73,emit=(.73,.393,.19))
     hotel.box(-3.108,.611,10.32,4.871,.071,2.14,rosewood)
     for x,art in ((-4.063,velvet),(-2.134,bronze)):
-        hotel.box(x,.685,10.612,1.297,.093,1.345,paper)
-        hotel.box(x,.738,10.599,.782,.031,.856,art)
-        hotel.box(x,.756,10.378,.823,.021,.102,brass)
+        hotel.box(x,.685,10.354,1.895,.093,2.037,shoji)
+        for u in (-.72,-.48,.48,.72):
+            hotel.box(x+u,.743,10.354,.025,.031,2.03,rosewood)
+        for z in (9.826,10.339,10.852):
+            hotel.box(x,.743,z,1.895,.031,.022,rosewood)
+        hotel.box(x+.224,.772,10.718,.241,.031,.776,art)
+        hotel.box(x+.224,.791,10.329,.281,.021,.039,brass)
         hanging_light(hotel,x+.391,1.832,11.421,.427,.282,lantern)
     for j in range(6):
         hotel.box(-5.376+.084*j,2.169,10.168,.041,.135,2.37,bronze)

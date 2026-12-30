@@ -14,9 +14,13 @@ def build(m):
     amber=m.mat((.581,.175,.009),emit=(3.81,1.031,.028))
     red=m.mat((.382,.006,.001),emit=(3.727,.042,.005))
     headlight=m.mat((.617,.614,.568),emit=(7.1,6.81,5.972))
-    light=m.mat((.646,.635,.522),emit=(2.31,2.388,2.049))
-    liner=m.mat((.345,.369,.339),.68,emit=(.212,.242,.223))
-    bounce=m.mat((.184,.216,.194),.51,emit=(.17,.212,.218))
+    tubes=[m.mat((.646,.635,.522),emit=k) for k in
+           ((.45,.61,.57),(1.19,1.27,1.11),(.66,1.01,1.04),(.18,.22,.201))]
+    fascia=m.mat((.017,.097,.101),.27,.29)
+    screen=m.mat((.042,.067,.074),.115,.281,emit=(.018,.035,.052))
+    aisle=m.mat((.235,.257,.201),emit=(.32,.241,.13))
+    liner=m.mat((.345,.369,.339),.68,emit=(.126,.159,.152))
+    bounce=m.mat((.184,.216,.194),.51,emit=(.083,.152,.169))
     pole=m.mat((.664,.37,.064),.43,emit=(.196,.092,.009))
     glass=m.mat((.024,.04,.048),.117,.192)
     mirror=m.mat((.302,.321,.342),.1,.82)
@@ -31,7 +35,18 @@ def build(m):
     box(0,0,.979,6.518,1.992,.443,ivory)
     box(0,0,.508,6.392,1.343,.531,rubber)
     box(0,0,1.213,6.477,1.964,.054,trim)
-    box(0,.969,1.761,6.279,.024,1.059,bounce)
+    # Light through the far windows falls off beyond the rear seats.
+    for a,b,finish in ((-3.14,-2.18,screen),(-2.18,-1.145,bounce),
+                        (-1.145,.016,aisle),(.016,1.01,bounce),
+                        (1.01,2.07,aisle),(2.07,3.14,screen)):
+        box((a+b)/2,.969,1.761,b-a,.024,1.059,finish)
+    # Deep painted cant rail, black window reveal and smoked transoms.
+    box(0,-.992,2.408,6.456,.023,.174,fascia)
+    box(0,-.993,2.317,6.389,.022,.039,rubber)
+    for a,b in ((-3.012,-2.176),(-1.147,.016),(.993,2.071),(2.071,3.036)):
+        box((a+b)*.5,-.979,2.197,b-a-.067,.014,.185,screen)
+    # The dark partition behind the driver keeps the saloon glare off the windscreen.
+    box(2.171,-.249,1.795,.048,.922,.981,trim)
     box(0,0,2.363,6.465,1.972,.137,trim)
     box(0,0,2.517,6.48,1.987,.183,ivory)
     box(0,0,2.295,6.264,1.828,.059,liner)
@@ -71,7 +86,7 @@ def build(m):
         for x in (-3.136,3.106):
             box(x,s*.991,2.528,.113,.024,.043,red if x<0 else amber)
         for i,x in enumerate((-2.451,-.936,.578,2.085)):
-            box(x,s*.664,2.242,1.391,.201,.065,light if i!=3 else liner)
+            box(x,s*.664,2.242,1.281,.17,.065,tubes[i])
         for x in (-2.177,-1.145,.02,1.01,2.072):
             m.tube((x,s*.637,1.229),(x,s*.637,2.274),.021,pole,5)
 
@@ -144,6 +159,21 @@ def build(m):
         m.ball((x+t,y,h),(.108,.093,.139),skin,8,5)
         m.ball((x+t-.036,y,h+.031),(.113,.107,.127),rubber,8,5)
         m.ball((x+t+.098,y,h-.023),(.029,.026,.023),skin,6,3)
+    # Two standing commuters, one leaning into a strap, the other
+    # looking down over a coat collar. Keep both out of the door sweep.
+    for x,y,h,coat,lean in ((-1.436,-.28,2.013,trim,.037),(.655,-.226,1.951,trim,.078)):
+        m.ball((x,y,h-.405),(.191,.224,.29),coat,8,5)
+        m.ball((x+lean,y,h-.194),(.155,.183,.091),coat,8,4)
+        m.ball((x+lean,y,h-.035),(.105,.094,.124),skin,8,5)
+        m.ball((x+lean-.027,y,h+.012),(.115,.111,.117),rubber,9,5)
+    m.tube((-1.408,-.438,1.756),(-1.25,-.48,1.702),.066,trim,6)
+    m.tube((-1.25,-.48,1.702),(-1.113,-.346,1.892),.049,trim,6)
+    m.ball((-1.083,-.335,1.891),(.047,.048,.062),skin,6,4)
+    # Bag strap and a folded arm break the profile between two stanchions.
+    m.tube((.524,-.42,1.709),(.784,-.42,1.441),.033,grey,5)
+    m.tube((.652,-.391,1.719),(.826,-.427,1.591),.053,trim,6)
+    m.tube((.826,-.427,1.591),(.952,-.362,1.742),.043,trim,5)
+    m.ball((.942,-.347,1.768),(.048,.037,.062),skin,6,4)
     box(2.276,-.569,1.443,.119,.47,.561,seat)
     box(2.98,.115,1.405,.299,.309,.419,grey)
     box(2.976,-.344,1.302,.355,1.09,.219,trim)
