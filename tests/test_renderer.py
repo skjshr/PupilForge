@@ -156,7 +156,10 @@ class RenderTests(unittest.TestCase):
             tools=response(Session(backend,None,"out"),request)["result"]["tools"]
             specs={t["name"]:t["inputSchema"]["properties"] for t in tools}
             self.assertEqual(specs["preview"]["frames"]["items"]["maximum"],limit)
-            self.assertEqual(specs["export"]["frames"]["default"],limit)
+            self.assertEqual(specs["export"]["frames"]["maximum"],limit)
+            self.assertNotIn("default",specs["export"]["frames"])
+            self.assertEqual(specs["export"]["start_frame"]["maximum"],limit)
+            self.assertEqual(specs["export"]["start_frame"]["default"],1)
             for spec in specs.values():
                 self.assertEqual("lens" in spec["values"]["properties"],backend!="cpu")
 

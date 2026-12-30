@@ -72,7 +72,11 @@ def available(writable,max_frame=24,*,city=False,switchable=False):
         preview["else"]=dict(properties=dict(frames=dict(maxItems=6)))
     if writable:
         tools.append(schema("export", "Write a unique silent MP4 under the host output directory. Pass revision and values from review.",
-                            values, ("revision","values"), frames=dict(type="integer", minimum=1, maximum=max_frame, default=max_frame),
+                            values, ("revision","values"),
+                            start_frame=dict(type="integer",minimum=1,maximum=max_frame,default=1,
+                                             description="First frame in the original scene, numbered from 1."),
+                            frames=dict(type="integer",minimum=1,maximum=max_frame,
+                                        description="Frame count. Omit to continue from start_frame to the end."),
                             height=dict(type="integer", enum=[640,1280,1920])))
         if city:
             tools[-1]["inputSchema"]["properties"]["samples"]=dict(
@@ -93,14 +97,27 @@ def _check_samples(engine,samples):
         raise ValueError("Expected an integer from 1 to 128 for samples")
 
 
-def _stream_frames(engine, stream, values, frames, height, *, samples=None):
+def _export_count(max_frame, start_frame=1, frames=None, height=640):
+    if type(start_frame) is not int or not 1<=start_frame<=max_frame:
+        raise ValueError(f"Expected an integer start_frame from 1 to {max_frame}")
+    remaining=max_frame-start_frame+1
+    if frames is not None and (type(frames) is not int or not 1<=frames<=remaining):
+        raise ValueError(f"Expected an integer frame count from 1 to {remaining} for this start_frame")
+    if type(height) is not int or height not in (640,1280,1920):
+        raise ValueError("Expected a height of 640, 1280 or 1920")
+    return remaining if frames is None else frames
+
+
+def _stream_frames(engine, stream, values, frames, height, *, samples=None, start_frame=1):
+    # The movie starts at zero, but motion, glass and sensor noise use scene time.
+    timeline=range(start_frame,start_frame+frames)
     def write(image):
         stream.write(memoryview(image) if image.flags.c_contiguous else image.tobytes())
 
     # Explicit sampling always traces directly, even for a single 640p frame.
     # The preview cache intentionally contains only resolution-default traces.
     if samples is None and (engine.backend!="hip" or frames==1 or engine.world is None or height==640):
-        for n in range(1,frames+1):
+        for n in timeline:
             write(engine.render(n,values,height))
         return
 
@@ -129,8 +146,8 @@ def _stream_frames(engine, stream, values, frames, height, *, samples=None):
         # Keep one independent street view ahead of the glass pass. The
         # caller traces N+1 while the worker prepares the airlight for N.
         # Resume after the caller has queued the write, bounding the queue.
-        pending=pool.submit(prepare,1,trace(1))
-        for n in range(2,frames+1):
+        pending=pool.submit(prepare,start_frame,trace(start_frame))
+        for n in timeline[1:]:
             street=trace(n)
             yield engine._trace_glass(height,pending.result())
             pending=pool.submit(prepare,n,street)
@@ -141,21 +158,18 @@ def _stream_frames(engine, stream, values, frames, height, *, samples=None):
     # filtering and ordered writes, including slow or failed FFmpeg pipes.
     with ThreadPoolExecutor(max_workers=1,thread_name_prefix="sensor") as pool:
         previous=None
-        views=through_glass(pool) if wet else map(trace,range(1,frames+1))
-        for n,raw in enumerate(views,1):
+        views=through_glass(pool) if wet else map(trace,timeline)
+        for n,raw in enumerate(views,start_frame):
             if previous is not None:
                 previous.result()
             previous=pool.submit(finish,n,raw)
         previous.result()
 
 
-def encode(engine, directory, values, frames=None, height=640, *, samples=None):
+def encode(engine, directory, values, frames=None, height=640, *, samples=None, start_frame=1):
     if samples is not None:
         _check_samples(engine,samples)
-    if frames is None:
-        frames=engine.max_frame
-    if type(frames)!=int or not 1<=frames<=engine.max_frame or type(height)!=int or height not in (640,1280,1920):
-        raise ValueError("Invalid duration or resolution")
+    frames=_export_count(engine.max_frame,start_frame,frames,height)
     values=engine.settings(values)
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg:
@@ -188,7 +202,7 @@ def encode(engine, directory, values, frames=None, height=640, *, samples=None):
         pending=Path(workspace)/"render.partial.mp4"
         cmd+=["-f","mp4",str(pending)]
         with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL) as process:
-            _stream_frames(engine,process.stdin,values,frames,height,samples=samples)
+            _stream_frames(engine,process.stdin,values,frames,height,samples=samples,start_frame=start_frame)
             process.stdin.close()
             if process.wait():
                 raise RuntimeError("Encoding failed. Check libx264 support.")
@@ -198,7 +212,7 @@ def encode(engine, directory, values, frames=None, height=640, *, samples=None):
             while block:=stream.read(1024*1024):
                 digest.update(block)
         report=dict(**engine.info(),file=dest.name,values=values,width=width,height=height,
-                    frames=frames,fps=24,sha256=digest.hexdigest())
+                    start_frame=start_frame,frames=frames,fps=24,sha256=digest.hexdigest())
         if samples is not None:
             report["samples"]=samples
         # Publish only verified takes. Both operations refuse an existing name
@@ -244,9 +258,11 @@ def action(engine, name, args, directory=None):
     args=args.copy()
     if engine.glass_modes:
         glass=args.pop("glass",engine.default_glass)
-        if "samples" in args:
+        if name=="export":
             # Fail before a glass switch invalidates the reviewed frame cache.
-            _check_samples(engine,args["samples"])
+            _export_count(engine.max_frame,args.get("start_frame",1),args.get("frames"),args.get("height",640))
+            if "samples" in args:
+                _check_samples(engine,args["samples"])
         if name=="preview":
             engine._preview_frames(args.get("frames"),args.get("quality","fast"),args.get("crop"))
         if "values" in args:

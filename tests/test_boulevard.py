@@ -44,7 +44,7 @@ class BoulevardTests(unittest.TestCase):
             props=specs["preview"]
             self.assertEqual(props["frames"]["items"]["maximum"],192)
             self.assertEqual(specs["export"]["frames"]["maximum"],192)
-            self.assertEqual(specs["export"]["frames"]["default"],192)
+            self.assertEqual(specs["export"]["start_frame"]["maximum"],192)
             self.assertIn("lens",props["values"]["properties"])
             self.assertIn("clay",props)
             with self.assertRaises(ValueError):

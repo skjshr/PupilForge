@@ -47,7 +47,8 @@ def parser():
     video.add_argument("--height",type=int,default=640)
     video.add_argument("--samples",type=int,metavar="1..128",
                        help="3D city export only. Override scene samples per pixel, leaving wet glass unchanged.")
-    video.add_argument("--frames",type=int,help="Frame count, default is the entire scene")
+    video.add_argument("--start-frame",type=int,default=1,help="First frame in the source scene (default 1)")
+    video.add_argument("--frames",type=int,help="Frame count, default is all frames from --start-frame to the end")
     video.add_argument("--from-report",type=Path,help="Use a checked optimize JSON report")
     for cmd in [preview,opt,video]:
         cmd.add_argument("--values",type=json.loads,
@@ -114,6 +115,12 @@ def run(args):
         if path and (path.exists() or path.is_symlink()):
             raise FileExistsError(f"Output already exists: {path}")
     args={key:value for key,value in args.items() if value is not None}
+    if name=="export":
+        # Reject invalid ranges before loading the scene or compiling HIP.
+        from . import city_frames, scene_mode
+        from .tasks import _export_count
+        _,mode=scene_mode(backend,plate,city)
+        _export_count(city_frames(mode),args.get("start_frame",1),args.get("frames"),args["height"])
     image=None
     with Engine(backend,plate,city) as engine:
         if name=="doctor":
