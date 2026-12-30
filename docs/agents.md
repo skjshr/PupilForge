@@ -34,7 +34,7 @@ For both clients, **export is off by default**. To enable it, append `"--output-
 
 ### Use either 3D city
 
-The expressway (City07) runs for **144 frames**. The commercial district (City28) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
+The expressway (City07) runs for **144 frames**. The commercial district (City35) runs for **192 frames**. Both use 24 fps. Replace `"--backend", "cpu", "serve"` in either configuration with the appropriate arguments below.
 
 | Renderer | Arguments | Requirements |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The expressway (City07) runs for **144 frames**. The commercial district (City28
 | Droplets and moving wipers | `"--backend", "hip", "--city", "wet", "serve"` | Same GPU setup |
 | 3D city on CPU | `"--backend", "native", "--city", "clear", "serve"` | [Build the native library](native.md) and pass its absolute path as `PUPILFORGE_NATIVE` to the server process |
 
-For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on either backend. Try frames 24, 98 and 192 at `"lens": 1.043`. For the [City30 settings](city.md#city24--wet-pavement-and-car-reflections), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
+For the commercial district, replace `"clear"` with `"boulevard"` on either backend or `"wet"` with `"boulevard-wet"` on either backend. Try frames 24, 98 and 192 at `"lens": 1.043`. For the [City35 settings](city.md#city24--wet-pavement-and-car-reflections), inspect the same lane marker at frames 96, 107 and 124. The water behind the two rear tyres should move across the lane with the car. Also check frames 178, 185 and 192 for sudden changes of paint brightness.
 
 Test the chosen configuration with `doctor` in place of `serve`, omitting `--output-dir`. Check for the selected scene (`city-clear`, `city-wet`, `city-boulevard` or `city-boulevard-wet`) and `max_frame` 144 or 192. For Japanese lettering use the optional `signs` extra and local Japanese fonts. The fallback uses English lettering. The [clay pass](city.md) works in all city configurations.
 
@@ -59,6 +59,10 @@ To separate problems with shape from problems with light, call `preview` twice i
 ### Check motion
 
 With a city worker, call `preview` with `{"quality":"motion"}`. The result shows 12 frames spaced across the shot. Each 180 × 320 tile uses two samples per pixel. Read the tiles from left to right, then top to bottom. The reply includes the frame numbers and the grid dimensions. Empty trailing tiles are black.
+
+For a one-frame step, send frames 166 through 177, then 167 through 178 on the same boulevard worker. It will retrace only 178. To see a different exposure without tracing again, send the second list again with `"values":{"ev":-0.19}`. Keep any other controls you already set in that dictionary. A preview request starts with the defaults for every omitted control.
+
+The worker keeps one motion sheet in RAM, up to about 17.8 MiB in pixel arrays plus the comparison baseline if held. Geometry, lens, road and material edits change the view. Wet glass settings also affect the stored light. Switching glass or scene revision clears that history. Clay and road inspection passes skip this cache. Starting a new CLI process loses the saved views. See [measurements](benchmark.md#city35--sliding-a-motion-preview).
 
 To check the overtake, hold the untextured view and compare it with the lit scene in the same session.
 

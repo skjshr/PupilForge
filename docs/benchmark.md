@@ -1,5 +1,18 @@
 # What was measured
 
+## City35 · sliding a motion preview
+
+One resident RX 9070 XT on Windows, HIP, 612,562 triangles, 12 tiles at 180 × 320, two samples per pixel. All numbers are median milliseconds for six requests per cell. The timer surrounds `tasks.result`, including the sensor, JPEG and Base64. It excludes startup and transport. The CPU and GPU were also running tests. Use the numbers to estimate the cost of repeating work on this setup.
+
+| Operation | Clear, previous | Clear, reuse | Wet, previous | Wet, reuse |
+| --- | ---: | ---: | ---: | ---: |
+| Step one frame | 278 | 109 | 623 | 136 |
+| Change exposure | 255 | 88 | 672 | 78 |
+
+The control used the [previous preview routine](https://github.com/skjshr/PupilForge/blob/44de015853316d49cf992d6ed76630a6a250b2a1/pupilforge/engine.py) with the same [City35 scene and shaders](city.md#city35--water-in-the-wheel-tracks) in the same process. For each glass setting, first request frames 166–177 with [the boulevard settings](city.md#city24--wet-pavement-and-car-reflections). Alternate the start between frames 167 and 166 six times, resetting EV to +0.025 on each step. After every step regrade the same 12 frames at −0.19 EV. Run the control sequence first and the new implementation second, clearing the history before each sequence. All 24 JPEG payloads matched byte for byte.
+
+Only one new view needs tracing per step, and changing EV or bloom density reuses the stored lighting. [Motion previews](agents.md#check-motion) keep the last 12 lit views in memory. The optimization does not reduce the work for a first look or an MP4 export. No measurement of physical SSD writes or comparison with a different renderer was made.
+
 ## City34 · exporting only the braking interval
 
 One warm HIP export on Windows with an RX 9070 XT took **1.015 s** for frames 169–192 of the [clear boulevard](city.md#city34--braking-and-the-mirror-check). The 360 × 640 MP4 was 1,086,740 bytes. The run used 5 samples per pixel and the [boulevard look](city.md#city24--wet-pavement-and-car-reflections). Timing includes FFmpeg, decoding for verification and hashing. It excludes scene loading, compilation and the preceding preview. This is one local observation. Full-resolution exports use a different workload.
@@ -92,7 +105,7 @@ The following measurements are from one Windows PC with a Ryzen 9 5900X, Radeon 
 | Clear glass, 192 frames including encoding and verification | 70.50 s |
 | Wet glass and wipers, 192 frames including encoding and verification | 78.19 s |
 
-Use `pupilforge --backend hip --city boulevard benchmark --count 512` for the lit previews and search with default material settings. The crop tests use the release settings. The [City21 commands](city.md#commercial-district--city21) reproduce the export settings. The two 1080 × 1920 exports streamed to FFmpeg without an image sequence. The CPU wheel build overlapped the clear export. No other GPU tests were launched during either export. These are wall times for one run, with different scenery from the previous version. Driver and operating system writes were not measured.
+Use `pupilforge --backend hip --city boulevard benchmark --count 512` for the lit previews and search with default material settings. The crop tests use the release settings. The [City21 commands](https://github.com/skjshr/PupilForge/blob/v0.20.0/docs/city.md#commercial-district--city21) reproduce the export settings. The two 1080 × 1920 exports streamed to FFmpeg without an image sequence. The CPU wheel build overlapped the clear export. No other GPU tests were launched during either export. These are wall times for one run, with different scenery from the previous version. Driver and operating system writes were not measured.
 
 For the crop test start with `[210,903,610,396]` at release settings. Use offsets `(-i,+i)` for i from 0 through 10, then repeat with exposure from +0.405 to +0.505 in steps of 0.01 EV. Every fixed-exposure crop and the final regraded crop matched the same region of a full render byte for byte. Rendering a different time or changing the lens requires new rays.
 

@@ -4,30 +4,32 @@ PupilForge is a local renderer for short POV shots. Use Python, the CLI or a std
 
 ## Night boulevard · the cut-in
 
-[Watch with clear glass](https://github.com/skjshr/PupilForge/releases/download/v0.23.0/City30-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.23.0/City30-wet.mp4) · [Lighting and geometry side by side](https://github.com/skjshr/PupilForge/releases/download/v0.23.0/City30-pov-pair.mp4) · [Render settings](docs/city.md#city30--shopfronts-and-stop-lamps)
+[Clear windshield](https://github.com/skjshr/PupilForge/releases/download/v0.24.0/City35-clear.mp4) · [Rain and wipers](https://github.com/skjshr/PupilForge/releases/download/v0.24.0/City35-wet.mp4) · [Watch all three passes](https://github.com/skjshr/PupilForge/releases/download/v0.24.0/City35-breakdown.mp4) · [Render settings](docs/city.md#city35--water-in-the-wheel-tracks)
 
-![Two moments from the driver's seat. Each shaded frame is paired with its geometry. A sedan cuts in, then brakes.](docs/city30.jpg)
+![Frame 98 from the driver's seat. The same sedan and street appear as bare geometry, with lights and materials, then through the wet windshield.](docs/city35.jpg)
 
-Look right into the door mirror. A sedan passes, signals left and crosses into your lane. The queue brakes under the flyover. Watch the high stop lamp reflect off the boot lid and the bonnet. The shot ends just short of contact.
+Check the right mirror. A sedan signals left and pulls into the gap. Under the flyover the queue brakes. The shot cuts just before contact. The two portrait MP4s run for eight seconds at 1080 × 1920 and 24 fps, silent. The third video shows the bare model, the lit scene and the wet windshield in sync.
 
-The videos above show City30 from release 0.23.0. The main branch renders [City34](docs/city.md#city34--braking-and-the-mirror-check). [Render just the final second](docs/agents.md#render-a-short-interval) to check the grip and tyre shadows. To inspect the models, run `python inspect_boulevard.py --orbit-pair --out orbit.mp4` from the checkout. The camera moves around the sedan while the traffic clock stays at frame 98. The lower panel shows the same geometry without materials.
+City35 builds the traffic, shops, cockpit and road locally in 3D. No footage or photographic background is used in the city. The [dashcam example](#earlier-demo--dashcam-compositing-cpu-or-hip) is a separate, credited clip.
 
-All three silent videos follow the same eight-second path at 24 fps. The third lets you check the car, reflections and street against the bare geometry from the driver's seat. [City30](docs/city.md#city30--shopfronts-and-stop-lamps) uses original 3D models and an analytic road. The separate short windshield example uses a [credited clip](pupilforge/CREDITS.txt).
+### Render the same city
 
-Render the city with rain and wipers on HIP or [build the native CPU library](docs/native.md). You can [replace the buildings](docs/agents.md#replace-the-buildings-in-python) in a running session. A district change and three previews took [1.54 seconds at the median](docs/benchmark.md#city30--replacing-the-district) on an RX 9070 XT.
-
-In a trusted Python session you can [replace one traffic model](docs/agents.md#replace-a-traffic-model-in-python) without rebuilding the street. On City26 a taxi change and two small previews took [266 ms at the median](docs/benchmark.md#city26--replacing-a-vehicle) on an RX 9070 XT. A resident HIP worker can also [preview road changes](docs/agents.md#repeat-a-road-adjustment) without retracing every pixel. See the [measurements](docs/benchmark.md#city24--revising-wet-pavement) for the tested setup.
-
-[Compare two exported takes](docs/agents.md#compare-two-takes) using one sheet of changed regions. [Check motion](docs/agents.md#check-motion) in a single 12-frame preview. [Change four materials](docs/agents.md#adjust-boulevard-materials) in a running worker without recompiling. [Isolate road reflections](docs/agents.md#inspect-the-road) in a preview with clear glass. With a HIP or native worker you can [switch between clear and wet glass](docs/agents.md#switch-windshields) without loading the city twice. [Change the shading in a resident Python session](docs/agents.md#edit-a-city-shader-in-python) to compare two versions without rebuilding the meshes.
-
-The two portrait clips are silent, 1080 × 1920, 24 fps, eight seconds long. After [setup](#try-it), use HIP on a supported Radeon or substitute `--backend native` after the [CPU build](docs/native.md) for either glass setting.
+After [setup](#try-it), use `hip` on the supported Radeon or `native` after the [CPU build](docs/native.md). The portable `cpu` test track is a different scene. The following commands use POSIX shell quoting.
 
 ```sh
 look='{"lens":1.043,"ev":0.025,"density":1.32,"road":0.88,"pavement":0.92,"glazing":1.09,"cabin":0.75,"clearcoat":1.19}'
-python run.py --backend hip --city boulevard preview --frames 24 98 192 --values "$look" --out boulevard.jpg
-python run.py --backend hip --city boulevard preview --clay --frames 24 98 192 --values "$look" --out structure.png
-python run.py --backend hip --city boulevard-wet preview --frames 24 98 192 --values "$look" --out wipers.jpg
+pupilforge --backend hip --city boulevard preview --frames 24 98 192 --values "$look" --out boulevard.jpg
+pupilforge --backend hip --city boulevard preview --clay --frames 24 98 192 --values "$look" --out structure.png
+pupilforge --backend hip --city boulevard-wet preview --frames 24 98 192 --values "$look" --out wipers.jpg
 ```
+
+### Iterate with Codex or Claude Code
+
+1. [Start one MCP worker](docs/agents.md#use-either-3d-city) with `--city boulevard`. Set `--output-dir` after `serve` to enable MP4 export.
+2. [Check the moving shot](docs/agents.md#check-motion). Move the 12-frame window by one frame and the renderer traces just the new frame. Regrading a held sequence reuses the linear light in RAM. [See the timings and limits](docs/benchmark.md#city35--sliding-a-motion-preview).
+3. [Inspect the road](docs/agents.md#inspect-the-road), [try different materials](docs/agents.md#adjust-boulevard-materials) or [switch the glass](docs/agents.md#switch-windshields). Export [only the last second](docs/agents.md#render-a-short-interval) and [compare it against the longer take](docs/agents.md#compare-two-takes).
+
+In a trusted Python session you can replace [a vehicle](docs/agents.md#replace-a-traffic-model-in-python) or [the buildings](docs/agents.md#replace-the-buildings-in-python) in memory. HIP also supports [shader edits](docs/agents.md#edit-a-city-shader-in-python). From a checkout run `python inspect_boulevard.py --orbit-pair --out orbit.mp4` to move the camera around the sedan with traffic held at frame 98.
 
 ## Night expressway · geometry to glass
 

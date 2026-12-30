@@ -2,6 +2,18 @@
 
 This mode builds and shades the entire scene locally. It does not open the dashcam clip, load a photographic road texture, or use the screen-space test track. The traffic, cockpit and skyline are original models. No external scene files are needed.
 
+## City35 · water in the wheel tracks
+
+![The sedan at frame 98 in three passes, from geometry to rain.](city35.jpg)
+
+[Watch the three passes together](https://github.com/skjshr/PupilForge/releases/download/v0.24.0/City35-breakdown.mp4). The [clear](https://github.com/skjshr/PupilForge/releases/download/v0.24.0/City35-clear.mp4) and [wet](https://github.com/skjshr/PupilForge/releases/download/v0.24.0/City35-wet.mp4) videos share the same camera and [look settings](#city24--wet-pavement-and-car-reflections). Each uses 32 street samples per pixel. The untextured pass uses the [paired geometry view](#city29--compare-the-drivers-view-with-the-geometry) with a fixed shutter instant.
+
+- **Frame 63**. Flooded wheel tracks return long reflections from signs. The sedan's position in the animation cuts two fresh tracks across the water as it changes lanes. The free surface and spray are approximations.
+- **Frames 117 and 174**. Look through the rounded corner into the lit work floor, past a closed shutter and into the prep kitchen behind the outside stairs.
+- **Frame 182**. The undertray ends at the wheel wells. The tyres have grooves across the shoulders and a small allowance for the contact footprint. The wheels rotate as rigid meshes. The shadows and water plume are approximate.
+
+The [renderer source](https://github.com/skjshr/PupilForge/tree/71ddaa799557e5d2cf6b656fef74308e61db1061) packs 612,562 triangles and an analytic road. Rebuild the [native CPU library](native.md) when upgrading. In a running session [step through the braking sequence](agents.md#check-motion) and [write just the final second](agents.md#render-a-short-interval).
+
 ## City34 · braking and the mirror check
 
 ![Clear-glass crops of the office, tyre shadows and grip. City33 is on the left, City34 on the right.](city34.jpg)
