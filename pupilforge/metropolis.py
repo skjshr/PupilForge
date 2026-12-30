@@ -260,6 +260,22 @@ def _fingerprint(parts):
     return digest.digest()
 
 
+def _pack_buildings(mesh,radius,boulevard):
+    if not len(mesh.points) or mesh.rotors:
+        raise ValueError('Expected nonempty static buildings')
+    # Lamp positions are in chainage coordinates. Extract before bending
+    # the deck and fingerprint their full precision for setup() culling.
+    lights=list(light_boxes(mesh))
+    emitters=np.asarray(lights,dtype='<f8')
+    if not np.isfinite(emitters).all():
+        raise ValueError('Invalid billboard light')
+    wrap_deck(mesh,radius)
+    part=mesh.pack(spatial=boulevard)
+    if not len(part[1]) or part[2].ndim!=2 or part[2].shape[1]!=9:
+        raise ValueError('Invalid building materials or faces')
+    return part,lights,_fingerprint([part,(emitters,)])
+
+
 def _pack_vehicle(mesh,axles):
     if list(mesh.rotors)!=axles:
         raise ValueError('Keep the existing two axle positions, radii and order')
@@ -315,7 +331,7 @@ class Motorway:
         self.offsets={}
         self.rotors={}
         self.stock_vehicles={}
-        self.vehicle_edits={}
+        self.model_edits={}
         if boulevard:
             from . import arc_deck, arc_right, shuttle
             static=[('track',arc_deck.build),('steering',cabin.steering),
@@ -348,11 +364,12 @@ class Motorway:
             else:
                 builder(mesh)
             self.offsets[name]=tuple(sum(len(arr[i]) for arr in models) for i in range(3))
-            if name=='blocks':
-                self.billboards=list(light_boxes(mesh))
-            if name in ('blocks','track'):
+            if name=='track':
                 wrap_deck(mesh,self.radius)
-            if name=='steering':
+            if name=='blocks':
+                part,self.billboards,self.stock_buildings=_pack_buildings(mesh,self.radius,boulevard)
+                models.append(part)
+            elif name=='steering':
                 pressed=Mesh()
                 cabin.steering(pressed,braced=True)
                 model,self.grip=mesh.pack_motion(pressed)
@@ -364,7 +381,7 @@ class Motorway:
                 model,self.walk=mesh.pack_motion(*keys)
                 models.append(model)
             else:
-                models.append(mesh.pack(spatial=boulevard and name in ('blocks','track')))
+                models.append(mesh.pack(spatial=boulevard and name=='track'))
             self.rotors[name]=list(mesh.rotors)
             vehicle=name in ('saloon','taxi','van','truck','estate')
             if vehicle and len(mesh.rotors)!=2:
@@ -389,26 +406,39 @@ class Motorway:
         self.art_hash=hashlib.sha256(atlas).digest()
         return arrays,atlas
 
-    def _replace_vehicle(self,name,builder):
+    def _replace_buildings(self,builder,before_commit=None):
+        if not callable(builder):
+            raise ValueError('Expected a building mesh builder')
+        mesh=Mesh()
+        builder(mesh)
+        part,lights,stamp=_pack_buildings(mesh,self.radius,self.boulevard)
+        if not self._replace_parts(['blocks'],[part],stamp,self.stock_buildings,before_commit):
+            return False
+        self.billboards=lights
+        return True
+
+    def _replace_vehicle(self,name,builder,before_commit=None):
         if not isinstance(name,str) or name not in self.stock_vehicles or not callable(builder):
             raise ValueError('Expected an existing traffic model and a mesh builder')
         mesh=Mesh()
         builder(mesh)
         axles=self.rotors[name]
         parts=_pack_vehicle(mesh,axles)
-        stamp=_fingerprint(parts)
-        stock=self.stock_vehicles[name]
-        if self.vehicle_edits.get(name,stock)==stamp:
+        keys=[name]+[(name,axle) for axle in axles]
+        return self._replace_parts(keys,parts,_fingerprint(parts),self.stock_vehicles[name],before_commit)
+
+    def _replace_parts(self,keys,parts,stamp,stock,before_commit):
+        name=keys[0]
+        if self.model_edits.get(name,stock)==stamp:
             return False
 
         # BVH indices are local. Move the following models intact and update
         # their three base pointers, including any animated faces and gauges.
         first=self.offsets[name]
-        tail=self.offsets[name,axles[-1]]
+        tail=self.offsets[keys[-1]]
         end=min(p for p in self.offsets.values() if p[0]>tail[0])
         offsets=self.offsets.copy()
         cursor=first
-        keys=[name]+[(name,axle) for axle in axles]
         for key,part in zip(keys,parts):
             offsets[key]=cursor
             cursor=tuple(i+len(rows) for i,rows in zip(cursor,part))
@@ -419,7 +449,7 @@ class Motorway:
         # Instance offsets travel through the float32 camera interface.
         if any(src.shape[0]+d>2**24 for src,d in zip(self.arrays,delta)):
             raise ValueError("Scene exceeds exact float32 addressing")
-        edits=self.vehicle_edits.copy()
+        edits=self.model_edits.copy()
         if stamp==stock:
             edits.pop(name)
         else:
@@ -431,7 +461,9 @@ class Motorway:
                 arrays.append(np.concatenate((src[:i],*group,src[j:])))
             else:
                 arrays.append(src.with_rows(i,j,np.concatenate(group)))
-        self.arrays,self.offsets,self.vehicle_edits=arrays,offsets,edits
+        if before_commit is not None:
+            before_commit()
+        self.arrays,self.offsets,self.model_edits=arrays,offsets,edits
         self.triangles+=delta[1]
         return True
 

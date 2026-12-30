@@ -217,6 +217,34 @@ with Engine("hip", city="boulevard") as engine:
 - Identical packed results return `False`. A changed model returns `True`, updates both HIP glass revisions and clears cached views while preserving the held comparison. Preview again before exporting. A failed build or buffer copy leaves the previous model active.
 - Budget a second set of scene geometry buffers during the swap. The unchanged ranges are copied on device for HIP. Only the replacement body and wheels cross from host memory. The program, sign atlas and other models' acceleration structures are reused.
 
+### Replace the buildings in Python
+
+`replace_buildings` repacks the whole static district. The car, traffic, road, moving pedestrians and sign atlas remain resident. Sign lights are derived from the new panels in road coordinates before the street is bent. Here is a way to compare the street with a version without the street trees, using only trusted Python builders.
+
+```python
+from pupilforge import arc_approach, arc_left, arc_right, boulevard
+from pupilforge.engine import Engine
+
+def no_trees(mesh):
+    arc_left.build(mesh)
+    arc_right.build(mesh)
+    arc_approach.build(mesh)
+
+with Engine("hip", city="boulevard") as engine:
+    frames = [86, 98, 177]
+    original, baseline = engine.preview(frames, hold=True)
+    try:
+        engine.replace_buildings(no_trees)
+        changed, comparison = engine.preview(frames, compare=True)
+    finally:
+        engine.replace_buildings(boulevard.buildings)
+    restored, check = engine.preview(frames)
+    assert restored["revision"] == original["revision"]
+    assert (check == baseline).all()
+```
+
+Use the matching native library and `Engine("native", city="boulevard")` for CPU. Call on the rendering thread. Both model replacement methods keep the comparison image and invalidate cached views on success. A swap needs space for a second set of scene buffers. The script above keeps the images in RAM. Export the chosen revision after previewing it again. See [local timings](benchmark.md#city30--replacing-the-district).
+
 ### Edit a city shader in Python
 
 In a trusted checkout on HIP, keep one Python session open. Save a change to the body of `pupilforge/metropolis.hip` between calls. Keep the kernel signature, memory layout, sample indexing and units compatible. An incompatible GPU program can still crash the process. This developer API runs local code and is intentionally absent from the MCP tools.

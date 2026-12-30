@@ -214,8 +214,8 @@ class Engine:
         self.revision=self._revisions[target]
         return True
 
-    def _with_vehicles(self,revisions):
-        edits=getattr(self.world,'vehicle_edits',None)
+    def _with_models(self,revisions):
+        edits=getattr(self.world,'model_edits',None)
         if not edits:
             return revisions
         signature=b''.join(name.encode()+edits[name] for name in sorted(edits))
@@ -230,13 +230,25 @@ class Engine:
         """
         if self._closed or self.world is None:
             raise RuntimeError('Vehicle replacement requires an open city engine')
-        if not self.world._replace_vehicle(name,builder):
+        return self._replace_model(self.world._replace_vehicle,name,builder)
+
+    def replace_buildings(self,builder):
+        """Replace the static city blocks between draws, retaining the sign atlas.
+
+        Pass trusted Python code building the entire district in road coordinates
+        on a fresh Mesh. Return False when geometry and billboard lights match.
+        """
+        if self._closed or self.world is None:
+            raise RuntimeError('Building replacement requires an open city engine')
+        return self._replace_model(self.world._replace_buildings,builder)
+
+    def _replace_model(self,replace,*args):
+        invalidate=self.world.kernel.clear_road_previews if self._use_road_cache else None
+        if not replace(*args,before_commit=invalidate):
             return False
-        self._revisions=self._with_vehicles(self._source_revisions)
+        self._revisions=self._with_models(self._source_revisions)
         self.revision=self._revisions[self.scene]
         self._clear_render_cache()
-        if self._use_road_cache:
-            self.world.kernel.clear_road_previews()
         return True
 
     def reload_shader(self):
@@ -248,7 +260,7 @@ class Engine:
         if self._closed or self.backend!='hip' or self.world is None:
             raise RuntimeError('Shader reload requires an open HIP city engine')
         revisions,fixed,shaders=self._read_revision()
-        revised=self._with_vehicles(revisions)
+        revised=self._with_models(revisions)
         revision=revised[self.scene]
         if fixed!=self._fixed_sources:
             raise RuntimeError('Only the body of metropolis.hip may change. Restart Python for other code or ABI changes.')

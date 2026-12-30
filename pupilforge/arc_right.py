@@ -1,5 +1,5 @@
 """Street-facing side of the left-hand bend, in centreline coordinates."""
-from math import pi, sin, cos, hypot
+from math import pi, sin, cos, hypot, atan2
 from random import Random
 
 from .city import BAY, FLOOR, INK, Face
@@ -822,15 +822,25 @@ def build(m):
     hotel.box(-3.453,1.727,7.956,4.257,1.313,.113,bronze)
     hotel.box(-3.452,1.729,5.694,4.257,1.313,.164,dark)
     hotel.box(-5.545,1.769,6.87,.121,1.231,2.216,brass)
-    for i in range(3):
-        x=1.738*i+.627
-        left,right=x-.859,x+.859
-        mat=velvet if i!=1 else bronze
-        m.quad(hotel.at(left,1.044,5.107),hotel.at(right,1.044,5.107),
-               hotel.at(right,2.626,4.56),hotel.at(left,2.626,4.56),mat)
-        hotel.box(x,2.621,4.465,1.725,.062,.232,mat)
-        hotel.box(x,2.627,4.355,1.724,.073,.021,cream)
-        hotel.box(x,1.944,4.551,.412,.16,.058,lamp)
+    # The deep canvas hood covers only the entrance. Turn the return
+    # down at both ends and let the adjoining window sit in shadow.
+    last=(1.094,5.257)
+    for n in range(1,9):
+        a=n*pi/16
+        d,z=1.094+2.234*sin(a),4.167+1.09*cos(a)
+        mat=velvet if n<8 else fired
+        m.quad(hotel.at(.011,*last),hotel.at(3.364,*last),
+               hotel.at(3.364,d,z),hotel.at(.011,d,z),mat)
+        for x in (.011,3.364):
+            m.tri(hotel.at(x,1.094,4.167),hotel.at(x,*last),hotel.at(x,d,z),velvet)
+            m.tube(hotel.at(x,*last),hotel.at(x,d,z),.024,bronze,5)
+        last=d,z
+    hotel.box(1.687,3.335,4.068,3.351,.055,.211,velvet)
+    hotel.box(1.687,3.357,3.969,3.362,.058,.029,cream)
+    hotel.box(1.685,2.232,4.152,3.369,2.189,.073,bronze)
+    hotel.box(1.447,2.907,4.077,1.979,.121,.067,lamp)
+    hotel.box(4.236,1.523,4.977,1.719,1.328,.242,dark)
+    hotel.box(4.256,1.993,4.832,1.383,.179,.061,cream)
     boxes(hotel,-1.381,1.588,5.912,2.944)
     boxes(hotel,3.044,1.588,5.912,3.853)
     for u in (-5.591,-4.061,-2.531,-1.001,.529,2.059,3.589,5.119):
@@ -1083,7 +1093,7 @@ def build(m):
         for j in range(5):
             angle(watch,(-6.527,1.407,z+.231-j*.063),(-6.157,1.407,z+.231-j*.063),.034,black)
         angle(watch,(-6.34,1.407,z-.183),(-6.176,1.407,z-.183),.063,cream)
-    shade(watch,-.583,9.614,10.587,2.192,bottle,6)
+    shade(watch,-3.331,9.614,5.113,2.192,bottle,3)
     shade(watch,3.211,12.497,7.79,1.46,mill,5)
     # Flexible cable tails between the lighting trough and the corner raceway.
     service_loop(watch,(-6.902,1.176,12.791),(-3.334,1.421,12.453),.453,.036)
@@ -1100,14 +1110,13 @@ def build(m):
         angle(watch,(u,.227,12.936),(u,1.465,12.524),.047,zinc)
     # On the next frontage the projecting lamp troughs are sunk into a
     # stained lintel. Two conduits follow the top of the existing tiled pier.
-    shade(hotel,-.497,11.969,10.894,2.426,bronze,5)
+    shade(hotel,2.634,11.969,4.607,2.492,bronze,2)
     stained_return(hotel,-5.734,1.124,13.864,.856,2.771)
     for n in range(2):
         u=-5.877+n*.203
         angle(hotel,(u,1.171,12.427),(u,1.171,15.232),.083,oxide)
         angle(hotel,(u,1.171,15.232),(u,.043,15.748),.089,mill)
-    for j in range(8):
-        u=-5.074+1.414*j
+    for u in (-5.074,-3.15,-1.493,1.603,3.411,4.819):
         hotel.box(u,2.346,10.296,.086,.234,3.069,bronze)
     service_loop(hotel,(-5.672,1.181,15.261),(-3.428,.738,15.338),.366)
 
@@ -1127,8 +1136,8 @@ def build(m):
         bar.box(-6.189,1.381,z,.492,.317,.817,black)
         bar.box(-6.189,1.548,z,.329,.084,.636,cream if i!=1 else strip)
         angle(bar,(-6.276,1.408,z+.318),(-6.621,1.408,z+.51),.047,cable)
-    shade(bar,-.052,10.37,12.008,1.921,mill,5)
-    shade(bar,.431,6.891,11.778,2.112,bottle,7)
+    shade(bar,1.674,10.37,8.602,1.921,mill,4)
+    shade(bar,3.497,6.891,5.646,2.112,bottle,2)
     # Facing the road: ventilator fins and entrance mullions, then the
     # striped canvas return of the last unit. No additional luminous signs.
     for i in range(8):
@@ -2497,3 +2506,140 @@ def build(m):
     for x,w,h in ((2.216,.907,1.723),(5.473,.89,2.001),(3.929,2.085,.228)):
         music.box(x,1.859,15.084-h*.5,w,.069,h,rosewood if x<3 else silk)
         music.box(x,1.887,15.08-h,w,.087,.064,bronze)
+
+    # A folded shop window steps forward from the thin upper office
+    # and cantilevers over just one doorway. Both cheeks return into
+    # the older bronze storefront. The eaves follow the same broken line.
+    outline=((-5.913,1.729),(-5.402,2.618),(-3.246,3.062),
+             (-2.761,2.789),(-2.718,1.841))
+    for i,(a,b) in enumerate(zip(outline,outline[1:])):
+        span=hypot(b[0]-a[0],b[1]-a[1])
+        face=offset(watch,(a[0]+b[0])*.5,(a[1]+b[1])*.5,-atan2(b[1]-a[1],b[0]-a[0]))
+        face.box(-span*.5,.08,7.727,.104,.168,3.327,bronze)
+        face.box(-span*.5,.177,7.727,.029,.029,3.329,nickel)
+        for z,h,finish in ((6.239,.406,onyx),(6.516,.163,brass),(9.216,.582,bottle),
+                           (9.558,.104,zinc)):
+            face.box(0,.118,z,span+.077,.289,h,finish)
+        if i in (0,3):
+            face.panel(0,.019,7.747,span,2.345,tinted)
+        if i==1:
+            face.box(0,.195,8.951,span-.15,.193,.062,strip)
+            face.box(0,.128,6.776,span,.141,.481,rosewood)
+        for z,mat in ((6.107,steel),(9.504,dark)):
+            m.tri(watch.at(-4.437,1.585,z),watch.at(*a,z),watch.at(*b,z),mat)
+    # A single building pier carries both the showroom sill and the
+    # exposed stair enclosure. Leave the adjacent retail recess open.
+    watch.box(-5.941,1.638,5.314,.479,.722,8.876,mill)
+    watch.box(-5.931,2.015,6.441,.339,.122,6.667,dark)
+    for z in (4.807,5.011):
+        watch.box(-5.471,2.201,z,1.286,1.514,.147,black)
+    # Upper-floor slatted blinds on the quiet end. The brass edges
+    # still catch the light around the open centre shelves.
+    watch.box(4.974,1.917,7.737,1.229,.329,3.556,mill)
+    for j in range(13):
+        watch.box(4.979,2.12,6.106+.266*j,1.211,.264,.107,steel)
+    for x,h in ((2.528,.741),(3.546,1.578)):
+        watch.box(x,1.963,9.357-h*.5,.926,.171,h,reed)
+        watch.box(x,2.057,9.364-h,.96,.167,.081,bronze)
+
+    # Two different leases meet at the masonry pier above the street
+    # canopy. The reception end is glazed continuously. The tea room
+    # has a deep sloping eave and a shadowed band of sliding shutters.
+    hotel.box(-.518,1.698,8.538,1.467,1.672,7.025,fired)
+    hotel.box(-.575,2.563,8.498,1.284,.153,6.966,rosewood)
+    hotel.box(-.438,2.651,8.767,.781,.121,6.221,onyx)
+    for u in (-1.147,-.937,.021,.155):
+        hotel.box(u,2.728,8.797,.079,.184,6.307,bronze)
+    for z in (5.611,8.602,11.958):
+        hotel.box(-.498,2.473,z,1.709,.713,.167,brass)
+    for x in (-5.378,-1.574):
+        hotel.box(x,2.493,9.997,.143,.247,3.086,rosewood)
+        angle(hotel,(x,2.331,10.714),(x,3.596,11.168),.11,bronze)
+    last=(.731,12.174)
+    for d,z in ((2.499,11.449),(3.681,11.227),(3.839,11.262)):
+        for side in (-5.839,-1.164):
+            m.tri(hotel.at(side,.736,11.135),hotel.at(side,*last),hotel.at(side,d,z),rosewood)
+        m.quad(hotel.at(-5.839,*last),hotel.at(-1.164,*last),
+               hotel.at(-1.164,d,z),hotel.at(-5.839,d,z),bottle)
+        for j in range(9):
+            x=-5.821+j*.581
+            angle(hotel,(x,*last),(x,d,z),.041,mill)
+        last=d,z
+    hotel.box(-3.5,3.809,11.123,4.761,.179,.255,bronze)
+    hotel.box(-3.513,2.416,11.17,4.631,2.724,.162,rosewood)
+    hotel.box(-3.354,3.237,11.041,2.636,.139,.086,strip)
+    for i in range(6):
+        u=-5.575+i*.179
+        hotel.box(u,2.689,9.822,.108,.153,2.658,brass if i==0 else rosewood)
+    # A projecting stone sill belongs to the quieter bay. The windows
+    # above the other awning are framed by the existing recessed planters.
+    hotel.box(-3.473,2.416,8.217,4.516,.902,.243,stone)
+    hotel.box(-3.474,2.792,8.292,4.598,.351,.156,bronze)
+    hotel.box(-3.926,2.572,8.061,2.479,.193,.053,cream)
+
+    # Two flights connect the delivery mezzanine, bar and plant access.
+    # The replacement escape is independent of the neighbouring shop's
+    # canopy. The loading crew can pass under the first landing.
+    oxide_rail=m.mat((.127,.086,.065),.439,.51)
+    for n,(x,z) in enumerate(((-5.036,4.366),(.349,7.976),(-5.036,11.195))):
+        # Keep the outside edge aligned with the flights. The bar projects
+        # further than the service rooms, so only this landing is shallower.
+        inner=1.803 if n==1 else .668
+        door=1.893 if n==1 else 1.157
+        bar.box(x,(inner+3.278)*.5,z-.094,1.592,3.278-inner,.192,mill)
+        bar.box(x,3.271,z-.079,1.613,.134,.248,oxide_rail)
+        bar.box(x,door,z+1.117,1.296,.18,2.24,dark)
+        bar.box(x,door+.107,z+1.48,.797,.065,.703,glass if n!=1 else frost)
+        bar.box(x,door+.282,z+2.299,1.418,.646,.118,zinc)
+        if n!=1:
+            bar.box(x,1.712,z+2.211,.748,.166,.073,cream if n==0 else milk)
+        end=x+.734*(1 if n==1 else -1)
+        for height in (.584,1.087):
+            bar.box(x,3.277,z+height,1.604,.064,.051,nickel)
+            bar.box(end,(door+3.513)*.5,z+height,.057,3.07-door,.06,zinc)
+        for dx in (-.737,-.121,.731):
+            bar.box(x+dx,3.284,z+.532,.064,.067,1.131,oxide_rail)
+        bar.box(end,door+.252,z+.51,.085,.088,1.161,zinc)
+        if n:
+            for dx in (-.613,.613):
+                angle(bar,(x+dx,1.216,z-1.169),(x+dx,3.071,z-.176),.111,steel)
+    for x0,x1,z0,z1,steps in ((-4.282,-.41,4.366,7.976,20),
+                               (-.41,-4.282,7.976,11.195,18)):
+        run=(x1-x0)/steps
+        rise=(z1-z0)/steps
+        for d in (2.166,3.266):
+            angle(bar,(x0,d,z0-.173),(x1,d,z1-.173),.146,oxide_rail)
+            angle(bar,(x0,d,z0-.106),(x1,d,z1-.106),.081,mill)
+            for h in (.599,1.083):
+                m.tube(bar.at(x0,d,z0+h),bar.at(x1,d,z1+h),.038,steel,6)
+        for i in range(steps):
+            x=x0+run*(i+.5)
+            z=z0+(i+1)*rise
+            bar.box(x,2.691,z-.048,abs(run)+.037,1.081,.082,mill)
+            if i%3==1:
+                bar.box(x,3.271,z+.442,.046,.055,1.157,oxide_rail)
+            if i%6==2:
+                bar.box(x,2.166,z+.47,.059,.067,1.108,mill)
+    for x in (-5.774,-4.379):
+        bar.box(x,2.606,4.492,.15,.211,9.774,steel)
+    bar.box(-5.098,2.164,9.594,1.318,.817,.125,mill)
+    bar.box(-5.114,2.493,9.473,.921,.163,.073,strip)
+    # Screen the closed end of the neighbouring bar. Offset the luminous
+    # dining bay so the dark return and stairs can overlap in perspective.
+    bar.box(5.132,1.994,8.791,1.923,.721,2.972,bronze)
+    bar.box(5.069,2.376,8.792,1.679,.101,2.517,dark)
+    for h in (8.744,9.043,9.342,9.641):
+        bar.box(5.063,2.514,h,1.528,.263,.14,mill)
+    bar.box(2.671,2.128,7.626,2.973,1.527,.244,oxide_rail)
+    bar.box(2.722,2.861,7.789,2.983,.123,.237,brass)
+    bar.box(2.754,2.831,8.074,2.951,.167,.472,tinted)
+    bar.box(2.746,2.862,8.332,2.871,.113,.088,nickel)
+    for x in (1.418,4.032):
+        bar.box(x,2.842,8.892,.127,.122,2.405,oxide_rail)
+        angle(bar,(x,1.716,10.267),(x,3.164,9.718),.09,brass)
+    m.quad(bar.at(1.169,1.628,10.385),bar.at(4.309,1.628,10.385),
+           bar.at(4.309,3.238,9.687),bar.at(1.169,3.238,9.687),garnet)
+    bar.box(2.719,3.226,9.562,3.147,.11,.251,garnet)
+    bar.box(2.719,3.272,9.416,3.151,.077,.047,reed)
+    for x in (1.709,3.173):
+        hanging_light(bar,x,2.327,9.966,.307,.343,lantern)

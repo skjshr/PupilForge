@@ -590,11 +590,35 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
     ribbon([(housing(x,.752,.982),housing(x,.752,z)) for x,z in hood],black)
     def light_strip(xs,lo,hi,y,material):
         ribbon([(housing(x,y,lo),housing(x,y,hi)) for x in xs],material)
-    light_strip(np.linspace(-.158,.158,15),1.031,1.057,.750,lens)
-    light_strip(np.linspace(-.151,.151,15),1.035,1.054,.748,stop_glow)
-    for i in range(-6,7):
-        x=i*.023
-        light_strip((x-.009,x+.009),1.037,1.052,.746,stop)
+    if merging:
+        # The centre brake lamp has a flocked light trap under its lower
+        # edge. The last two cups follow the sweep of the parcel-shelf hood.
+        def shelf(x,y,h):
+            end_rake=(x/.158)**4
+            return housing(x,y,1.0445-.0017*end_rake+h*(1-.32*end_rake))
+        edge=np.linspace(-.158,.158,17)
+        grid([[shelf(x,y,h) for x in edge] for y,h in
+              ((.751,-.015),(.739,-.015),(.738,-.012),(.749,-.011),
+               (.749,.011),(.742,.013),(.743,.015),(.752,.015))],
+             lambda i,j:(graphite,fascia,red_wall,lens,ruby,red_wall,graphite)[i])
+        for i in range(-6,7):
+            x=i*.023
+            def cup(w,h,y):
+                return [shelf(x+dx*w,y,dy*h) for dx,dy in
+                        ((-1,-1),(1,-1),(.79,1),(-.79,1),(-1,-1))]
+            outer=cup(.0113,.011,.748)
+            rim=cup(.0108,.010,.740)
+            core=cup(.0072,.006,.745)
+            ribbon(list(zip(outer,rim)),red_wall)
+            ribbon(list(zip(rim,core)),stop_glow)
+            for a,b in zip(core,core[1:]):
+                m.tri(a,b,shelf(x,.742,.001),stop)
+    else:
+        light_strip(np.linspace(-.158,.158,15),1.031,1.057,.750,lens)
+        light_strip(np.linspace(-.151,.151,15),1.035,1.054,.748,stop_glow)
+        for i in range(-6,7):
+            x=i*.023
+            light_strip((x-.009,x+.009),1.037,1.052,.746,stop)
     if merging:
         # The window transmission pass sees the first surface under glass.
         # Use real inset panels with differently dyed faces and side bolsters.
@@ -1148,25 +1172,46 @@ def build(m, paint=(.032, .044, .059), *, merging=False):
                 z=np.interp(u,[p[0] for p in spine],[p[1] for p in spine])
                 strip([(u-.0017,z-.006,z+.002),(u+.0017,z-.002,z+.008)],
                       red_wall,.038)
-            # Tapered rectangular light wells. Emit through the recessed face
-            # only, with the surrounding bevels acting as indirect light guides.
+            # Deep faceted wells behind the common cover. The backs turn
+            # towards traffic as the outer wing curls away. The reflector
+            # below a die catches more light than the hood above it.
             def cell(u,z,w,h,light):
-                def rim(scale,depth):
-                    return [end(s*(u+scale*(w*dx+h*.33*dy)),z+h*scale*dy,False,depth)
-                            for dx,dy in ((-.76,-1),(.71,-1),(1,-.52),(1,.65),
-                                          (.73,1),(-.7,1),(-1,.61),(-1,-.63),(-.76,-1))]
-                outer=rim(1,.029)
-                for scale,depth,mat in ((.902,.039,ruby),(.697,.040,red_return),
-                                        (.51,.034,prism)):
-                    inner=rim(scale,depth)
-                    ribbon(list(zip(outer,inner)),mat)
-                    outer=inner
-                for a,b in zip(outer,outer[1:]):
-                    m.tri(a,b,end(s*u,z,False,.036),light)
+                turn=max(0.,(u-.674)/.216)
+                rake=.31-.21*turn
+                def point(dx,dy,depth):
+                    t=u+w*dx*(1-.093*dy)+h*rake*dy
+                    return end(s*t,z+h*dy,False,depth)
+                def rim(width,height,depth):
+                    return [point(dx*width,dy*height,depth) for dx,dy in
+                            ((-.64,-1),(.61,-1),(1,-.43),(1,.51),(.65,1),
+                             (-.66,1),(-1,.49),(-1,-.48),(-.64,-1))]
+                seat=rim(1,1,.026)
+                lip=rim(.971,.956,.041)
+                bowl=rim(.81,.836,.039)
+                ribbon(list(zip(seat,lip)),red_wall)
+                ribbon(list(zip(lip,bowl)),red_return)
+                # Compression at the corner changes the aperture and the
+                # apparent depth of each lens without moving the LED centre.
+                def pupil(dx,dy):
+                    return point(.54*dx,(.47-.086*turn)*dy,
+                                 .032+.0028*turn*dx-.0015*dy)
+                core=[pupil(dx,dy) for dx,dy in
+                      ((-.51,-1),(.51,-1),(1,-.50),(1,.50),(.51,1),
+                       (-.51,1),(-1,.50),(-1,-.50),(-.51,-1))]
+                center=point(0,0,.037)
+                for j,mat in enumerate((prism,prism,red_core,red_return,
+                                        red_wall,red_return,red_core,prism)):
+                    m.quad(bowl[j],bowl[j+1],core[j+1],core[j],mat)
+                    m.tri(core[j],core[j+1],center,light)
+                # Split return from the two lower mould facets. A narrow
+                # dark valley separates the direct and reflected images.
+                for d in (-1,1):
+                    m.tri(point(d*.065,-.65,.039),point(d*.69,-.68,.039),
+                          point(d*.36,-.81,.0395),red_return)
             for i,u in enumerate((.504,.534,.564,.594,.624)):
-                cell(u,.793+i*.003,.013,.016+.0009*i,red_cell)
+                cell(u,.793+i*.003,.0135-.0011*(i==4),.016+.0009*i,red_cell)
             for i,u in enumerate((.674,.710,.746,.782,.818,.854,.89)):
-                cell(u,.841+.007*sin(i*.47),.016,.016 if i<6 else .012,stop_die)
+                cell(u,.841+.007*sin(i*.47),.0164,(.015,.016,.017,.017,.016,.014,.012)[i],stop_die)
             # The corner tip carries a directional side marker.
             strip([(.884,.854,.858),(.909,.833,.855),(.941,.828,.848),
                    (.968,.835,.843)],red_return,.033)

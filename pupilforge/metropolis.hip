@@ -483,13 +483,23 @@ struct Stage {
                 float gain=hit.inst==3?.54f:1.36f;
                 e=e*(1.f+gain*hot*brake*direct);
                 if(hit.inst==3){
-                    // Prism arrays concentrate the hot core. Keep the
-                    // intervening ribs visible through the moulded lens.
-                    V q=turn(p-origin(obj),obj[6],-obj[7]);
-                    float rib=sat(.55f+.56f*cosf((q.x+.35f*q.z)*811.f));
-                    float close=sat((13.f-hit.t)*.14f);
-                    float optic=1.f-close*(1.f-rib)*.49f;
-                    e=e*V{1.f,1.17f,.86f}*(optic*(.51f+.24f*direct));
+                    // The housing turns around the outer quarter. Each
+                    // reflector sends its peak close to the road axis.
+                    V q=rollX(turn(p-origin(obj),obj[6],-obj[7]),-obj[8]);
+                    V look=rollX(turn(r,obj[6],-obj[7]),-obj[8]);
+                    float wing=sat((fabsf(q.x)-.62f)*3.7f);
+                    float toe=copysignf(.043f+.22f*wing,q.x);
+                    float lift=sq((look.z+.036f)*4.4f);
+                    float aligned=1.f/(1.f+sq((look.x+toe)*2.76f)+lift);
+                    // Moulded ribs are fixed to the reflector. Tiny cells
+                    // merge beyond the footprint of the ray.
+                    float rib=sat(.48f+.54f*cosf((fabsf(q.x)+.19f*q.z)*788.f));
+                    float close=sat((11.f-hit.t)*.14f);
+                    float optic=1.f-close*(1.f-rib)*.57f;
+                    float beam=.36f+.87f*aligned;
+                    float die=sat((m[4]-7.f)*.07f);
+                    float level=(.34f+.26f*direct)*(.48f+.65f*die)*beam;
+                    e=e*V{1.f,1.61f,.71f}*(optic*level);
                 }
             }
         }
@@ -832,6 +842,17 @@ struct Stage {
                 }
                 if(l[7]==3&&(s.k==15||s.k==16||s.k==6))beam*=1.87f;
                 if(board){
+                    // Awnings and party walls block the strongest sign
+                    // samples. Fade out the visibility test for weak
+                    // sources so a moving reflection does not pop.
+                    bool wall=(s.k==0||s.k==15||s.k==16||s.k==18);
+                    float source=fmaxf(l[3],fmaxf(l[4],l[5]));
+                    if(wall&&d2<961.f&&p.z>1.15f&&p.z<26.f&&d2>1.f&&fabsf(lateral(p))>5.72f){
+                        float flux=angle*beam*source/(d2+sq(l[6]));
+                        float shadow=sat((flux-.013f)*61.f)*sat((961.f-d2)*.005f);
+                        if(shadow>0&&intersect(p+s.n*.002f,dir,sqrtf(d2)-.086f,true).tri>=0)
+                            beam*=1.f-.93f*shadow;
+                    }
                     float spill=1.43f+4.66f*sat((p.z+1)*.39f);
                     beam*=spill*sat(2.6f-d2*.00074f);
                 }
@@ -1553,7 +1574,7 @@ struct Stage {
         V rear=origin(obj)+V{-.756f*obj[7],.756f*obj[6],0};
         float across=cam[31]-lateral(rear+V{obj[7],-obj[6],0});
         float step=(end-start)/7.f;
-        float opacity=0,lit=0,scatter=0;
+        float opacity=0,lit=0,scatter=0,signal=0;
         for(int s=0;s<7;s++){
             V q=o+d*(end-(s+.5f+.49f*jitter)*step);
             float trail=release-q.y;
@@ -1584,7 +1605,11 @@ struct Stage {
             // contact point the displaced water is still a dense sheet.
             float density=water*body*atom*(fine*(.83f+.52f*atom)+fan*1.47f)*sat(6.34f-trail);
             opacity+=density;
-            lit+=density*expf(-.62f*trail)*sat((trail-.53f)*2.4f);
+            // The brake and indicator face back. Spray first
+            // crosses the lip, then enters the beam behind the corner.
+            float tail=density*expf(-.52f*trail)*sat((trail-.81f)*2.8f);
+            lit+=tail;
+            signal+=tail*sat(-q.x*2.f);
             // Forward beams graze the plume outside the tyre shadow.
             scatter+=density*sat(.55f-.7f*wind+.33f*grain)*sat((trail-.21f)*1.2f);
         }
@@ -1596,8 +1621,8 @@ struct Stage {
         float nearField=sat((-o.y-2.37f)*.23f);
         beam*=nearField;
         V illumination=V{.022f,.026f,.029f}+
-            (V{.192f,.221f,.242f}*(beam*scatter)+V{.286f,.022f,.01f}*
-                ((.098f+.83f*brake)*lit))*(1.f/(.0001f+opacity));
+            (V{.192f,.221f,.242f}*(beam*scatter)+V{.372f,.023f,.009f}*
+                ((.068f+.88f*brake)*lit)+V{.098f,.019f,.001f}*(cam[29]*signal))*(1.f/(.0001f+opacity));
         return blend(color,illumination,alpha*(.63f+.37f*nearField));
     }
     D V taxiSpray(V color,V eye,V dir,float limit,float jitter)const{
@@ -1892,10 +1917,13 @@ struct Stage {
                             // the heater wires. Tint, obliquity and airborne
                             // moisture cut the contrast of remote lamps.
                             float cosine=sat(-dot(m.n,ray));
-                            through*=.72f*(1.f-fifth(1.f-cosine));
+                            through*=(h.inst==3?.83f:.72f)*(1.f-fifth(1.f-cosine));
                             V external=secondary(behind+ray*.008f,ray,.007f,rx,ry);
                             float bright=fmaxf(external.x,fmaxf(external.y,external.z));
-                            transmission=external*(through/(1.f+.42f*bright));
+                            // Through the opposite windscreen a distant tail
+                            // lamp loses contrast in both layers of glass.
+                            float veil=h.inst==3?1.36f:.42f;
+                            transmission=external*(through/(1.f+veil*bright));
                         }else transmission=secondary(behind+ray*.008f,ray,.001f,rx,ry)*through;
                     }
                     else if(cam[25]<0&&inner.inst==h.inst&&behind.z>1.00f&&m.k!=7&&m.k!=8){
@@ -1930,7 +1958,7 @@ struct Stage {
                             float rim=sat(dot(d,face)*.84f+.16f);
                             float f=alpha*rim*(.25f+.75f*forward);
                             float spill=f*sat((1600.f-d2)*.002f)/(6.f+d2+sq(l[6]));
-                            fill=fill+load(l+3)*((h.inst==3?1.66f:.31f)*spill);
+                            fill=fill+load(l+3)*((h.inst==3?2.63f:.31f)*spill);
                         }
                         if(h.inst==3){
                             // A small amount of light from the high stop
@@ -1938,7 +1966,7 @@ struct Stage {
                             float brake=2.f*(car[11]-(int)car[11]);
                             float trap=sat((1.27f-eye.z)*7.f)*sat(2.27f-eye.y);
                             float spill=trap*brake*sat(.53f-.64f*face.y);
-                            fill=fill+V{.32f,.009f,.003f}*(spill/(.56f+sq(eye.x*5.f)));
+                            fill=fill*V{1.74f,1.92f,2.14f}+V{.23f,.009f,.003f}*(spill/(.56f+sq(eye.x*5.f)));
                         }
                         transmission=m.c*fill+m.e;
                     }

@@ -1,5 +1,17 @@
 # What was measured
 
+## City30 · replacing the district
+
+In one warm Windows HIP session on an RX 9070 XT, the right side of the street alternated between the City29 and City30 builders three times each. Every call to [replace_buildings](agents.md#replace-the-buildings-in-python) rebuilt all static city blocks and their sign lights. The rest of the City30 scene stayed loaded. The source packed 598,236 triangles with the earlier district and 601,096 after restoration.
+
+| Six alternating updates | Median |
+| --- | ---: |
+| Rebuild, pack and upload the district | 1,387 ms |
+| Render the next three 360 × 640 previews together | 163 ms |
+| Paired elapsed time including both operations | 1,540 ms |
+
+The totals ranged from 1,368 to 1,741 ms. The clear-glass sheet used frames 86, 98 and 177. Each return restored the offsets, revision and RGB sheet byte for byte. This measures the resident Python API under local load, excluding startup, disk I/O, image encoding, client transport and model inference. The comparison stayed in memory. It does not measure a complete 1080 × 1920 export.
+
 ## City26 · replacing a vehicle
 
 An RX 9070 XT on Windows alternated the City25 and City26 taxi builders five times in one warm HIP boulevard session. Each of the ten changes ran the builder, repacked the body and axles, replaced their device ranges and rendered frames 157 and 186 through `Engine.preview` at fast quality (360 × 640 each). The City26 street and lamp rig remained loaded. Each return to the original taxi restored the original offsets, revision and RGB sheet byte for byte.

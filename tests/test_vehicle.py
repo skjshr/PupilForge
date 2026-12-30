@@ -1,4 +1,4 @@
-"""Exercise the trusted Python traffic API without a HIP driver or a city build."""
+"""Exercise the trusted Python city editing API without a HIP driver or a city build."""
 import unittest
 from unittest.mock import patch
 
@@ -6,7 +6,7 @@ import numpy as np
 
 from pupilforge.engine import Engine
 from pupilforge.geometry import Mesh
-from pupilforge.metropolis import Motorway, _fingerprint
+from pupilforge.metropolis import Motorway, _fingerprint, _pack_buildings
 
 
 def cab(m):
@@ -23,6 +23,16 @@ def marked(m):
     m.box((0,1.,1.21),(.3,.2,.18),m.mat((.9,.4,.01)))
 
 
+def shop(m):
+    m.box((9.,15.,6.),(2.,5.,12.),m.mat((.1,.2,.3)))
+
+
+def lit(m):
+    shop(m)
+    sign=m.mat((.4,.6,.7),kind=20)
+    m.panel((8.,14.,7.),(8.,16.,7.),(8.,16.,9.),(8.,14.,9.),sign)
+
+
 def fixture(world):
     m=Mesh()
     cab(m)
@@ -30,13 +40,15 @@ def fixture(world):
     parts=[model.pack() for model in (m,*m.rotors.values())]
     world.stock_vehicles={'taxi':_fingerprint(parts)}
     world.rotors={'taxi':axles}
-    world.vehicle_edits={}
+    world.model_edits={}
     world.art_hash=b'fixture'
-    # A sentinel object on either side of the body and both wheels.
+    district=Mesh()
+    shop(district)
+    blocks,world.billboards,world.stock_buildings=_pack_buildings(district,world.radius,world.boulevard)
     world.offsets={}
     buffers=[[],[],[]]
-    for name,model in zip(['inside','taxi',*[('taxi',a) for a in axles],('gauge',84)],
-                          [parts[0],*parts,parts[0]]):
+    for name,model in zip(['inside','blocks','taxi',*[('taxi',a) for a in axles],('gauge',84)],
+                          [parts[0],blocks,*parts,parts[0]]):
         world.offsets[name]=tuple(sum(map(len,b)) for b in buffers)
         for buf,part in zip(buffers,model):
             buf.append(part)
@@ -75,6 +87,45 @@ class VehicleTests(unittest.TestCase):
         self.assertEqual(w.offsets,old)
         for src,restored in zip(original,w.arrays):
             np.testing.assert_array_equal(src,restored)
+
+    def test_buildings_restore_with_vehicle_edit(self):
+        e=self.e
+        w=e.world
+        e.replace_vehicle('taxi',marked)
+        revision,original,offsets=e.revision,w.arrays,w.offsets.copy()
+        e._use_road_cache=True
+        e.inputs[1]=e.bases[1]=e.device_bases[1]=e._full_proof=object()
+        self.assertFalse(e.replace_buildings(shop))
+        self.assertTrue(e.inputs)
+        self.assertTrue(e.replace_buildings(lit))
+        self.assertNotEqual(e.revision,revision)
+        self.assertFalse(e.inputs or e.bases or e.device_bases or e._full_proof)
+        w.kernel.clear_road_previews.assert_called_once_with()
+        self.assertEqual(w.billboards[0][:3],(8.,15.,8.))
+        self.assertEqual(w.offsets['taxi'][1],offsets['taxi'][1]+2)
+        self.assertTrue(e.replace_buildings(shop))
+        self.assertEqual(w.billboards,[])
+        self.assertEqual(e.revision,revision)
+        self.assertEqual(w.offsets,offsets)
+        for a,b in zip(original,w.arrays):
+            np.testing.assert_array_equal(a,b)
+
+    def test_failed_building_update_does_not_publish_lights(self):
+        e=self.e
+        w=e.world
+        proof=e._full_proof=object()
+        original,revision=w.arrays,e.revision
+        for invalid in (None,cab,lambda m:None):
+            with self.assertRaises(ValueError):
+                e.replace_buildings(invalid)
+        e._use_road_cache=True
+        w.kernel.clear_road_previews.side_effect=RuntimeError('device failed')
+        with self.assertRaisesRegex(RuntimeError,'device failed'):
+            e.replace_buildings(lit)
+        self.assertIs(w.arrays,original)
+        self.assertEqual(w.billboards,[])
+        self.assertIs(e._full_proof,proof)
+        self.assertEqual(e.revision,revision)
 
     def test_invalid_edit_preserves_render(self):
         def too_large(m):
