@@ -1184,8 +1184,13 @@ struct Stage {
         float wet=sat(head+.057f);
         bool exitLane=cam[25]>0&&x<0&&y>40.f&&y<155.f;
         float broken=exitLane?(wrap((y-3.f)/4.5f)<.51f):(wrap((y+2.1f)/10)<.385f);
+        // The left divider tightens near the overhead exit sign.
+        // Anchor the pattern in road space, including the recessed marker.
+        bool approach=cam[25]<0&&x<0&&x>-4.8f&&y>=-62.1f&&y<17.9f;
+        float phase=approach?wrap((y+62.1f)/5.f):0.f;
+        if(approach)broken=phase<.50f;
         float stud=0;
-        float white=(lane>(exitLane?1.598f:1.65f)+.008f*gravel&&fabsf(x)<4.9f)?broken:0;
+        float white=(lane>((exitLane||approach)?1.598f:1.65f)+.008f*gravel&&fabsf(x)<4.9f)?broken:0;
         if(fabsf(fabsf(x)-5.035f)<.094f)white=1;
         float stripe=y-48.4f;
         if(cam[25]>0&&stripe>=0&&stripe<14.6f&&lane<.67f&&x<1.62f&&x>-5.0f){
@@ -1197,7 +1202,7 @@ struct Stage {
         if(cam[25]<0){
             // One narrow reflector centred in the unpainted gap. Paired
             // patches either side of the stripe read as a continuous fork.
-            float gap=fabsf(wrap((y+.175f)/10.f)-.5f);
+            float gap=approach?.5f*fabsf(phase-.75f):fabsf(wrap((y+.175f)/10.f)-.5f);
             if(fabsf(x)<4.8f)stud=sat((lane-1.667f)*140.f)*sat((.007f-gap)*530.f);
             float wear=sat(.78f+.27f*channel-.27f*gravel+.37f*noise(8.f*x,2.1f*y));
             if(fabsf(x)<4.8f)white=fmaxf(white*wear,stud);
@@ -1369,7 +1374,7 @@ struct Stage {
         V mirror=secondary(p+V{0,0,.001f},reflected,footprint,rx,ry);
         // Bound rare isolated lamp hits. Direct highlights below integrate their footprint.
         mirror=V{fminf(3.3f+4.f*coat,mirror.x),fminf(3.2f+4.f*coat,mirror.y),fminf(3.1f+4.f*coat,mirror.z)};
-        V lambert={.12f,.14f,.17f},glitter={};
+        V lambert={.12f,.14f,.17f},glitter={},returned={};
         for(int i=0;i<(int)cam[19];i++){
             const float *l=lights+10*i;
             V delta=lampDelta(l,p);
@@ -1383,6 +1388,13 @@ struct Stage {
             if(l[7]==2||l[7]>3){
                 if(beam>.25f && d2<273.f && intersect(p+V{0,0,.005f},L,sqrtf(d2)-.07f,true).tri>=0)flux=flux*.045f;
                 flux=flux*(cam[25]<0?.505f:.42f);
+                if(cam[25]<0&&white>0){
+                    // Glass beads return the incident beam towards its source.
+                    // Use the occluded lamp and the actual viewing direction.
+                    float miss=fmaxf(0.f,1.f+dot(ray,L));
+                    float backscatter=sq(1.f/(1.f+136.f*miss));
+                    returned=returned+flux*(backscatter*L.z);
+                }
             }
             if(cam[25]<0&&l[7]==3){
                 // Finite soft sources for the light scattered out of the
@@ -1517,13 +1529,15 @@ struct Stage {
             float height=sat((lane-1.654f)*17.f);
             float granules=sat(.64f+.27f*gravel+.36f*coarse-.41f*trough);
             float abrasion=white*height*granules;
-            reflectTerm=reflectTerm*(1.f+.58f*abrasion);
+            reflectTerm=reflectTerm*(1.f+.28f*abrasion);
             float ridge=sat((1.696f-lane)*34.f);
-            baseTerm=baseTerm*(1.f-.61f*abrasion+.085f*white*ridge);
+            baseTerm=baseTerm*(1.f-.14f*abrasion+.19f*white*ridge);
             // Only diffuse fill and the unresolved source lobe are subject
             // to the full soft body shadow. The specular path already
             // intersects the car, including the tyre in front of a lamp.
             // Return from the beaded face of the raised pavement marker.
+            float beads=white*sat(.56f+.61f*gravel-.25f*trough+.14f*tar);
+            baseTerm=baseTerm+returned*(10.5f*beads*(.78f+.32f*ridge));
             float retro=stud*sat((49.f-distance)*.052f)*sat((distance-3.4f)*.29f)*sat((ray.y-.78f)*5.f);
             baseTerm=baseTerm+V{.94f,.87f,.65f}*(retro*sat(.67f+.36f*gravel));
             baseTerm=baseTerm*occlusion;
@@ -1835,6 +1849,15 @@ struct Stage {
             // Keep broad flake, asphalt, cabin and transmission paths cheap.
             float carMirror=cam[25]<0&&(paint||glass)&&objects[12*h.inst+11]>=0?
                             sat((30.f-h.t)*.125f):0.f;
+            if(paint&&cam[25]<0&&h.inst==3&&s.n.z>.53f&&h.t<18.f){
+                // Runoff leaves a wider clearcoat lobe on the upward-facing
+                // panels. Keep the direct view through the lamp lens sharp.
+                const float *obj=objects+12*h.inst;
+                V body=rollX(turn(p-origin(obj),obj[6],-obj[7]),-obj[8]);
+                float film=sat(.64f+.39f*noise(26.f*body.x,9.f*body.y)
+                                   +.23f*noise(63.f*body.x,41.f*body.y));
+                width+=.052f*sat((s.n.z-.53f)*2.6f)*sat((18.f-h.t)*.125f)*film;
+            }
             V mirror=secondary(org,r,width,rx,ry,carMirror);
             if(cam[25]<0&&s.k==18&&h.t<66.f){
                 // The reflection from the second pane of an insulated unit
